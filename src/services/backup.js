@@ -26,11 +26,13 @@ export async function buildBackup() {
 // A human-readable idea of what's in a backup, so a restore isn't a leap of faith.
 export function describeBackup(obj) {
   const data = (obj && obj.data) || {};
-  const items = Array.isArray(data['planner.items']) ? data['planner.items'] : [];
+  const all = Array.isArray(data['planner.items']) ? data['planner.items'] : [];
+  const items = all.filter(i => i && !i.deleted);
   return {
     keys: Object.keys(data).length,
-    tasks: items.filter(i => i && i.kind !== 'fixed').length,
-    dailies: items.filter(i => i && i.kind === 'fixed').length,
+    tasks: items.filter(i => i.kind !== 'fixed').length,
+    dailies: items.filter(i => i.kind === 'fixed').length,
+    deleted: all.length - items.length,
     exportedAt: obj?.exportedAt || null
   };
 }
