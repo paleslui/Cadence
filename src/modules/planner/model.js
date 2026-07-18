@@ -159,14 +159,49 @@ export function tombstone(item, deviceId = null) {
   return { ...item, deleted: true, deletedAt: now, updatedAt: now, updatedBy: deviceId || null };
 }
 
-// Last-write-wins on a single item. Extracted now so the merge rule is written
-// down and testable before there's a network involved.
+// Conflict resolution for one item.
+//
+// Last-write-wins on the row as a whole, with ONE exception: `completions` are
+// merged additively. Ticking Monday on the phone and Tuesday on the Mac are not
+// competing edits — plain LWW would silently discard one of them, and ticking
+// things off is the most common thing you do, so it's also the most likely
+// conflict. Union keeps both.
+//
+// Known trade-off: because completions only ever accumulate, *un*-ticking a day
+// on one device can be undone by the other device still holding the tick. That's
+// the rarer action, and re-doing an untick is cheaper than losing a day's work.
 export function mergeItem(mine, theirs) {
   if (!mine) return theirs;
   if (!theirs) return mine;
   const a = mine.updatedAt || mine.createdAt || '';
   const b = theirs.updatedAt || theirs.createdAt || '';
-  return b > a ? theirs : mine;
+  const winner = b > a ? theirs : mine;
+  const loser = b > a ? mine : theirs;
+  return {
+    ...winner,
+    completions: { ...(loser.completions || {}), ...(winner.completions || {}) }
+  };
+}
+
+// Merge two whole collections by item id. Order-independent and idempotent:
+// merging twice, or in either direction, gives the same result — which is what
+// makes it safe to run on every sync without tracking what changed.
+export function mergeItems(mine, theirs) {
+  const byId = new Map();
+  for (const it of mine || []) if (it && it.id) byId.set(it.id, it);
+  for (const it of theirs || []) {
+    if (!it || !it.id) continue;
+    const existing = byId.get(it.id);
+    byId.set(it.id, existing ? mergeItem(existing, it) : it);
+  }
+  return [...byId.values()];
+}
+
+// Tombstones can't be kept forever. Once both devices have certainly seen a
+// delete, the row is dead weight — but dropping it too early resurrects it.
+export function purgeTombstones(items, days = 180) {
+  const cutoff = new Date(Date.now() - days * 86400000).toISOString();
+  return (items || []).filter(i => !(i.deleted && (i.deletedAt || '') < cutoff));
 }
 
 export function fixedItems(items) {

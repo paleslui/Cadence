@@ -6,8 +6,88 @@ import {
   copyBackupToClipboard, describeBackup, exportBackup, restoreBackup, validateBackup
 } from '../services/backup.js';
 import { storage } from '../services/storage.js';
+import { describeStatus, getConfig, getState, isConfigured, setConfig, syncNow } from '../services/sync.js';
 
-export function Settings({ theme, onToggleTheme, alarmState, onFixAlarms }) {
+function SyncSection({ onSynced }) {
+  const [cfg, setCfg] = useState({ url: '', token: '', passphrase: '' });
+  const [state, setSt] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  const [bad, setBad] = useState('');
+  const [reveal, setReveal] = useState(false);
+
+  useEffect(() => {
+    getConfig().then(c => setCfg({ url: '', token: '', passphrase: '', ...c }));
+    getState().then(setSt);
+  }, []);
+
+  const set = (k, v) => setCfg(prev => ({ ...prev, [k]: v }));
+
+  async function save() {
+    await setConfig(cfg);
+    setNote('Saved on this device.'); setBad('');
+  }
+
+  async function run() {
+    setBusy(true); setNote(''); setBad('');
+    await setConfig(cfg);
+    const r = await syncNow();
+    setBusy(false);
+    setSt(await getState());
+    if (r.ok) { setNote(`Synced — ${r.items} item${r.items === 1 ? '' : 's'} in common.`); onSynced?.(); }
+    else setBad(describeStatus(r.status, r.error));
+  }
+
+  return (
+    <section className="card" style={{ marginTop: 14 }}>
+      <h3 className="card-h">Sync</h3>
+      <p className="hint">
+        Your data is encrypted on this device before it’s uploaded, so the server
+        stores something it can’t read. Use the same passphrase on every device —
+        it is never sent anywhere, and nobody can recover it for you.
+      </p>
+
+      <label className="field" style={{ marginTop: 12 }}>
+        <span>Endpoint URL</span>
+        <input value={cfg.url} onChange={e => set('url', e.target.value)}
+          placeholder="https://cadence.novus-opus.ch/sync.php" autoCapitalize="off" autoCorrect="off" />
+      </label>
+      <label className="field">
+        <span>Access token</span>
+        <input value={cfg.token} onChange={e => set('token', e.target.value)}
+          type={reveal ? 'text' : 'password'} placeholder="from server/config.php"
+          autoCapitalize="off" autoCorrect="off" />
+      </label>
+      <label className="field">
+        <span>Encryption passphrase</span>
+        <input value={cfg.passphrase} onChange={e => set('passphrase', e.target.value)}
+          type={reveal ? 'text' : 'password'} placeholder="same on every device"
+          autoCapitalize="off" autoCorrect="off" />
+      </label>
+      <label className="mini-check" style={{ marginBottom: 12 }}>
+        <input type="checkbox" checked={reveal} onChange={e => setReveal(e.target.checked)} />
+        <span>show token and passphrase</span>
+      </label>
+
+      <div className="row-btns">
+        <button className="btn primary" onClick={run} disabled={busy || !isConfigured(cfg)}>
+          {busy ? 'Syncing…' : 'Sync now'}
+        </button>
+        <button className="btn ghost" onClick={save} disabled={busy}>Save</button>
+      </div>
+
+      <div className="settings-row" style={{ marginTop: 12 }}>
+        <span>Last sync</span>
+        <span className="status">{state.lastAt ? new Date(state.lastAt).toLocaleString() : 'never'}</span>
+      </div>
+
+      {note && <p className="statusline">{note}</p>}
+      {bad && <p className="hint warn">{bad}</p>}
+    </section>
+  );
+}
+
+export function Settings({ theme, onToggleTheme, alarmState, onFixAlarms, onSynced }) {
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const [pending, setPending] = useState(null);   // a parsed backup awaiting confirmation
@@ -107,6 +187,8 @@ export function Settings({ theme, onToggleTheme, alarmState, onFixAlarms }) {
           )}
         </section>
       )}
+
+      <SyncSection onSynced={onSynced} />
 
       <section className="card" style={{ marginTop: 14 }}>
         <h3 className="card-h">Backup</h3>
