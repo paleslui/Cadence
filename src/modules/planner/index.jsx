@@ -101,7 +101,10 @@ function Screen({ ctx }) {
           onAdd={draft => setEditing({ draft })}
         />
       )}
-      {tab === 'daily' && <Daily ctx={ctx} planner={planner} checks={checks} />}
+      {tab === 'daily' && (
+        <Daily ctx={ctx} planner={planner} checks={checks}
+          onEdit={item => setEditing({ item })} />
+      )}
       {tab === 'lists' && (
         <Lists
           planner={planner}

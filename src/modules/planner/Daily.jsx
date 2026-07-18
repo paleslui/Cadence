@@ -4,11 +4,10 @@
 import { useState } from 'react';
 import { dateKey, fixedItems, isDone, newFixed } from './model.js';
 
-export function Daily({ ctx, planner, checks = [] }) {
+export function Daily({ ctx, planner, checks = [], onEdit }) {
   const { items, add, update, remove, toggle } = planner;
   const [title, setTitle] = useState('');
   const [start, setStart] = useState('');
-  const [editing, setEditing] = useState(null);
   const key = dateKey();
   const fixed = fixedItems(items);
 
@@ -58,24 +57,19 @@ export function Daily({ ctx, planner, checks = [] }) {
       <ul className="list">
         {fixed.map((it, i) => {
           const done = isDone(it, key);
-          const isEditing = editing === it.id;
           return (
             <li key={it.id} className={'task' + (done ? ' done' : '')} style={{ '--accent': '#C4785C' }}>
               <button className="tick" onClick={() => toggle(it.id, key)} aria-label="Toggle done">
                 {done ? '✓' : ''}
               </button>
-              {isEditing ? (
-                <input
-                  className="inline-edit" autoFocus defaultValue={it.title}
-                  onBlur={e => { update(it.id, { title: e.target.value.trim() || it.title }); setEditing(null); }}
-                  onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') setEditing(null); }}
-                />
-              ) : (
-                <button className="task-body" onClick={() => setEditing(it.id)}>
-                  <span className="task-title">{it.title}</span>
-                  <span className="task-sub">every day{it.start ? ` · ${it.start}` : ''} · tap to rename</span>
-                </button>
-              )}
+              <button className="task-body" onClick={() => onEdit(it)}>
+                <span className="task-title">{it.title}</span>
+                <span className="task-sub">
+                  every day{it.start ? ` · ${it.start}` : ''}
+                  {it.remind && (it.reminderIds?.length ? ' · reminder on' : ' · reminder pending')}
+                  {!it.start && ' · tap to set a time'}
+                </span>
+              </button>
               <span className="task-right">
                 <button className="btn tiny" disabled={i === 0} onClick={() => move(it, -1)} title="Move up">↑</button>
                 <button className="btn tiny" disabled={i === fixed.length - 1} onClick={() => move(it, 1)} title="Move down">↓</button>

@@ -208,6 +208,58 @@ export function byTime(a, b) {
   return byPriority(a, b);
 }
 
+// --- reminder scheduling --------------------------------------------------
+
+// How many future occurrences of a repeating item we keep scheduled at once.
+// Android's *repeating* alarms are inexact by design, which would defeat the
+// point of this app — so each occurrence is scheduled as its own exact alarm and
+// the window is topped up whenever the app is opened.
+export const REMIND_HORIZON = 14;
+
+// The next `count` dates on which this item occurs, at or after `from`.
+export function occurrencesFrom(item, from = new Date(), count = 1) {
+  const out = [];
+  if (!item) return out;
+  if (!item.repeat || item.repeat === 'none') {
+    if (item.date) out.push(fromKey(item.date));
+    return out;
+  }
+  let d = new Date(from);
+  d.setHours(0, 0, 0, 0);
+  const startsOn = item.date ? fromKey(item.date) : null;
+  if (startsOn && startsOn > d) d = new Date(startsOn);
+  let guard = 0;
+  while (out.length < count && guard < 400) {
+    if (occursOn(item, d)) out.push(new Date(d));
+    d = addDays(d, 1);
+    guard++;
+  }
+  return out;
+}
+
+// Can this item carry a reminder at all? A one-off needs a date; a repeating
+// item only needs a time, since its dates come from the repeat rule.
+export function canRemind(item) {
+  if (!item || !item.start) return false;
+  return (item.repeat && item.repeat !== 'none') ? true : !!item.date;
+}
+
+// Exactly which alarms an item should have scheduled right now. Pure, so the
+// scheduling policy can be tested without touching the OS.
+// Skips: times already past, days already ticked off, and items that can't remind.
+export function plannedAlarms(item, now = new Date()) {
+  if (!item || !item.remind || !canRemind(item)) return [];
+  const repeating = !!item.repeat && item.repeat !== 'none';
+  if (!repeating && isDone(item)) return [];
+  // Generate a few extra days: today's slot may already be past and ticked-off
+  // days drop out, so filtering first and trimming after keeps the window full.
+  const wanted = repeating ? REMIND_HORIZON : 1;
+  return occurrencesFrom(item, now, repeating ? REMIND_HORIZON + 3 : 1)
+    .map(d => { const key = dateKey(d); return { key, at: atTime(key, item.start) }; })
+    .filter(a => a.at > now && !(repeating && isDone(item, a.key)))
+    .slice(0, wanted);
+}
+
 // --- daily plan -----------------------------------------------------------
 
 export function plannedFor(items, key) {

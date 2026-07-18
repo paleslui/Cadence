@@ -1,8 +1,8 @@
 // modules/planner/store.js — all planner state in one hook. Owns persistence and
 // the scheduling side-effects, so the view components stay presentational.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { makeId } from '../../services/scheduler.js';
-import { atTime, dateKey, isDone, newItem, toggleDone } from './model.js';
+import { addDays, dateKey, newItem, plannedAlarms, toggleDone } from './model.js';
 
 const ITEMS_KEY = 'planner.items';
 const SETTINGS_KEY = 'planner.settings';
@@ -28,31 +28,70 @@ export function usePlanner(ctx) {
     return () => { alive = false; };
   }, [ctx]);
 
+  const toppedUp = useRef(false);
+
+  // Refill the rolling alarm window once per app start, before it runs dry.
+  useEffect(() => {
+    if (!ready || toppedUp.current) return;
+    toppedUp.current = true;
+    (async () => {
+      const soon = dateKey(addDays(new Date(), 5));
+      const stale = items.filter(i => i.remind && (!i.remindThrough || i.remindThrough < soon));
+      if (!stale.length) return;
+      let next = items;
+      for (const it of stale) {
+        const synced = await syncReminder(it);
+        next = next.map(x => (x.id === synced.id ? synced : x));
+      }
+      setItems(next);
+      await ctx.storage.set(ITEMS_KEY, next);
+    })().catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
+
   const persist = useCallback(async (next) => {
     setItems(next);
     await ctx.storage.set(ITEMS_KEY, next);
     ctx.refresh();
   }, [ctx]);
 
-  // Keep the OS trigger in sync with an item's date/time/remind fields.
+  // Keep the OS triggers in sync with an item's date/time/repeat/remind fields.
+  //
+  // A repeating item can't rely on Android's repeating alarms — those are inexact,
+  // which is the whole thing we moved to native to avoid. So we schedule each of
+  // the next REMIND_HORIZON occurrences as its own exact alarm and record how far
+  // ahead we've covered (`remindThrough`); the window is topped up on app open.
   const syncReminder = useCallback(async (item) => {
-    if (item.reminderId) {
-      try { await ctx.scheduler.cancel(item.reminderId); } catch { /* already gone */ }
+    const previous = item.reminderIds || (item.reminderId != null ? [item.reminderId] : []);
+    for (const id of previous) {
+      try { await ctx.scheduler.cancel(id); } catch { /* already gone */ }
     }
-    const wants = item.remind && item.date && item.start && !isDone(item);
-    if (!wants) return { ...item, reminderId: null };
-    const at = atTime(item.date, item.start);
-    if (at <= new Date()) return { ...item, reminderId: null }; // in the past: nothing to fire
+    const cleared = { ...item, reminderId: null, reminderIds: [], remindThrough: null };
+
+    const repeating = !!item.repeat && item.repeat !== 'none';
+    const alarms = plannedAlarms(item);
+    if (!alarms.length) return cleared;
+
     const granted = (await ctx.scheduler.permission()) === 'granted'
       ? true
       : await ctx.scheduler.requestPermission();
-    if (!granted) return { ...item, reminderId: null };
-    const id = makeId('planner');
-    await ctx.scheduler.schedule({
-      id, title: item.title || 'Task', body: 'Scheduled in Cadence',
-      at, extra: { module: 'planner', itemId: item.id }
-    });
-    return { ...item, reminderId: id };
+    if (!granted) return cleared;
+
+    const ids = [];
+    let through = null;
+    for (const alarm of alarms) {
+      const id = makeId('planner');
+      await ctx.scheduler.schedule({
+        id,
+        title: item.title || 'Task',
+        body: repeating ? 'Cadence · every day' : 'Scheduled in Cadence',
+        at: alarm.at,
+        extra: { module: 'planner', itemId: item.id }
+      });
+      ids.push(id);
+      through = alarm.key;
+    }
+    return { ...cleared, reminderIds: ids, remindThrough: through };
   }, [ctx]);
 
   const add = useCallback(async (partial) => {
@@ -72,7 +111,8 @@ export function usePlanner(ctx) {
 
   const remove = useCallback(async (id) => {
     const it = items.find(i => i.id === id);
-    if (it?.reminderId) { try { await ctx.scheduler.cancel(it.reminderId); } catch { /* noop */ } }
+    const ids = it?.reminderIds || (it?.reminderId != null ? [it.reminderId] : []);
+    for (const id of ids) { try { await ctx.scheduler.cancel(id); } catch { /* noop */ } }
     await persist(items.filter(i => i.id !== id));
   }, [ctx, items, persist]);
 
