@@ -1,0 +1,21 @@
+# dependencies & build output
+node_modules/
+dist/
+
+# native project — regenerated with `npx cap add android`
+android/
+ios/
+
+# signing keys: NEVER commit these. Losing or changing the key means an
+# installed APK can't be updated — you'd have to uninstall, wiping app data.
+*.keystore
+*.jks
+keystore.properties
+
+# macOS
+.DS_Store
+
+# logs & local scratch
+*.log
+.smoke*.mjs
+.s[0-9]*.mjs

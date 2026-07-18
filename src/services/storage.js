@@ -15,5 +15,13 @@ export const storage = {
   },
   async remove(key) {
     await Preferences.remove({ key });
+  },
+  // Every key currently stored — the basis for a full backup.
+  async keys() {
+    const { keys } = await Preferences.keys();
+    return keys || [];
+  },
+  async clear() {
+    await Preferences.clear();
   }
 };

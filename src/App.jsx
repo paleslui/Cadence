@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import { storage } from './services/storage.js';
 import { scheduler } from './services/scheduler.js';
-import { getModule } from './modules/index.js';
+import { MODULES, getModule } from './modules/index.js';
 import { Dashboard } from './components/Dashboard.jsx';
+import { Settings } from './components/Settings.jsx';
 import { Icon } from './components/Icons.jsx';
 
 export default function App() {
@@ -12,12 +13,43 @@ export default function App() {
   const [now, setNow] = useState(new Date());
   const [upcoming, setUpcoming] = useState([]);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [theme, setTheme] = useState('dark');
+  const [showSettings, setShowSettings] = useState(false);
+
+  // Theme: saved choice wins, otherwise follow the system. Applied as a data
+  // attribute on <html> so all styling is a pure CSS concern.
+  useEffect(() => {
+    storage.get('app.theme').then(saved => {
+      if (saved === 'light' || saved === 'dark') { setTheme(saved); return; }
+      const prefersLight = typeof window !== 'undefined'
+        && window.matchMedia
+        && window.matchMedia('(prefers-color-scheme: light)').matches;
+      setTheme(prefersLight ? 'light' : 'dark');
+    }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', theme === 'light' ? '#f6f3ee' : '#16151a');
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme(prev => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      storage.set('app.theme', next).catch(() => {});
+      return next;
+    });
+  }, []);
 
   const navigate = useCallback((id) => setActive(id), []);
   const refresh = useCallback(() => setRefreshKey(k => k + 1), []);
 
   // Shared spine handed to every module — dependency injection, not globals.
-  const ctx = useMemo(() => ({ storage, scheduler, navigate, refresh }), [navigate, refresh]);
+  const ctx = useMemo(
+    () => ({ storage, scheduler, navigate, refresh, modules: MODULES }),
+    [navigate, refresh]
+  );
 
   // Live clock.
   useEffect(() => {
@@ -25,18 +57,43 @@ export default function App() {
     return () => clearInterval(t);
   }, []);
 
-  // Pull what the OS has queued, so the day spine reflects reality.
+  // Day spine = what the OS has queued + timed entries modules contribute today.
   useEffect(() => {
     let alive = true;
-    scheduler.pending().then(list => { if (alive) setUpcoming(list); }).catch(() => {});
+    (async () => {
+      let list = [];
+      try { list = await scheduler.pending(); } catch { /* web fallback */ }
+      const rows = list.map(n => ({ id: 'n' + n.id, at: n.at, label: n.body || n.title }));
+      for (const m of MODULES) {
+        if (!m.timeline) continue;
+        try {
+          const extra = await m.timeline(ctx);
+          (extra || []).forEach(e => rows.push({ id: m.id + ':' + e.id, at: new Date(e.at), label: e.label }));
+        } catch { /* a module must not break the dashboard */ }
+      }
+      const future = rows.filter(r => r.at && r.at > new Date()).sort((a, b) => a.at - b.at);
+      if (alive) setUpcoming(future);
+    })();
     return () => { alive = false; };
-  }, [refreshKey, now]);
+  }, [ctx, refreshKey, now]);
 
   const mod = active ? getModule(active) : null;
 
   return (
     <div className="app">
-      {mod ? (
+      {showSettings ? (
+        <>
+          <header className="mod-head">
+            <button className="iconbtn" onClick={() => setShowSettings(false)} aria-label="Back">
+              <Icon name="back" />
+            </button>
+            <h1 className="mod-title">Settings</h1>
+          </header>
+          <main className="mod-main">
+            <Settings theme={theme} onToggleTheme={toggleTheme} />
+          </main>
+        </>
+      ) : mod ? (
         <>
           <header className="mod-head" style={{ '--accent': mod.accent }}>
             <button className="iconbtn" onClick={() => setActive(null)} aria-label="Back">
@@ -49,7 +106,9 @@ export default function App() {
           </main>
         </>
       ) : (
-        <Dashboard ctx={ctx} now={now} upcoming={upcoming} refreshKey={refreshKey} />
+        <Dashboard ctx={ctx} now={now} upcoming={upcoming} refreshKey={refreshKey}
+          theme={theme} onToggleTheme={toggleTheme}
+          onOpenSettings={() => setShowSettings(true)} />
       )}
     </div>
   );

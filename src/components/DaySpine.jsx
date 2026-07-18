@@ -27,7 +27,7 @@ export function DaySpine({ now, upcoming }) {
             <span className="dot hollow" />
             <div className="spine-body">
               <div className="spine-time">{fmtClock(t.at)} <span className="rel">· {relative(t.at)}</span></div>
-              <div className="spine-label">{t.body || t.title}</div>
+              <div className="spine-label">{t.label}</div>
             </div>
           </div>
         ))

@@ -1,6 +1,6 @@
 // modules/index.js — the module registry.
 //
-// A MODULE is a self-contained feature (vocab, reminders, later: habits,
+// A MODULE is a self-contained feature (planner, vocab, reminders, later: habits,
 // journal…). It lives in its own folder and plugs into the skeleton through the
 // fixed contract below. The skeleton hosts whatever is registered here and knows
 // nothing about any module's internals — the interface IS the contract.
@@ -14,25 +14,47 @@
  * @property {import('../services/scheduler.js').scheduler} scheduler
  * @property {(moduleId: string | null) => void} navigate   Open a module, or null for dashboard.
  * @property {() => void} refresh     Ask the dashboard to re-pull summaries.
+ * @property {AppModule[]} modules    The registry, so a module can ask others for
+ *                                    contributions (see dailyChecks) without importing them.
+ *
+ * @typedef {Object} TodayCheck       Something a module wants shown for today.
+ * @property {string}  id             Unique within the module.
+ * @property {string}  label          Shown on the dashboard and the planner's Today view.
+ * @property {boolean} done           Whether it's already satisfied today.
+ * @property {'daily'|'plan'} [group] 'daily' = a fixed everyday item (default),
+ *                                    'plan'  = picked for today via Ivy Lee / 1-3-5.
+ * @property {string}  [meta]         Tiny badge, e.g. the Ivy rank or 1-3-5 slot.
+ *
+ * @typedef {Object} TimelineEntry    Something happening at a time today.
+ * @property {string} id
+ * @property {Date}   at
+ * @property {string} label
  *
  * @typedef {Object} AppModule
- * @property {string}  id             Stable slug, e.g. 'reminders'.
+ * @property {string}  id             Stable slug, e.g. 'planner'.
  * @property {string}  title          Display name.
  * @property {string}  tagline        One line shown on the dashboard tile.
  * @property {string}  accent         Hex accent color for this module.
  * @property {string}  glyph          Icon key (see components/Icons.jsx).
- * @property {boolean} [comingSoon]   If true, tile is shown but disabled.
+ * @property {boolean} [comingSoon]   If true, tile is shown but marked.
  * @property {(ctx: ModuleContext) => Promise<string[]>} [summary]
- *                                    Optional short status lines for the tile.
+ *                                    Short status lines for the dashboard tile.
+ * @property {(ctx: ModuleContext) => Promise<TodayCheck[]>} [todayChecks]
+ *                                    Today's actions, surfaced on the dashboard and by the
+ *                                    planner. Tapping one navigates here. The module owns its
+ *                                    own completion state — callers only read and link.
+ * @property {(ctx: ModuleContext) => Promise<TimelineEntry[]>} [timeline]
+ *                                    Timed entries for today, merged into the dashboard spine.
  * @property {(props: { ctx: ModuleContext }) => JSX.Element} [Screen]
  *                                    The full-screen view when the module is opened.
  */
 
+import planner from './planner/index.jsx';
 import reminders from './reminders/index.jsx';
 import vocab from './vocab/index.jsx';
 
 /** @type {AppModule[]} */
-export const MODULES = [reminders, vocab];
+export const MODULES = [planner, reminders, vocab];
 
 export function getModule(id) {
   return MODULES.find(m => m.id === id) || null;
