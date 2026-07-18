@@ -106,6 +106,7 @@ export function monthGrid(year, month) {
 // --- items ----------------------------------------------------------------
 
 export function newItem(partial = {}) {
+  const now = new Date().toISOString();
   return {
     id: 'itm_' + Math.random().toString(36).slice(2, 10),
     kind: 'task',        // 'task' = lists/plan work · 'fixed' = a fixed daily
@@ -124,7 +125,13 @@ export function newItem(partial = {}) {
     rank: null,          // Ivy Lee order 1..6
     order: 0,            // manual ordering (fixed dailies)
     completions: {},     // { 'YYYY-MM-DD': true }
-    createdAt: new Date().toISOString(),
+    createdAt: now,
+    // --- sync metadata (unused until sync exists, but recorded from the start:
+    // retrofitting these onto months of data is far harder than carrying them) ---
+    updatedAt: now,      // last local change; the basis for last-write-wins
+    updatedBy: null,     // which device made that change
+    deleted: false,      // tombstone: deletes are marked, never dropped, or a
+    deletedAt: null,     // delete on one device gets resurrected by the other
     ...partial
   };
 }
@@ -135,6 +142,32 @@ export function newFixed(partial = {}) {
 }
 
 export function isFixed(item) { return item && item.kind === 'fixed'; }
+
+// --- sync metadata helpers -------------------------------------------------
+
+// A tombstoned item still exists in storage but must never be shown.
+export function isLive(item) { return !!item && !item.deleted; }
+export function liveItems(items) { return (items || []).filter(isLive); }
+
+// Stamp a change. Every mutation goes through this so updatedAt is never missed.
+export function touch(item, deviceId = null) {
+  return { ...item, updatedAt: new Date().toISOString(), updatedBy: deviceId || item.updatedBy || null };
+}
+
+export function tombstone(item, deviceId = null) {
+  const now = new Date().toISOString();
+  return { ...item, deleted: true, deletedAt: now, updatedAt: now, updatedBy: deviceId || null };
+}
+
+// Last-write-wins on a single item. Extracted now so the merge rule is written
+// down and testable before there's a network involved.
+export function mergeItem(mine, theirs) {
+  if (!mine) return theirs;
+  if (!theirs) return mine;
+  const a = mine.updatedAt || mine.createdAt || '';
+  const b = theirs.updatedAt || theirs.createdAt || '';
+  return b > a ? theirs : mine;
+}
 
 export function fixedItems(items) {
   return items

@@ -1,15 +1,18 @@
 // modules/planner/store.js — all planner state in one hook. Owns persistence and
 // the scheduling side-effects, so the view components stay presentational.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { makeId } from '../../services/scheduler.js';
-import { addDays, dateKey, newItem, plannedAlarms, toggleDone } from './model.js';
+import { addDays, dateKey, liveItems, newItem, plannedAlarms, toggleDone, tombstone, touch } from './model.js';
+import { deviceIdSync, warmDeviceId } from '../../services/device.js';
 
 const ITEMS_KEY = 'planner.items';
 const SETTINGS_KEY = 'planner.settings';
 const DEFAULT_SETTINGS = { method: 'ivy', listArea: 'business', listSub: null };
 
 export function usePlanner(ctx) {
-  const [items, setItems] = useState([]);
+  // `raw` holds everything including tombstones (needed for sync); views only
+  // ever see `items`, which filters them out.
+  const [raw, setItems] = useState([]);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [ready, setReady] = useState(false);
 
@@ -21,6 +24,7 @@ export function usePlanner(ctx) {
         ctx.storage.get(SETTINGS_KEY, DEFAULT_SETTINGS)
       ]);
       if (!alive) return;
+      warmDeviceId();
       setItems(i || []);
       setSettings({ ...DEFAULT_SETTINGS, ...(s || {}) });
       setReady(true);
@@ -36,7 +40,7 @@ export function usePlanner(ctx) {
     toppedUp.current = true;
     (async () => {
       const soon = dateKey(addDays(new Date(), 5));
-      const stale = items.filter(i => i.remind && (!i.remindThrough || i.remindThrough < soon));
+      const stale = liveItems(items).filter(i => i.remind && (!i.remindThrough || i.remindThrough < soon));
       if (!stale.length) return;
       let next = items;
       for (const it of stale) {
@@ -48,6 +52,8 @@ export function usePlanner(ctx) {
     })().catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
+
+  const items = useMemo(() => liveItems(raw), [raw]);
 
   const persist = useCallback(async (next) => {
     setItems(next);
@@ -102,35 +108,39 @@ export function usePlanner(ctx) {
   }, [ctx]);
 
   const add = useCallback(async (partial) => {
-    const created = await syncReminder(newItem(partial));
-    await persist([...items, created]);
+    const created = touch(await syncReminder(newItem(partial)), deviceIdSync());
+    await persist([...raw, created]);
     return created;
-  }, [items, persist, syncReminder]);
+  }, [raw, persist, syncReminder]);
 
   const update = useCallback(async (id, patch) => {
-    const idx = items.findIndex(i => i.id === id);
+    const idx = raw.findIndex(i => i.id === id);
     if (idx < 0) return;
-    const merged = await syncReminder({ ...items[idx], ...patch });
-    const next = [...items];
+    const merged = touch(await syncReminder({ ...raw[idx], ...patch }), deviceIdSync());
+    const next = [...raw];
     next[idx] = merged;
     await persist(next);
-  }, [items, persist, syncReminder]);
+  }, [raw, persist, syncReminder]);
 
+  // Deleting writes a tombstone rather than dropping the row: once two devices
+  // sync, a removed row would simply be copied back from the other side.
   const remove = useCallback(async (id) => {
-    const it = items.find(i => i.id === id);
-    const ids = it?.reminderIds || (it?.reminderId != null ? [it.reminderId] : []);
-    for (const id of ids) { try { await ctx.scheduler.cancel(id); } catch { /* noop */ } }
-    await persist(items.filter(i => i.id !== id));
-  }, [ctx, items, persist]);
+    const it = raw.find(i => i.id === id);
+    if (!it) return;
+    const ids = it.reminderIds || (it.reminderId != null ? [it.reminderId] : []);
+    for (const rid of ids) { try { await ctx.scheduler.cancel(rid); } catch { /* noop */ } }
+    const dead = tombstone({ ...it, reminderIds: [], reminderId: null }, deviceIdSync());
+    await persist(raw.map(i => (i.id === id ? dead : i)));
+  }, [ctx, raw, persist]);
 
   const toggle = useCallback(async (id, key = dateKey()) => {
-    const it = items.find(i => i.id === id);
+    const it = raw.find(i => i.id === id);
     if (!it) return;
     const flipped = toggleDone(it, key);
     // Completing a one-off retires its pending reminder.
-    const synced = await syncReminder(flipped);
-    await persist(items.map(i => (i.id === id ? synced : i)));
-  }, [items, persist, syncReminder]);
+    const synced = touch(await syncReminder(flipped), deviceIdSync());
+    await persist(raw.map(i => (i.id === id ? synced : i)));
+  }, [raw, persist, syncReminder]);
 
   const plan = useCallback(async (id, key, { slot = null, rank = null } = {}) => {
     await update(id, { planned: key, slot, rank });
@@ -152,5 +162,5 @@ export function usePlanner(ctx) {
     await patchSettings({ method });
   }, [patchSettings]);
 
-  return { ready, items, settings, add, update, remove, toggle, plan, unplan, setMethod, patchSettings };
+  return { ready, items, raw, settings, add, update, remove, toggle, plan, unplan, setMethod, patchSettings };
 }

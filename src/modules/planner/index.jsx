@@ -8,7 +8,7 @@ import { Daily } from './Daily.jsx';
 import { Lists } from './Lists.jsx';
 import { CalendarView } from './CalendarView.jsx';
 import { ItemEditor } from './ItemEditor.jsx';
-import { dateKey, dayLabel, fixedItems, isDone, isFixed, itemsOnDate, plannedFor, sortPlan } from './model.js';
+import { dateKey, dayLabel, fixedItems, isDone, isFixed, itemsOnDate, liveItems, plannedFor, sortPlan } from './model.js';
 
 const TABS = [
   { id: 'today', label: 'Today' },
@@ -118,7 +118,7 @@ function Screen({ ctx }) {
 }
 
 async function summary(ctx) {
-  const items = (await ctx.storage.get('planner.items', [])) || [];
+  const items = liveItems((await ctx.storage.get('planner.items', [])) || []);
   const key = dateKey();
   const plan = plannedFor(items, key);
   const fixedOpen = fixedItems(items).filter(i => !isDone(i, key)).length;
@@ -135,7 +135,7 @@ async function summary(ctx) {
 // whatever is picked for today via Ivy Lee / 1-3-5. The dashboard shows these; the
 // planner excludes itself when collecting, so they aren't listed twice on Today.
 async function todayChecks(ctx) {
-  const items = (await ctx.storage.get('planner.items', [])) || [];
+  const items = liveItems((await ctx.storage.get('planner.items', [])) || []);
   const settings = (await ctx.storage.get('planner.settings', {})) || {};
   const key = dateKey();
   const method = settings.method || 'ivy';
@@ -160,7 +160,7 @@ async function todayChecks(ctx) {
 
 // Feeds the dashboard day-spine with today's timed items (fixed dailies included).
 async function timeline(ctx) {
-  const items = (await ctx.storage.get('planner.items', [])) || [];
+  const items = liveItems((await ctx.storage.get('planner.items', [])) || []);
   const key = dateKey();
   const dated = itemsOnDate(items, new Date());
   const fixed = fixedItems(items);
