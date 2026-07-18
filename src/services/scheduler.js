@@ -40,6 +40,11 @@ export const scheduler = {
   // trigger: { id:number, title, body, at:Date|number|string, extra? }
   async schedule(trigger) {
     const at = trigger.at instanceof Date ? trigger.at : new Date(trigger.at);
+    if (!Number.isSafeInteger(trigger.id) || trigger.id > INT_MAX || trigger.id < 1) {
+      // Android notification ids are Java ints. Fail loudly here rather than
+      // letting the native layer throw something inscrutable.
+      throw new Error(`Notification id ${trigger.id} is out of range (1..${INT_MAX}).`);
+    }
     await LocalNotifications.schedule({
       notifications: [{
         id: trigger.id,
@@ -53,7 +58,11 @@ export const scheduler = {
   },
 
   async cancel(id) {
-    await LocalNotifications.cancel({ notifications: [{ id }] });
+    // Cancelling something that isn't scheduled is harmless, and ids saved by
+    // older builds may be invalid — never let that break a delete.
+    try {
+      await LocalNotifications.cancel({ notifications: [{ id }] });
+    } catch { /* nothing to cancel */ }
   },
 
   // Everything the OS currently has queued — powers the dashboard's "what's next".
@@ -72,8 +81,22 @@ export const scheduler = {
   }
 };
 
-// LocalNotifications needs integer ids. Namespace per module so they never clash.
+// Android notification ids are Java ints, so they must fit in 2^31-1. The first
+// version of this multiplied a 5-digit hash by 100000 and produced ids in the
+// billions — every schedule() threw on device while working fine in a browser,
+// where numbers are doubles. Keep the maximum provably under the limit:
+// 999 * 2_000_000 + 1_999_999 = 1_999_999_999.
+export const INT_MAX = 2147483647;
+const NAMESPACE_SIZE = 2000000;
+
+// Counter rather than pure randomness: within a session ids are guaranteed
+// distinct (a collision would silently replace someone else's alarm), and the
+// random starting point keeps overlap with ids saved in earlier sessions unlikely.
+let counter = Math.floor(Math.random() * NAMESPACE_SIZE);
+
 export function makeId(moduleId) {
-  const base = Array.from(moduleId).reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 100000, 7);
-  return base * 100000 + Math.floor(Math.random() * 100000);
+  const base = Array.from(String(moduleId))
+    .reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 1000, 7);
+  counter = (counter + 1) % NAMESPACE_SIZE;
+  return base * NAMESPACE_SIZE + counter + 1;
 }

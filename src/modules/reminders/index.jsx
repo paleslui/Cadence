@@ -18,6 +18,7 @@ function Screen({ ctx }) {
   });
   const [perm, setPerm] = useState('prompt');
   const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
 
   async function refresh() {
     setItems((await load(ctx)).filter(r => new Date(r.at) > new Date())
@@ -35,21 +36,28 @@ function Screen({ ctx }) {
   }
 
   async function add(atDate, label) {
-    if (!(await ensurePermission())) return;
-    const id = makeId('reminders');
-    const reminder = { id, title: label || title || 'Reminder', at: atDate.toISOString() };
-    await ctx.scheduler.schedule({ id, title: 'Cadence', body: reminder.title, at: atDate, extra: { module: 'reminders' } });
-    const next = [...(await load(ctx)), reminder];
-    await save(ctx, next);
-    setTitle('');
+    try {
+      if (!(await ensurePermission())) return;
+      const id = makeId('reminders');
+      const reminder = { id, title: label || title || 'Reminder', at: atDate.toISOString() };
+      await ctx.scheduler.schedule({ id, title: 'Cadence', body: reminder.title, at: atDate, extra: { module: 'reminders' } });
+      const next = [...(await load(ctx)), reminder];
+      await save(ctx, next);
+      setTitle('');
+      setErr('');
     setMsg(`Set ${label ? '' : '“' + reminder.title + '” '}for ${fmtClock(atDate)}.`);
-    await refresh();
-    ctx.refresh();
+      await refresh();
+      ctx.refresh();
+    } catch (e) {
+      // Never fail silently: a dead-looking button is the worst outcome.
+      setMsg('');
+      setErr('Could not schedule that: ' + (e?.message || 'unknown error'));
+    }
   }
 
   async function onAdd() {
     const d = new Date(when);
-    if (isNaN(d) || d <= new Date()) { setMsg('Pick a time in the future.'); return; }
+    if (isNaN(d) || d <= new Date()) { setErr('Pick a time in the future.'); return; }
     await add(d);
   }
 
@@ -58,6 +66,7 @@ function Screen({ ctx }) {
   }
 
   async function remove(r) {
+    setErr('');
     await ctx.scheduler.cancel(r.id);
     await save(ctx, (await load(ctx)).filter(x => x.id !== r.id));
     await refresh();
@@ -82,6 +91,7 @@ function Screen({ ctx }) {
           <button className="btn ghost" onClick={onTest}>Test in 1 min</button>
         </div>
         {msg && <p className="statusline">{msg}</p>}
+        {err && <p className="hint warn">{err}</p>}
         {perm === 'denied' && <p className="hint warn">Notifications are currently blocked for Cadence.</p>}
       </div>
 
