@@ -1,0 +1,10 @@
+# Pass the Authorization header through to PHP. Many Apache/CGI setups strip it,
+# which would make every request look unauthenticated.
+RewriteEngine On
+RewriteCond %{HTTP:Authorization} ^(.+)$
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+# Never serve the config or any stray data file, whatever else is misconfigured.
+<FilesMatch "^(config\.php|.*\.json)$">
+  Require all denied
+</FilesMatch>

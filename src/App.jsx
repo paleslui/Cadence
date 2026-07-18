@@ -6,6 +6,7 @@ import { scheduler } from './services/scheduler.js';
 import { MODULES, getModule } from './modules/index.js';
 import { Dashboard } from './components/Dashboard.jsx';
 import { Settings } from './components/Settings.jsx';
+import { syncNow } from './services/sync.js';
 import { Icon } from './components/Icons.jsx';
 
 export default function App() {
@@ -16,6 +17,7 @@ export default function App() {
   const [theme, setTheme] = useState('dark');
   const [showSettings, setShowSettings] = useState(false);
   const [alarmState, setAlarmState] = useState('granted');
+  const [dataVersion, setDataVersion] = useState(0);
 
   // Theme: saved choice wins, otherwise follow the system. Applied as a data
   // attribute on <html> so all styling is a pure CSS concern.
@@ -47,10 +49,34 @@ export default function App() {
   const refresh = useCallback(() => setRefreshKey(k => k + 1), []);
 
   // Shared spine handed to every module — dependency injection, not globals.
+  // dataVersion is part of the context identity on purpose: when a sync rewrites
+  // storage underneath us, changing it forces modules to reload their data.
   const ctx = useMemo(
-    () => ({ storage, scheduler, navigate, refresh, modules: MODULES }),
-    [navigate, refresh]
+    () => ({ storage, scheduler, navigate, refresh, modules: MODULES, dataVersion }),
+    [navigate, refresh, dataVersion]
   );
+
+  const runSync = useCallback(async () => {
+    const r = await syncNow().catch(() => null);
+    if (r?.ok) setDataVersion(v => v + 1);
+    return r;
+  }, []);
+
+  // Sync when the app starts and whenever it comes back to the foreground —
+  // the two moments the other device is most likely to have moved on.
+  useEffect(() => {
+    runSync();
+    const onVisible = () => { if (document.visibilityState === 'visible') runSync(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [runSync]);
+
+  // And shortly after edits settle, so changes don't sit on one device for long.
+  useEffect(() => {
+    if (!refreshKey) return;
+    const t = setTimeout(() => { runSync(); }, 4000);
+    return () => clearTimeout(t);
+  }, [refreshKey, runSync]);
 
   // Exact-alarm setting: re-checked whenever the app comes back to the front,
   // since changing it happens in system settings and restarts the app.
@@ -102,7 +128,8 @@ export default function App() {
           <main className="mod-main">
             <Settings theme={theme} onToggleTheme={toggleTheme}
               alarmState={alarmState}
-              onFixAlarms={() => scheduler.openExactAlarmSettings()} />
+              onFixAlarms={() => scheduler.openExactAlarmSettings()}
+              onSynced={() => setDataVersion(v => v + 1)} />
           </main>
         </>
       ) : mod ? (

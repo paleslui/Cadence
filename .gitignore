@@ -30,3 +30,4 @@ keystore.properties
 *.log
 .smoke*.mjs
 .s[0-9]*.mjs
+server/config.php
