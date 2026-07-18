@@ -7,7 +7,7 @@ import {
 } from '../services/backup.js';
 import { storage } from '../services/storage.js';
 
-export function Settings({ theme, onToggleTheme }) {
+export function Settings({ theme, onToggleTheme, alarmState, onFixAlarms }) {
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const [pending, setPending] = useState(null);   // a parsed backup awaiting confirmation
@@ -87,6 +87,26 @@ export function Settings({ theme, onToggleTheme }) {
           </button>
         </div>
       </section>
+
+      {Capacitor.isNativePlatform() && (
+        <section className="card" style={{ marginTop: 14 }}>
+          <h3 className="card-h">Reminders</h3>
+          <div className="settings-row">
+            <span>Exact alarms</span>
+            <span className={'status ' + (alarmState === 'denied' ? 'bad' : 'good')}>
+              {alarmState === 'denied' ? 'off' : 'on'}
+            </span>
+          </div>
+          <p className="hint">
+            {alarmState === 'denied'
+              ? 'Reminders can’t fire at a precise time, and anything already scheduled was cleared when this was switched off.'
+              : 'Reminders fire at the exact minute, even when the app is closed.'}
+          </p>
+          {alarmState === 'denied' && (
+            <button className="btn primary wide" onClick={onFixAlarms}>Open alarm settings</button>
+          )}
+        </section>
+      )}
 
       <section className="card" style={{ marginTop: 14 }}>
         <h3 className="card-h">Backup</h3>

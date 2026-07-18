@@ -335,3 +335,10 @@ body {
 .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: 14.5px; }
 .confirm { margin-top: 14px; padding: 14px; border: 1px solid var(--danger-line); border-radius: 10px; background: color-mix(in srgb, var(--danger) 8%, transparent); }
 .confirm p { margin: 0 0 8px; font-size: 14px; line-height: 1.45; }
+
+/* exact-alarm warning */
+.alarm-warning { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; padding: 11px 13px; border: 1px solid var(--danger-line); border-radius: 10px; background: color-mix(in srgb, var(--danger) 10%, transparent); font-size: 13px; line-height: 1.45; }
+.alarm-warning strong { color: var(--danger); }
+.status { font-family: var(--mono); font-size: 12px; }
+.status.good { color: var(--de, #7E9B6A); }
+.status.bad { color: var(--danger); }

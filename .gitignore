@@ -2,8 +2,19 @@
 node_modules/
 dist/
 
-# native project — regenerated with `npx cap add android`
-android/
+# The native project IS tracked: AndroidManifest.xml carries the exact-alarm
+# permissions, and regenerating it would silently drop them. Only build output
+# and machine-specific files are ignored.
+android/build/
+android/app/build/
+android/.gradle/
+android/.idea/
+android/local.properties
+android/captures/
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+*.apk
+*.aab
 ios/
 
 # signing keys: NEVER commit these. Losing or changing the key means an

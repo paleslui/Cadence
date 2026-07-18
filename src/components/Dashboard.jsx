@@ -8,7 +8,7 @@ import { Icon } from './Icons.jsx';
 import { DaySpine } from './DaySpine.jsx';
 import { fmtDay } from '../services/time.js';
 
-export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme, onOpenSettings }) {
+export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme, onOpenSettings, alarmState, onFixAlarms }) {
   const [summaries, setSummaries] = useState({});
   const [checks, setChecks] = useState([]);
 
@@ -68,6 +68,16 @@ export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme
           )}
         </div>
       </header>
+
+      {alarmState === 'denied' && (
+        <div className="alarm-warning">
+          <span>
+            <strong>Exact alarms are off.</strong> Reminders won’t fire at the right
+            time — and any already scheduled have been cleared.
+          </span>
+          <button className="btn tiny" onClick={onFixAlarms}>Fix</button>
+        </div>
+      )}
 
       <section className="spine-wrap">
         <div className="eyebrow">Today</div>
