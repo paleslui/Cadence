@@ -9,6 +9,9 @@
   --muted: #9a94a3;
   --brass: #e0a458;
   --accent: var(--brass);
+  --danger: #d98a76;
+  --danger-line: #4a3330;
+  --scheme: dark;
   --sans: "Space Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -110,7 +113,7 @@ body {
 
 .statusline { color: var(--brass); font-size: 13px; margin: 12px 2px 0; }
 .hint { color: var(--muted); font-size: 12.5px; margin: 0; }
-.hint.warn { color: #d98a76; margin-top: 10px; }
+.hint.warn { color: var(--danger); margin-top: 10px; }
 
 .section-h { font-size: 13px; font-family: var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin: 26px 2px 12px; }
 .empty { color: var(--muted); font-style: italic; font-size: 14px; }
@@ -121,3 +124,214 @@ body {
 
 :focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; border-radius: 6px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ==========================================================================
+   Planner module
+   ========================================================================== */
+
+.tabs { display: flex; gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px; margin-bottom: 18px; }
+.tab { flex: 1; background: transparent; border: 0; color: var(--muted); font-family: var(--mono); font-size: 12px; letter-spacing: 0.06em; padding: 9px 6px; border-radius: 7px; cursor: pointer; }
+.tab.on { background: var(--panel-2); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+
+/* method segment + capacity meter */
+.method-row { display: flex; gap: 6px; margin-bottom: 6px; }
+.seg { flex: 1; background: transparent; border: 1px solid var(--line); color: var(--muted); border-radius: 8px; padding: 9px; font-family: var(--mono); font-size: 12px; cursor: pointer; }
+.seg.on { border-color: var(--brass); color: var(--brass); background: rgba(224,164,88,0.08); }
+.meter { display: flex; align-items: center; gap: 5px; margin: 12px 0 4px; }
+.meter-set { display: flex; flex-direction: column; gap: 6px; margin: 12px 0 4px; }
+.slot-name { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); width: 58px; }
+.pip { width: 16px; height: 4px; border-radius: 2px; background: var(--line); }
+.pip.on { background: var(--brass); }
+.meter-label { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-left: 6px; }
+
+/* task rows */
+.list.compact .task { padding: 9px 12px; }
+.task { display: flex; align-items: center; gap: 11px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent, var(--brass)); border-radius: 10px; padding: 11px 13px; }
+.task.done { opacity: 0.5; }
+.task.done .task-title { text-decoration: line-through; }
+.tick { flex: none; width: 22px; height: 22px; border-radius: 6px; border: 1.5px solid var(--line); background: var(--panel-2); color: var(--brass); font-size: 13px; line-height: 1; cursor: pointer; display: grid; place-items: center; }
+.tick.static { cursor: default; }
+.tick.static.on, .task.done .tick { border-color: var(--brass); }
+.task-body { flex: 1; min-width: 0; text-align: left; background: transparent; border: 0; color: var(--ink); cursor: pointer; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.task-title { font-size: 15px; line-height: 1.3; }
+.task-sub { font-family: var(--mono); font-size: 10.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pill { border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; color: var(--ink); }
+.task-right { display: flex; align-items: center; gap: 6px; }
+.rank { font-family: var(--mono); font-size: 11px; color: var(--brass); border: 1px solid var(--line); border-radius: 999px; width: 22px; height: 22px; display: grid; place-items: center; }
+.chev { color: var(--muted); font-size: 18px; padding-right: 2px; }
+.task.pickable { background: transparent; }
+.btn.tiny:disabled { opacity: 0.35; cursor: default; }
+.btn.wide { width: 100%; margin-top: 18px; }
+.btn.tiny.danger { color: var(--danger); border-color: var(--danger-line); margin-left: auto; }
+
+/* lists */
+.area-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+.area-tab { flex: 1; background: var(--panel); border: 1px solid var(--line); border-top: 2px solid var(--chip); color: var(--muted); border-radius: 9px; padding: 10px 6px; font-size: 12.5px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.area-tab.on { color: var(--ink); background: var(--panel-2); }
+.area-tab .count { font-family: var(--mono); font-size: 10.5px; color: var(--chip); }
+.lists-head { display: flex; align-items: center; justify-content: space-between; margin: 4px 2px 12px; }
+.mini-check { display: flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 11px; color: var(--muted); cursor: pointer; }
+.mini-check input { accent-color: var(--brass); }
+.prio-group { margin-bottom: 18px; }
+.prio-head { display: flex; align-items: baseline; gap: 8px; margin: 0 2px 8px; }
+.prio-letter { font-family: var(--mono); font-weight: 500; font-size: 13px; color: var(--accent, var(--brass)); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; }
+.prio-label { font-size: 13px; }
+.prio-hint { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+
+/* calendar */
+.cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.cal-month { font-size: 16px; font-weight: 600; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.cal-wd { text-align: center; font-family: var(--mono); font-size: 10px; color: var(--muted); padding-bottom: 6px; }
+.cal-day { aspect-ratio: 1 / 1; background: var(--panel); border: 1px solid transparent; border-radius: 8px; color: var(--ink); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; }
+.cal-day.out { opacity: 0.3; }
+.cal-day.today { box-shadow: inset 0 0 0 1px var(--brass); }
+.cal-day.sel { border-color: var(--brass); background: var(--panel-2); }
+.cal-num { font-family: var(--mono); font-size: 12.5px; }
+.cal-dots { display: flex; gap: 2px; height: 4px; }
+.cal-dot { width: 4px; height: 4px; border-radius: 50%; }
+
+/* editor */
+.editor .field select, .field select { width: 100%; background: var(--panel-2); color: var(--ink); border: 1px solid var(--line); border-radius: 9px; padding: 11px 12px; font-family: var(--sans); font-size: 15px; }
+.field input[type="date"], .field input[type="time"] { color-scheme: var(--scheme); }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { background: transparent; border: 1px solid var(--line); color: var(--muted); border-radius: 999px; padding: 7px 12px; font-size: 12.5px; cursor: pointer; }
+.chip.on { border-color: var(--chip, var(--brass)); color: var(--ink); background: color-mix(in srgb, var(--chip, var(--brass)) 14%, transparent); }
+.chip:disabled { opacity: 0.35; cursor: default; }
+.chip.prio { font-family: var(--mono); min-width: 38px; }
+.chip.prio.on { border-color: var(--brass); color: var(--brass); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.check-row { display: flex; align-items: center; gap: 9px; margin: 4px 0 14px; font-size: 14px; cursor: pointer; }
+.check-row input { width: 17px; height: 17px; accent-color: var(--brass); }
+.hint-inline { color: var(--muted); font-size: 12px; font-style: normal; }
+
+/* --- planner: sub-lists, fixed dailies, cross-day planning ---------------- */
+
+.tabs .tab { font-size: 11.5px; padding: 9px 4px; }
+
+.sub-chips { margin: -4px 0 14px; }
+.chip-count { font-family: var(--mono); font-size: 10px; opacity: 0.7; margin-left: 3px; }
+.pill.sub { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+
+/* fixed dailies block — visually distinct from the picked plan */
+.fixed-block .task { background: linear-gradient(180deg, rgba(196,120,92,0.10), transparent), var(--panel); border-style: dashed; }
+.grid-add { display: grid; grid-template-columns: 1fr 108px; gap: 8px; margin-bottom: 12px; }
+.grid-add input { background: var(--panel-2); color: var(--ink); border: 1px solid var(--line); border-radius: 9px; padding: 11px 12px; font-family: var(--sans); font-size: 15px; width: 100%; }
+.grid-add input[type="time"] { color-scheme: var(--scheme); font-family: var(--mono); font-size: 13px; }
+.card .btn.wide { margin-top: 0; }
+.inline-edit { flex: 1; background: var(--panel-2); color: var(--ink); border: 1px solid var(--brass); border-radius: 7px; padding: 8px 10px; font-family: var(--sans); font-size: 15px; min-width: 0; }
+
+/* due-date markers in the picker */
+.due { font-family: var(--mono); font-size: 10px; border-radius: 4px; padding: 1px 5px; border: 1px solid transparent; }
+.due.overdue { color: var(--danger); border-color: var(--danger-line); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.due.future { color: var(--muted); border-color: var(--line); }
+
+/* planning a day other than today */
+.plan-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: rgba(224,164,88,0.10); border: 1px solid color-mix(in srgb, var(--brass) 35%, var(--line)); border-radius: 9px; padding: 9px 12px; margin-bottom: 14px; font-size: 13.5px; }
+.plan-banner strong { color: var(--brass); font-weight: 600; }
+
+/* calendar: planned-count badge + legend */
+.cal-day { position: relative; }
+.cal-day.planned { background: var(--panel-2); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brass) 45%, transparent); }
+.cal-plan { position: absolute; top: 3px; right: 4px; font-family: var(--mono); font-size: 9px; color: var(--brass); }
+.cal-legend { margin-top: 14px; line-height: 1.5; }
+
+/* multi-line notes */
+.field textarea.notes {
+  width: 100%; background: var(--panel-2); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 9px; padding: 11px 12px;
+  font-family: var(--sans); font-size: 15px; line-height: 1.5;
+  resize: vertical; min-height: 96px; white-space: pre-wrap;
+}
+.field textarea.notes::placeholder { color: var(--muted); opacity: 0.75; }
+.note-dot { color: var(--muted); font-size: 11px; margin-left: 1px; }
+
+/* dashboard: shared daily-checks feed */
+.checks-wrap { margin-bottom: 30px; }
+.eyebrow { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.eyebrow-count { font-family: var(--mono); font-size: 10px; letter-spacing: 0.1em; color: var(--brass); text-transform: none; }
+.dashboard .task.check { padding: 10px 12px; }
+
+/* ==========================================================================
+   Light theme
+   Warm paper rather than clinical white, so it stays the same room with the
+   lights on. Module/area accents arrive as inline vars from JS, so anywhere an
+   accent is used as *text* it gets darkened here to hold contrast on paper.
+   ========================================================================== */
+
+[data-theme="light"] {
+  --bg: #f6f3ee;
+  --panel: #fffdfa;
+  --panel-2: #f0ebe2;
+  --line: #ddd4c6;
+  --ink: #23201c;
+  --muted: #6d665c;
+  --brass: #a8721f;
+  --danger: #b4402f;
+  --danger-line: #e3c1b8;
+  --scheme: light;
+}
+
+[data-theme="light"] body {
+  background:
+    radial-gradient(900px 500px at 110% -5%, rgba(168,114,31,0.10), transparent 55%),
+    radial-gradient(700px 420px at -10% 8%, rgba(91,132,177,0.07), transparent 55%),
+    var(--bg);
+}
+
+/* panels get a hairline lift instead of the dark gradient */
+[data-theme="light"] .tile,
+[data-theme="light"] .task,
+[data-theme="light"] .card,
+[data-theme="light"] .settings,
+[data-theme="light"] .cal-day {
+  background: var(--panel);
+  box-shadow: 0 1px 2px rgba(35,32,28,0.05);
+}
+[data-theme="light"] .tile { background: linear-gradient(180deg, #fffdfa, #f7f3ec); }
+[data-theme="light"] .task.pickable { background: transparent; box-shadow: none; }
+[data-theme="light"] .tabs { background: var(--panel-2); }
+[data-theme="light"] .tab.on { background: var(--panel); }
+[data-theme="light"] .dot.hollow { background: var(--panel); }
+
+/* accent-as-text: darken so amber/grey stay legible on paper */
+[data-theme="light"] .tile-icon,
+[data-theme="light"] .tile-summary,
+[data-theme="light"] .area-tab .count,
+[data-theme="light"] .prio-letter,
+[data-theme="light"] .pill.sub {
+  color: color-mix(in srgb, var(--accent, var(--brass)) 72%, #241f18);
+}
+[data-theme="light"] .chip.on {
+  color: color-mix(in srgb, var(--chip, var(--brass)) 70%, #241f18);
+  background: color-mix(in srgb, var(--chip, var(--brass)) 12%, transparent);
+}
+[data-theme="light"] .rank { color: color-mix(in srgb, var(--brass) 78%, #241f18); }
+[data-theme="light"] .statusline { color: color-mix(in srgb, var(--brass) 75%, #241f18); }
+[data-theme="light"] .eyebrow-count { color: color-mix(in srgb, var(--brass) 75%, #241f18); }
+
+/* the left edge of a row is the colour cue — keep it saturated, not washed */
+[data-theme="light"] .task { border-left-width: 3px; }
+[data-theme="light"] .fixed-block .task {
+  background: linear-gradient(180deg, rgba(196,120,92,0.07), transparent), var(--panel);
+}
+[data-theme="light"] .plan-banner { background: rgba(168,114,31,0.09); }
+[data-theme="light"] .btn.primary { color: #fffdf8; }
+[data-theme="light"] .tick { background: var(--panel-2); }
+[data-theme="light"] .cal-day.planned { background: var(--panel-2); }
+[data-theme="light"] .mark { box-shadow: inset 0 0 0 1px rgba(35,32,28,0.08); }
+
+/* header toggle */
+.head-right { display: flex; align-items: center; gap: 10px; }
+.theme-btn { padding: 6px; color: var(--muted); }
+.theme-btn:hover { color: var(--ink); border-color: var(--muted); }
+
+/* picker filter row */
+.filter-chips { margin: -4px 0 12px; }
+.filter-chips .chip { padding: 6px 11px; font-size: 12px; }
+
+/* settings + backup */
+.card-h { font-size: 15px; font-weight: 600; margin: 0 0 10px; }
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: 14.5px; }
+.confirm { margin-top: 14px; padding: 14px; border: 1px solid var(--danger-line); border-radius: 10px; background: color-mix(in srgb, var(--danger) 8%, transparent); }
+.confirm p { margin: 0 0 8px; font-size: 14px; line-height: 1.45; }

@@ -19,6 +19,7 @@ skeleton (this app)
 ├── components/        dashboard, day-spine, icons  (skeleton-owned UI)
 ├── modules/
 │   ├── index.js       the REGISTRY + the module contract (read this first)
+│   ├── planner/       checklist + calendar + daily plan (the central module)
 │   ├── reminders/     the seed module (functional)
 │   └── vocab/         Lexicon (stub — ported next)
 └── App.jsx            navigation + shared ModuleContext (dependency injection)
@@ -26,8 +27,40 @@ skeleton (this app)
 
 The skeleton never names a specific module. It iterates the registry, renders a
 tile per module, and hands each one a `ModuleContext` (`storage`, `scheduler`,
-`navigate`, `refresh`). The contract in `src/modules/index.js` is the boundary —
-see `docs/ADR-004`.
+`navigate`, `refresh`, `modules`). The contract in `src/modules/index.js` is the
+boundary — see `docs/ADR-004`.
+
+### The Planner (checklist + calendar)
+
+One module, one data model, three views:
+
+- **Lists** — PARA-style areas (Businesses · School · Private), and inside each,
+  ABCDE priorities (A must-do → E eliminate).
+- **Calendar** — month grid with per-area density dots, plus the selected day's agenda.
+- **Today** — the daily plan, using either **Ivy Lee** (six tasks, ranked, done in
+  order) or **1-3-5** (one big, three medium, five small). A capacity meter stops
+  you overcommitting.
+
+A task with a date *is* a calendar entry — same record, different view. Items with
+a date + time can set a reminder, which schedules a real OS trigger through the core.
+
+### How other modules plug into the checklist
+
+Any module can offer a daily check without the planner knowing it exists:
+
+```js
+// in src/modules/<name>/index.jsx
+async function dailyChecks(ctx) {
+  const done = await hasDoneItToday(ctx);
+  return [{ id: 'my-daily', label: 'Do the thing', done }];
+}
+export default { id: 'mymodule', /* … */, dailyChecks };
+```
+
+It then appears under **Planner → Today → Daily checks**, and tapping it opens that
+module. Lexicon already does this. A module can also implement `timeline(ctx)` to
+put timed entries on the dashboard's day-spine. Both hooks are optional and
+read-only — see `docs/ADR-007`.
 
 ## Run it in the browser (fast dev loop)
 
@@ -83,9 +116,26 @@ drops in cleanly · native build documented · decisions recorded in `docs/`.
 
 ## Next increments (rough order)
 
-1. Port **Lexicon** into the vocab module: word bank + the daily trigger via the
-   shared scheduler + spaced repetition.
-2. **Habit tracker** module (streaks, daily check-ins → scheduled nudges).
-3. A proper status-bar notification icon, and app launcher icons.
-4. Consider SQLite (`@capacitor-community/sqlite`) if a module outgrows key-value
+1. **Cross-device sync** (laptop + phone). Currently unsolved: storage is on-device,
+   so the phone and a laptop browser hold separate data. This is a real architectural
+   decision — see "Open question" below.
+2. Port **Lexicon** into the vocab module: word bank + the daily trigger via the
+   shared scheduler + spaced repetition. Its `dailyChecks` hook is already wired.
+3. **Habit tracker** module (streaks, daily check-ins → scheduled nudges).
+4. A proper status-bar notification icon, and app launcher icons.
+5. Consider SQLite (`@capacitor-community/sqlite`) if a module outgrows key-value
    storage (see `docs/ADR-004` note on storage).
+
+## Open question — laptop + phone sync
+
+The native build gives reliable notifications but stores data on-device, so a phone
+and a laptop won't see the same tasks. Options, roughly in order of effort:
+
+- **Manual export/import** of a JSON snapshot — trivial, but not really sync.
+- **A hosted sync store** (e.g. Supabase/Firebase, or a small API on Hostpoint) with
+  the app staying local-first and syncing in the background. Most flexible, needs
+  a backend and an account model.
+- **A sync-native local database** (e.g. CouchDB/PouchDB replication) — designed for
+  exactly this, at the cost of a heavier dependency.
+
+Whatever we choose, it slots behind `services/storage.js` so modules don't change.

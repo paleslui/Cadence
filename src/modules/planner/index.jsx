@@ -1,0 +1,183 @@
+// modules/planner/index.jsx — the Planner module: checklist + calendar in one.
+// Tasks (PARA areas + ABCDE) are the *what*, the calendar is the *when*, and the
+// daily plan (Ivy Lee / 1-3-5) is the bridge — one data model, several views.
+import { useCallback, useEffect, useState } from 'react';
+import { usePlanner } from './store.js';
+import { DayPlan } from './DayPlan.jsx';
+import { Daily } from './Daily.jsx';
+import { Lists } from './Lists.jsx';
+import { CalendarView } from './CalendarView.jsx';
+import { ItemEditor } from './ItemEditor.jsx';
+import { dateKey, dayLabel, fixedItems, isDone, isFixed, itemsOnDate, plannedFor, sortPlan } from './model.js';
+
+const TABS = [
+  { id: 'today', label: 'Today' },
+  { id: 'daily', label: 'Daily' },
+  { id: 'lists', label: 'Lists' },
+  { id: 'calendar', label: 'Calendar' }
+];
+
+function Screen({ ctx }) {
+  const planner = usePlanner(ctx);
+  const [tab, setTab] = useState('today');
+  const [planKey, setPlanKey] = useState(dateKey()); // which day the plan view shows
+  const [editing, setEditing] = useState(null);
+  const [checks, setChecks] = useState([]);
+
+  // Ask every *other* module for its daily checks. The planner never knows what
+  // they are — modules declare them; tapping one navigates to that module.
+  const loadChecks = useCallback(async () => {
+    const mods = (ctx.modules || []).filter(m => m.id !== 'planner' && m.todayChecks);
+    const out = [];
+    for (const m of mods) {
+      try {
+        const list = await m.todayChecks(ctx);
+        (list || []).forEach(c => out.push({
+          ...c, moduleId: m.id, moduleTitle: m.title, accent: m.accent
+        }));
+      } catch { /* a broken module must not take down the planner */ }
+    }
+    setChecks(out);
+  }, [ctx]);
+
+  useEffect(() => { loadChecks(); }, [loadChecks]);
+
+  function openDay(key) {
+    setPlanKey(key);
+    setTab('today');
+  }
+
+  async function save(form) {
+    if (editing?.item) await planner.update(editing.item.id, form);
+    else await planner.add(form);
+    setEditing(null);
+  }
+
+  async function del() {
+    if (editing?.item) await planner.remove(editing.item.id);
+    setEditing(null);
+  }
+
+  if (!planner.ready) return <p className="empty">Loading…</p>;
+
+  if (editing) {
+    return (
+      <div className="module">
+        <ItemEditor
+          initial={editing.item || editing.draft || {}}
+          onSave={save}
+          onCancel={() => setEditing(null)}
+          onDelete={editing.item ? del : null}
+        />
+      </div>
+    );
+  }
+
+  const isToday = planKey === dateKey();
+
+  return (
+    <div className="module">
+      <div className="tabs">
+        {TABS.map(t => (
+          <button
+            key={t.id}
+            className={'tab' + (tab === t.id ? ' on' : '')}
+            onClick={() => { if (t.id === 'today') setPlanKey(dateKey()); setTab(t.id); }}
+          >{t.label}</button>
+        ))}
+      </div>
+
+      {tab === 'today' && !isToday && (
+        <div className="plan-banner">
+          <span>Planning <strong>{dayLabel(planKey)}</strong></span>
+          <button className="btn tiny" onClick={() => setPlanKey(dateKey())}>back to today</button>
+        </div>
+      )}
+
+      {tab === 'today' && (
+        <DayPlan
+          ctx={ctx} planner={planner} checks={checks} planKey={planKey}
+          onEdit={item => setEditing({ item })}
+          onAdd={draft => setEditing({ draft })}
+        />
+      )}
+      {tab === 'daily' && <Daily ctx={ctx} planner={planner} checks={checks} />}
+      {tab === 'lists' && (
+        <Lists
+          planner={planner}
+          onEdit={item => setEditing({ item })}
+          onAdd={draft => setEditing({ draft })}
+        />
+      )}
+      {tab === 'calendar' && <CalendarView planner={planner} onOpenDay={openDay} />}
+    </div>
+  );
+}
+
+async function summary(ctx) {
+  const items = (await ctx.storage.get('planner.items', [])) || [];
+  const key = dateKey();
+  const plan = plannedFor(items, key);
+  const fixedOpen = fixedItems(items).filter(i => !isDone(i, key)).length;
+  const todayAll = itemsOnDate(items, new Date()).filter(i => !isDone(i, key)).length;
+  if (!items.length) return ['No tasks yet'];
+  const lines = [];
+  if (plan.length) lines.push(`${plan.length} on today’s plan`);
+  if (fixedOpen) lines.push(`${fixedOpen} daily left`);
+  if (lines.length < 2) lines.push(`${todayAll} due today`);
+  return lines;
+}
+
+// The planner's own contribution to the shared today feed: its fixed dailies plus
+// whatever is picked for today via Ivy Lee / 1-3-5. The dashboard shows these; the
+// planner excludes itself when collecting, so they aren't listed twice on Today.
+async function todayChecks(ctx) {
+  const items = (await ctx.storage.get('planner.items', [])) || [];
+  const settings = (await ctx.storage.get('planner.settings', {})) || {};
+  const key = dateKey();
+  const method = settings.method || 'ivy';
+
+  const dailies = fixedItems(items).map(i => ({
+    id: i.id,
+    label: i.title + (i.start ? ` \u00b7 ${i.start}` : ''),
+    done: isDone(i, key),
+    group: 'daily'
+  }));
+
+  const picked = sortPlan(items.filter(i => i.planned === key), method).map((i, idx) => ({
+    id: i.id,
+    label: i.title,
+    done: isDone(i, key),
+    group: 'plan',
+    meta: method === 'ivy' ? String(idx + 1) : (i.slot ? i.slot[0].toUpperCase() : null)
+  }));
+
+  return [...dailies, ...picked];
+}
+
+// Feeds the dashboard day-spine with today's timed items (fixed dailies included).
+async function timeline(ctx) {
+  const items = (await ctx.storage.get('planner.items', [])) || [];
+  const key = dateKey();
+  const dated = itemsOnDate(items, new Date());
+  const fixed = fixedItems(items);
+  return [...dated, ...fixed]
+    .filter(i => i.start && !isDone(i, key))
+    .map(i => ({
+      id: i.id,
+      at: new Date(`${key}T${i.start}:00`),
+      label: i.title + (isFixed(i) ? ' · daily' : '')
+    }));
+}
+
+export default {
+  id: 'planner',
+  title: 'Planner',
+  tagline: 'Checklist, priorities and calendar in one',
+  accent: '#C4785C',
+  glyph: 'check',
+  summary,
+  todayChecks,
+  timeline,
+  Screen
+};
