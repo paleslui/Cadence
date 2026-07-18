@@ -73,30 +73,106 @@ notifications are best-effort — the real thing is the Android build below.
 
 ## Build the Android app (reliable notifications)
 
-Prerequisite: **Android Studio** installed on your Mac (it bundles the JDK + SDK).
+### One-time setup on this Mac
+
+Nothing Android-related is installed yet — `java`, the SDK and Android Studio are
+all missing. Install **Android Studio** (it bundles a JDK and the SDK):
 
 ```bash
-npm install
-npm run build              # produce dist/
-npx cap add android        # first time only — scaffolds the native project
-npx cap sync               # copy web build + plugins into the native project
-npx cap open android       # opens Android Studio
+brew install --cask android-studio     # or download from developer.android.com
 ```
 
-In Android Studio: let Gradle finish, then **Run** on a connected device, or
-**Build → Build Bundle(s)/APK(s) → Build APK(s)** to get an installable file.
+Open it once and let it finish the first-run SDK download. Then set:
 
-### Sideloading onto GrapheneOS
+```bash
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+export PATH="$ANDROID_HOME/platform-tools:$PATH"
+```
 
-Transfer the built APK to the phone and open it. GrapheneOS will ask you to allow
-installing from that source — allow it, install, launch. On first run Cadence asks
-for notification permission (Android 13+ requires it); grant it. Then open
-Reminders → **Test in 1 min** and lock your phone — the notification should fire
-on time, from the OS, even with the app closed. That is the whole point: this path
-does not depend on the browser background wake-up that GrapheneOS was throttling.
+> **Note on this machine:** your shell exports `NODE_ENV=production`, which makes
+> `npm install` delete devDependencies (including Vite). In this project always
+> use `npm install --include=dev`, or unset it in `~/.zshrc`.
 
-Whenever you change the web code, re-run `npm run build && npx cap sync`, then
-rebuild in Android Studio.
+### Build and run
+
+```bash
+npm install --include=dev
+npm run build          # web assets -> dist/
+npx cap sync android   # copy dist/ + plugins into the native project
+npx cap open android   # opens Android Studio
+```
+
+In Android Studio: wait for Gradle, then **Run** with the phone connected, or
+**Build → Build Bundle(s)/APK(s) → Build APK(s)** for a file to sideload.
+
+Re-run `npm run build && npx cap sync android` after any web change.
+
+### Signing — read this before the first install
+
+Android refuses to update an app signed with a different key. If you rebuild with
+a new keystore you must **uninstall first, which erases all app data**. So:
+
+1. Create one keystore and never replace it:
+   ```bash
+   keytool -genkey -v -keystore ~/keys/cadence.keystore \
+     -alias cadence -keyalg RSA -keysize 2048 -validity 10000
+   ```
+2. Back up that file *and* its password somewhere safe (not this repo — `.gitignore`
+   blocks `*.keystore` and `*.jks` deliberately).
+3. Export a backup from Settings → Backup before any risky reinstall.
+
+### Installing on GrapheneOS
+
+Transfer the APK and open it; allow installation from that source when asked.
+On first launch Cadence asks for notification permission (required from Android 13).
+
+Because there's no Play Store, updates are manual. Two workable routes:
+
+- **Manual:** copy each new APK to the phone and open it (same signing key = updates
+  in place, data preserved).
+- **Obtainium:** publish signed APKs as GitHub releases and point Obtainium at the
+  repo; it then notifies you of updates. Much less friction if you iterate often.
+
+### Why the manifest matters
+
+`android/` is committed to git on purpose. `AndroidManifest.xml` declares:
+
+- **`USE_EXACT_ALARM`** — granted at install on Android 14+, intended for alarm and
+  calendar apps. Without it, reminders degrade to inexact and fire "sometime around"
+  the right time.
+- **`SCHEDULE_EXACT_ALARM`** — the Android 12–13 equivalent. From Android 13 it is
+  *denied by default* and must be allowed under Settings › Apps › Cadence ›
+  Alarms & reminders.
+
+Regenerating the native project would silently drop these, which is why it's tracked.
+
+Even when granted, exact notifications can be switched off per-app — and doing so
+**deletes every alarm already scheduled**. Cadence checks that setting on launch and
+whenever it returns to the foreground, and shows a warning on the dashboard rather
+than going quiet.
+
+The local-notifications plugin contributes `POST_NOTIFICATIONS`, `WAKE_LOCK`,
+`RECEIVE_BOOT_COMPLETED` and a boot receiver, so alarms survive a reboot.
+
+### How repeating reminders are scheduled
+
+Android's *repeating* alarms are inexact by design, which would undo the whole point
+of going native. So each occurrence is scheduled as its own exact alarm: a rolling
+14-day window per item (`REMIND_HORIZON`), refilled whenever the app is opened, with
+days you've already ticked off skipped. See `plannedAlarms()` in
+`src/modules/planner/model.js` — it's a pure function so the policy is testable
+without a device.
+
+## Backup
+
+Settings (gear icon on the dashboard) → **Backup**. Export writes a JSON snapshot of
+everything stored; on the phone it goes through the share sheet, in a browser it
+downloads. Restore validates the file, shows what it contains, and asks before
+overwriting.
+
+This matters more than usual here: the app is sideloaded, stores everything
+on-device, and has no cloud copy — so a keystore mistake or a reinstall is
+unrecoverable without an export.
 
 ## Add a module later (the whole workflow)
 

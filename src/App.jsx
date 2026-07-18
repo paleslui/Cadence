@@ -15,6 +15,7 @@ export default function App() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [theme, setTheme] = useState('dark');
   const [showSettings, setShowSettings] = useState(false);
+  const [alarmState, setAlarmState] = useState('granted');
 
   // Theme: saved choice wins, otherwise follow the system. Applied as a data
   // attribute on <html> so all styling is a pure CSS concern.
@@ -50,6 +51,15 @@ export default function App() {
     () => ({ storage, scheduler, navigate, refresh, modules: MODULES }),
     [navigate, refresh]
   );
+
+  // Exact-alarm setting: re-checked whenever the app comes back to the front,
+  // since changing it happens in system settings and restarts the app.
+  useEffect(() => {
+    const check = () => scheduler.exactAlarmState().then(setAlarmState).catch(() => {});
+    check();
+    document.addEventListener('visibilitychange', check);
+    return () => document.removeEventListener('visibilitychange', check);
+  }, []);
 
   // Live clock.
   useEffect(() => {
@@ -90,7 +100,9 @@ export default function App() {
             <h1 className="mod-title">Settings</h1>
           </header>
           <main className="mod-main">
-            <Settings theme={theme} onToggleTheme={toggleTheme} />
+            <Settings theme={theme} onToggleTheme={toggleTheme}
+              alarmState={alarmState}
+              onFixAlarms={() => scheduler.openExactAlarmSettings()} />
           </main>
         </>
       ) : mod ? (
@@ -108,7 +120,9 @@ export default function App() {
       ) : (
         <Dashboard ctx={ctx} now={now} upcoming={upcoming} refreshKey={refreshKey}
           theme={theme} onToggleTheme={toggleTheme}
-          onOpenSettings={() => setShowSettings(true)} />
+          onOpenSettings={() => setShowSettings(true)}
+          alarmState={alarmState}
+          onFixAlarms={() => scheduler.openExactAlarmSettings()} />
       )}
     </div>
   );

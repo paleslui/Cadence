@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/AppTheme">
+
+        <activity
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
+            android:name=".MainActivity"
+            android:label="@string/title_activity_main"
+            android:theme="@style/AppTheme.NoActionBarLaunch"
+            android:launchMode="singleTask"
+            android:exported="true">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+        </activity>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths"></meta-data>
+        </provider>
+    </application>
+
+    <!-- Permissions -->
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!--
+        Exact alarms. Without these, reminders silently become "sometime around
+        then" — the inexact behaviour we moved off the web app to escape.
+
+        SCHEDULE_EXACT_ALARM covers Android 12–13, but from Android 13 it is no
+        longer pre-granted: it defaults to denied and the user must allow it under
+        Settings › Apps › Cadence › Alarms & reminders.
+
+        USE_EXACT_ALARM (Android 14+) is granted at install instead, and is meant
+        exactly for alarm/calendar apps — which this is. Google restricts it via
+        Play Store policy; irrelevant here, since this app is sideloaded.
+
+        Note: even when granted, exact notifications can still be switched off in
+        the app's settings, and doing so deletes every already-scheduled alarm.
+        The app checks that setting on launch and warns rather than going quiet.
+    -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+
+    <!--
+        RECEIVE_BOOT_COMPLETED, WAKE_LOCK and POST_NOTIFICATIONS are contributed by
+        the local-notifications plugin's own manifest, along with a boot receiver
+        that restores scheduled alarms after a restart.
+    -->
+</manifest>

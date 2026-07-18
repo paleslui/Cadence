@@ -20,6 +20,23 @@ export const scheduler = {
     return res.display === 'granted';
   },
 
+  // Exact alarms can be switched off per-app even when the permission is held —
+  // and switching them off deletes every alarm already scheduled. So this is
+  // checked on launch: silent failure is the one outcome this app can't afford.
+  async exactAlarmState() {
+    if (!Capacitor.isNativePlatform()) return 'granted';
+    try {
+      const res = await LocalNotifications.checkExactNotificationSetting();
+      return res.exact_alarm || 'granted';
+    } catch {
+      return 'granted'; // older Android: no such setting, exact alarms just work
+    }
+  },
+
+  async openExactAlarmSettings() {
+    try { await LocalNotifications.changeExactNotificationSetting(); } catch { /* not available */ }
+  },
+
   // trigger: { id:number, title, body, at:Date|number|string, extra? }
   async schedule(trigger) {
     const at = trigger.at instanceof Date ? trigger.at : new Date(trigger.at);
