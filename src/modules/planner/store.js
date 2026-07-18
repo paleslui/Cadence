@@ -81,15 +81,22 @@ export function usePlanner(ctx) {
     let through = null;
     for (const alarm of alarms) {
       const id = makeId('planner');
-      await ctx.scheduler.schedule({
-        id,
-        title: item.title || 'Task',
-        body: repeating ? 'Cadence · every day' : 'Scheduled in Cadence',
-        at: alarm.at,
-        extra: { module: 'planner', itemId: item.id }
-      });
-      ids.push(id);
-      through = alarm.key;
+      try {
+        await ctx.scheduler.schedule({
+          id,
+          title: item.title || 'Task',
+          body: repeating ? 'Cadence · every day' : 'Scheduled in Cadence',
+          at: alarm.at,
+          extra: { module: 'planner', itemId: item.id }
+        });
+        ids.push(id);
+        through = alarm.key;
+      } catch (e) {
+        // Scheduling can fail (permission revoked, OS limits). Keep the task —
+        // losing the user's data because an alarm failed would be far worse.
+        console.error('Cadence: could not schedule alarm', e);
+        break;
+      }
     }
     return { ...cleared, reminderIds: ids, remindThrough: through };
   }, [ctx]);
