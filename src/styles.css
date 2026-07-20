@@ -342,3 +342,24 @@ body {
 .status { font-family: var(--mono); font-size: 12px; }
 .status.good { color: var(--de, #7E9B6A); }
 .status.bad { color: var(--danger); }
+
+/* ==========================================================================
+   Lexicon module
+   ========================================================================== */
+.lex-meta { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--mono); font-size: 11px; color: var(--muted); margin: 0 2px 16px; }
+.lex-streak { color: var(--brass); letter-spacing: 0.08em; text-transform: uppercase; }
+.lex-card { background: linear-gradient(180deg, var(--panel-2), var(--panel)); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; padding: 16px 16px 14px; margin-bottom: 14px; }
+.lex-head { display: flex; align-items: center; justify-content: space-between; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 6px; }
+.lex-lang { color: var(--accent); font-weight: 500; }
+.lex-pos { color: var(--muted); text-transform: none; letter-spacing: 0.02em; }
+.lex-word { font-size: clamp(26px, 7vw, 34px); font-weight: 600; line-height: 1.05; margin: 2px 0 8px; letter-spacing: -0.01em; }
+.lex-word::after { content: ""; display: block; width: 40px; height: 2px; margin-top: 9px; background: var(--accent); opacity: 0.85; }
+.lex-def { margin: 8px 0 0; font-size: 15.5px; }
+.lex-ex { margin: 9px 0 0; font-style: italic; color: var(--muted); padding-left: 11px; border-left: 1px solid var(--line); }
+.lex-tr { display: flex; flex-direction: column; gap: 3px; margin: 14px 0 0; padding-top: 11px; border-top: 1px dashed var(--line); }
+.lex-tr-row { display: grid; grid-template-columns: 30px 1fr; gap: 10px; align-items: baseline; }
+.lex-tr dt { font-family: var(--mono); font-size: 10px; letter-spacing: 0.1em; color: var(--muted); }
+.lex-tr dd { margin: 0; font-size: 14.5px; }
+.btn.primary.is-done { background: transparent; color: var(--de, #7E9B6A); border-color: var(--de, #7E9B6A); }
+[data-theme="light"] .lex-card { background: var(--panel); box-shadow: 0 1px 2px rgba(35,32,28,0.05); }
+[data-theme="light"] .lex-lang { color: color-mix(in srgb, var(--accent) 72%, #241f18); }

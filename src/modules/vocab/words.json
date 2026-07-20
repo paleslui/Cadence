@@ -1,0 +1,1347 @@
+{
+ "schemaVersion": 1,
+ "generated": "2026-07-08",
+ "note": "Advanced (C1-C2) vocabulary. Each entry: headword in its own language, part of speech, an in-language definition and example, and short equivalents in the other three languages. To extend: append objects to any language array following this exact shape. The app handles any bank size.",
+ "languages": [
+  "it",
+  "de",
+  "en",
+  "fr"
+ ],
+ "labels": {
+  "it": "Italiano",
+  "de": "Deutsch",
+  "en": "English",
+  "fr": "Français"
+ },
+ "entries": {
+  "it": [
+   {
+    "w": "sprezzatura",
+    "pos": "n.f.",
+    "def": "studiata noncuranza; grazia che pare senza sforzo",
+    "ex": "Portava l'abito con una certa sprezzatura.",
+    "tr": {
+     "en": "studied nonchalance",
+     "de": "(gespielte) Lässigkeit",
+     "fr": "nonchalance étudiée"
+    }
+   },
+   {
+    "w": "struggente",
+    "pos": "agg.",
+    "def": "che provoca un dolore intenso e commovente",
+    "ex": "Suonò una melodia struggente.",
+    "tr": {
+     "en": "poignant",
+     "de": "herzzerreißend",
+     "fr": "déchirant"
+    }
+   },
+   {
+    "w": "accanito",
+    "pos": "agg.",
+    "def": "ostinato, tenace, appassionato",
+    "ex": "È un lettore accanito.",
+    "tr": {
+     "en": "avid / relentless",
+     "de": "leidenschaftlich / verbissen",
+     "fr": "acharné"
+    }
+   },
+   {
+    "w": "lungimirante",
+    "pos": "agg.",
+    "def": "che sa prevedere e provvedere al futuro",
+    "ex": "Fu una scelta lungimirante.",
+    "tr": {
+     "en": "far-sighted",
+     "de": "weitsichtig",
+     "fr": "clairvoyant"
+    }
+   },
+   {
+    "w": "crepuscolo",
+    "pos": "n.m.",
+    "def": "luce fioca del tramonto; declino",
+    "ex": "Assistemmo al crepuscolo di un'epoca.",
+    "tr": {
+     "en": "twilight / dusk",
+     "de": "Dämmerung",
+     "fr": "crépuscule"
+    }
+   },
+   {
+    "w": "ineffabile",
+    "pos": "agg.",
+    "def": "che non si può esprimere a parole",
+    "ex": "Provò una gioia ineffabile.",
+    "tr": {
+     "en": "ineffable",
+     "de": "unaussprechlich",
+     "fr": "ineffable"
+    }
+   },
+   {
+    "w": "caparbio",
+    "pos": "agg.",
+    "def": "testardo, ostinato",
+    "ex": "È un bambino caparbio.",
+    "tr": {
+     "en": "headstrong",
+     "de": "eigensinnig",
+     "fr": "entêté"
+    }
+   },
+   {
+    "w": "sgomento",
+    "pos": "n.m.",
+    "def": "turbamento profondo misto a paura",
+    "ex": "Guardò la scena con sgomento.",
+    "tr": {
+     "en": "dismay",
+     "de": "Bestürzung",
+     "fr": "consternation"
+    }
+   },
+   {
+    "w": "rocambolesco",
+    "pos": "agg.",
+    "def": "pieno di avventure straordinarie e imprevisti",
+    "ex": "Fu una fuga rocambolesca.",
+    "tr": {
+     "en": "madcap / harrowing",
+     "de": "abenteuerlich",
+     "fr": "rocambolesque"
+    }
+   },
+   {
+    "w": "indugiare",
+    "pos": "v.",
+    "def": "attardarsi, esitare",
+    "ex": "Non indugiare oltre.",
+    "tr": {
+     "en": "to linger / tarry",
+     "de": "zögern / verweilen",
+     "fr": "s'attarder"
+    }
+   },
+   {
+    "w": "lezioso",
+    "pos": "agg.",
+    "def": "affettato, che ostenta grazia in eccesso",
+    "ex": "Aveva modi leziosi.",
+    "tr": {
+     "en": "affected / mincing",
+     "de": "geziert",
+     "fr": "maniéré"
+    }
+   },
+   {
+    "w": "abborracciare",
+    "pos": "v.",
+    "def": "fare in fretta e male",
+    "ex": "Ha abborracciato il lavoro.",
+    "tr": {
+     "en": "to botch",
+     "de": "verpfuschen",
+     "fr": "bâcler"
+    }
+   },
+   {
+    "w": "tracotanza",
+    "pos": "n.f.",
+    "def": "arroganza superba e insolente",
+    "ex": "Fu punito per la sua tracotanza.",
+    "tr": {
+     "en": "hubris",
+     "de": "Überheblichkeit",
+     "fr": "outrecuidance"
+    }
+   },
+   {
+    "w": "baldanza",
+    "pos": "n.f.",
+    "def": "sicurezza ardita e spavalda",
+    "ex": "Avanzò con baldanza.",
+    "tr": {
+     "en": "swagger / boldness",
+     "de": "Verwegenheit",
+     "fr": "aplomb"
+    }
+   },
+   {
+    "w": "sdegno",
+    "pos": "n.m.",
+    "def": "indignazione sprezzante",
+    "ex": "Reagì con sdegno.",
+    "tr": {
+     "en": "scorn / indignation",
+     "de": "Empörung",
+     "fr": "dédain"
+    }
+   },
+   {
+    "w": "meschino",
+    "pos": "agg.",
+    "def": "gretto, misero, privo di generosità",
+    "ex": "Fu un gesto meschino.",
+    "tr": {
+     "en": "petty / mean",
+     "de": "kleinlich",
+     "fr": "mesquin"
+    }
+   },
+   {
+    "w": "avvezzo",
+    "pos": "agg.",
+    "def": "abituato",
+    "ex": "Era avvezzo alle fatiche.",
+    "tr": {
+     "en": "accustomed / inured",
+     "de": "gewöhnt (an)",
+     "fr": "accoutumé"
+    }
+   },
+   {
+    "w": "spavaldo",
+    "pos": "agg.",
+    "def": "sfrontato, sicuro di sé in modo provocatorio",
+    "ex": "Rispose con tono spavaldo.",
+    "tr": {
+     "en": "cocky / brazen",
+     "de": "großspurig",
+     "fr": "bravache"
+    }
+   },
+   {
+    "w": "rammarico",
+    "pos": "n.m.",
+    "def": "dispiacere per qualcosa di mancato",
+    "ex": "Con grande rammarico, rifiutò.",
+    "tr": {
+     "en": "regret",
+     "de": "Bedauern",
+     "fr": "regret"
+    }
+   },
+   {
+    "w": "svogliato",
+    "pos": "agg.",
+    "def": "privo di voglia, indolente",
+    "ex": "È uno studente svogliato.",
+    "tr": {
+     "en": "listless",
+     "de": "lustlos",
+     "fr": "nonchalant"
+    }
+   },
+   {
+    "w": "tenue",
+    "pos": "agg.",
+    "def": "debole, sottile, delicato",
+    "ex": "Entrava una luce tenue.",
+    "tr": {
+     "en": "faint / tenuous",
+     "de": "schwach / zart",
+     "fr": "ténu"
+    }
+   },
+   {
+    "w": "brullo",
+    "pos": "agg.",
+    "def": "spoglio di vegetazione",
+    "ex": "Attraversarono un paesaggio brullo.",
+    "tr": {
+     "en": "barren / bare",
+     "de": "kahl / öde",
+     "fr": "dénudé"
+    }
+   },
+   {
+    "w": "sobrio",
+    "pos": "agg.",
+    "def": "misurato, senza eccessi",
+    "ex": "Ha uno stile sobrio.",
+    "tr": {
+     "en": "sober / understated",
+     "de": "schlicht / nüchtern",
+     "fr": "sobre"
+    }
+   },
+   {
+    "w": "arguto",
+    "pos": "agg.",
+    "def": "spiritoso e acuto",
+    "ex": "Diede una risposta arguta.",
+    "tr": {
+     "en": "witty / shrewd",
+     "de": "geistreich",
+     "fr": "spirituel"
+    }
+   },
+   {
+    "w": "logorare",
+    "pos": "v.",
+    "def": "consumare a poco a poco",
+    "ex": "L'ansia lo logora.",
+    "tr": {
+     "en": "to wear down / erode",
+     "de": "zermürben",
+     "fr": "user / miner"
+    }
+   },
+   {
+    "w": "impervio",
+    "pos": "agg.",
+    "def": "difficile da attraversare",
+    "ex": "Salirono per un sentiero impervio.",
+    "tr": {
+     "en": "impassable / arduous",
+     "de": "unwegsam",
+     "fr": "escarpé"
+    }
+   },
+   {
+    "w": "dimesso",
+    "pos": "agg.",
+    "def": "umile, sommesso, trasandato",
+    "ex": "Parlò con tono dimesso.",
+    "tr": {
+     "en": "subdued / humble",
+     "de": "gedämpft",
+     "fr": "effacé"
+    }
+   },
+   {
+    "w": "guizzo",
+    "pos": "n.m.",
+    "def": "movimento rapido e scattante; lampo",
+    "ex": "Ebbe un guizzo d'ingegno.",
+    "tr": {
+     "en": "flicker / flash",
+     "de": "Aufblitzen",
+     "fr": "éclair"
+    }
+   },
+   {
+    "w": "accorato",
+    "pos": "agg.",
+    "def": "pieno di pena e commozione",
+    "ex": "Lanciò un appello accorato.",
+    "tr": {
+     "en": "heartfelt / anguished",
+     "de": "bekümmert",
+     "fr": "éploré"
+    }
+   },
+   {
+    "w": "stucchevole",
+    "pos": "agg.",
+    "def": "sazievole, eccessivamente dolce o sdolcinato",
+    "ex": "Un finale stucchevole.",
+    "tr": {
+     "en": "cloying",
+     "de": "süßlich",
+     "fr": "écœurant / mièvre"
+    }
+   }
+  ],
+  "de": [
+   {
+    "w": "Fernweh",
+    "pos": "Subst., n.",
+    "def": "Sehnsucht nach fernen Orten",
+    "ex": "Das Foto weckte sein Fernweh.",
+    "tr": {
+     "en": "wanderlust",
+     "it": "voglia di partire",
+     "fr": "envie d'ailleurs"
+    }
+   },
+   {
+    "w": "Zeitgeist",
+    "pos": "Subst., m.",
+    "def": "Geist und Denkweise einer Epoche",
+    "ex": "Der Roman traf den Zeitgeist.",
+    "tr": {
+     "en": "spirit of the age",
+     "it": "spirito del tempo",
+     "fr": "esprit du temps"
+    }
+   },
+   {
+    "w": "verschmitzt",
+    "pos": "Adj.",
+    "def": "schlau und schelmisch",
+    "ex": "Sie lächelte verschmitzt.",
+    "tr": {
+     "en": "mischievous / sly",
+     "it": "malizioso / birichino",
+     "fr": "malicieux / espiègle"
+    }
+   },
+   {
+    "w": "besonnen",
+    "pos": "Adj.",
+    "def": "ruhig und überlegt",
+    "ex": "Er traf eine besonnene Entscheidung.",
+    "tr": {
+     "en": "level-headed / prudent",
+     "it": "assennato / ponderato",
+     "fr": "réfléchi / posé"
+    }
+   },
+   {
+    "w": "mürrisch",
+    "pos": "Adj.",
+    "def": "schlecht gelaunt, brummig",
+    "ex": "Ein mürrischer Nachbar öffnete.",
+    "tr": {
+     "en": "sullen / grumpy",
+     "it": "burbero / scontroso",
+     "fr": "bougon / maussade"
+    }
+   },
+   {
+    "w": "wehmütig",
+    "pos": "Adj.",
+    "def": "von stiller Trauer und Sehnsucht erfüllt",
+    "ex": "Wehmütig dachte sie an früher.",
+    "tr": {
+     "en": "wistful",
+     "it": "malinconico",
+     "fr": "nostalgique"
+    }
+   },
+   {
+    "w": "beharrlich",
+    "pos": "Adj.",
+    "def": "ausdauernd, hartnäckig",
+    "ex": "Er fragte beharrlich nach.",
+    "tr": {
+     "en": "persistent / tenacious",
+     "it": "tenace / perseverante",
+     "fr": "persévérant / opiniâtre"
+    }
+   },
+   {
+    "w": "Zuversicht",
+    "pos": "Subst., f.",
+    "def": "festes Vertrauen auf einen guten Ausgang",
+    "ex": "Sie blickte mit Zuversicht nach vorn.",
+    "tr": {
+     "en": "confidence / optimism",
+     "it": "fiducia",
+     "fr": "confiance / assurance"
+    }
+   },
+   {
+    "w": "Wehmut",
+    "pos": "Subst., f.",
+    "def": "leiser, sehnsüchtiger Schmerz",
+    "ex": "Eine Wehmut überkam ihn.",
+    "tr": {
+     "en": "wistfulness / melancholy",
+     "it": "malinconia",
+     "fr": "mélancolie"
+    }
+   },
+   {
+    "w": "schwelgen",
+    "pos": "v.",
+    "def": "sich genüsslich hingeben",
+    "ex": "Sie schwelgte in Erinnerungen.",
+    "tr": {
+     "en": "to revel / wallow",
+     "it": "crogiolarsi",
+     "fr": "se délecter"
+    }
+   },
+   {
+    "w": "verwegen",
+    "pos": "Adj.",
+    "def": "kühn bis waghalsig",
+    "ex": "Das war ein verwegener Plan.",
+    "tr": {
+     "en": "daring / audacious",
+     "it": "temerario / audace",
+     "fr": "téméraire / audacieux"
+    }
+   },
+   {
+    "w": "Gelassenheit",
+    "pos": "Subst., f.",
+    "def": "innere Ruhe und Ausgeglichenheit",
+    "ex": "Er reagierte mit stoischer Gelassenheit.",
+    "tr": {
+     "en": "composure / equanimity",
+     "it": "serenità / imperturbabilità",
+     "fr": "sérénité"
+    }
+   },
+   {
+    "w": "spröde",
+    "pos": "Adj.",
+    "def": "leicht brechend; im Wesen abweisend",
+    "ex": "Sie hat einen spröden Charme.",
+    "tr": {
+     "en": "brittle; (manner) aloof",
+     "it": "fragile; (modi) scontroso",
+     "fr": "cassant; (caractère) revêche"
+    }
+   },
+   {
+    "w": "eigenwillig",
+    "pos": "Adj.",
+    "def": "eigensinnig, unkonventionell",
+    "ex": "Der Film hat einen eigenwilligen Stil.",
+    "tr": {
+     "en": "idiosyncratic / self-willed",
+     "it": "originale / caparbio",
+     "fr": "singulier"
+    }
+   },
+   {
+    "w": "bedächtig",
+    "pos": "Adj.",
+    "def": "langsam und überlegt",
+    "ex": "Er sprach bedächtig weiter.",
+    "tr": {
+     "en": "deliberate / measured",
+     "it": "pacato / ponderato",
+     "fr": "posé / mesuré"
+    }
+   },
+   {
+    "w": "schroff",
+    "pos": "Adj.",
+    "def": "barsch; steil abfallend",
+    "ex": "Er gab eine schroffe Antwort.",
+    "tr": {
+     "en": "brusque / curt",
+     "it": "brusco / aspro",
+     "fr": "abrupt / brusque"
+    }
+   },
+   {
+    "w": "Sehnsucht",
+    "pos": "Subst., f.",
+    "def": "starkes, schmerzliches Verlangen",
+    "ex": "Sie wartete voller Sehnsucht.",
+    "tr": {
+     "en": "yearning / longing",
+     "it": "struggimento / brama",
+     "fr": "nostalgie / désir ardent"
+    }
+   },
+   {
+    "w": "hinfällig",
+    "pos": "Adj.",
+    "def": "nichtig geworden; gebrechlich",
+    "ex": "Damit ist der Plan hinfällig.",
+    "tr": {
+     "en": "moot; (person) frail",
+     "it": "caduco; (persona) fragile",
+     "fr": "caduc; (personne) fragile"
+    }
+   },
+   {
+    "w": "behäbig",
+    "pos": "Adj.",
+    "def": "schwerfällig und gemächlich",
+    "ex": "Behäbig stand er auf.",
+    "tr": {
+     "en": "ponderous / stolid",
+     "it": "compassato / lento",
+     "fr": "pesant / posé"
+    }
+   },
+   {
+    "w": "Tücke",
+    "pos": "Subst., f.",
+    "def": "versteckte Bosheit oder Gefahr",
+    "ex": "Die Tücke des Objekts.",
+    "tr": {
+     "en": "malice / snag",
+     "it": "insidia / malizia",
+     "fr": "perfidie / traîtrise"
+    }
+   },
+   {
+    "w": "nüchtern",
+    "pos": "Adj.",
+    "def": "sachlich; ohne Alkohol; mit leerem Magen",
+    "ex": "Eine nüchterne Analyse überzeugte.",
+    "tr": {
+     "en": "sober / matter-of-fact",
+     "it": "sobrio / lucido",
+     "fr": "sobre / factuel"
+    }
+   },
+   {
+    "w": "verpönt",
+    "pos": "Adj.",
+    "def": "als unschicklich abgelehnt",
+    "ex": "Rauchen ist hier verpönt.",
+    "tr": {
+     "en": "frowned upon / taboo",
+     "it": "malvisto / disdicevole",
+     "fr": "mal vu / proscrit"
+    }
+   },
+   {
+    "w": "beschaulich",
+    "pos": "Adj.",
+    "def": "ruhig, friedlich, besinnlich",
+    "ex": "Sie lebt in einem beschaulichen Dorf.",
+    "tr": {
+     "en": "tranquil / contemplative",
+     "it": "tranquillo / raccolto",
+     "fr": "paisible"
+    }
+   },
+   {
+    "w": "herrisch",
+    "pos": "Adj.",
+    "def": "gebieterisch, dominant",
+    "ex": "Er sprach in herrischem Ton.",
+    "tr": {
+     "en": "imperious / domineering",
+     "it": "autoritario / imperioso",
+     "fr": "autoritaire / impérieux"
+    }
+   },
+   {
+    "w": "Wagemut",
+    "pos": "Subst., m.",
+    "def": "kühne Risikobereitschaft",
+    "ex": "Mit Wagemut ging sie voran.",
+    "tr": {
+     "en": "daring / boldness",
+     "it": "audacia",
+     "fr": "hardiesse / audace"
+    }
+   },
+   {
+    "w": "gediegen",
+    "pos": "Adj.",
+    "def": "solide und geschmackvoll",
+    "ex": "Gediegene Handwerkskunst überall.",
+    "tr": {
+     "en": "solid / tasteful",
+     "it": "pregevole / solido",
+     "fr": "de qualité / cossu"
+    }
+   },
+   {
+    "w": "verworren",
+    "pos": "Adj.",
+    "def": "wirr, unentwirrbar",
+    "ex": "Die Lage war reichlich verworren.",
+    "tr": {
+     "en": "tangled / muddled",
+     "it": "confuso / intricato",
+     "fr": "confus / embrouillé"
+    }
+   },
+   {
+    "w": "lauter",
+    "pos": "Adj.",
+    "def": "rein, aufrichtig (gehoben)",
+    "ex": "Er handelte aus lauterer Absicht.",
+    "tr": {
+     "en": "pure / sincere",
+     "it": "puro / sincero",
+     "fr": "pur / sincère"
+    }
+   },
+   {
+    "w": "Muße",
+    "pos": "Subst., f.",
+    "def": "freie Zeit für Beschauliches",
+    "ex": "Sie las mit Muße.",
+    "tr": {
+     "en": "leisure",
+     "it": "agio / ozio creativo",
+     "fr": "loisir"
+    }
+   },
+   {
+    "w": "schwindelerregend",
+    "pos": "Adj.",
+    "def": "so hoch/schnell, dass einem schwindlig wird",
+    "ex": "In schwindelerregender Höhe.",
+    "tr": {
+     "en": "dizzying / vertiginous",
+     "it": "vertiginoso",
+     "fr": "vertigineux"
+    }
+   }
+  ],
+  "en": [
+   {
+    "w": "perfunctory",
+    "pos": "adj.",
+    "def": "done routinely and without care",
+    "ex": "He gave a perfunctory nod.",
+    "tr": {
+     "it": "sbrigativo / superficiale",
+     "de": "oberflächlich",
+     "fr": "pour la forme"
+    }
+   },
+   {
+    "w": "sanguine",
+    "pos": "adj.",
+    "def": "cheerfully optimistic",
+    "ex": "She was sanguine about the outcome.",
+    "tr": {
+     "it": "fiducioso / ottimista",
+     "de": "zuversichtlich",
+     "fr": "optimiste / confiant"
+    }
+   },
+   {
+    "w": "laconic",
+    "pos": "adj.",
+    "def": "using very few words",
+    "ex": "He sent a laconic reply.",
+    "tr": {
+     "it": "laconico",
+     "de": "wortkarg / lakonisch",
+     "fr": "laconique"
+    }
+   },
+   {
+    "w": "mercurial",
+    "pos": "adj.",
+    "def": "subject to sudden changes of mood",
+    "ex": "A mercurial temperament made him hard to read.",
+    "tr": {
+     "it": "volubile",
+     "de": "sprunghaft / launisch",
+     "fr": "versatile / lunatique"
+    }
+   },
+   {
+    "w": "inexorable",
+    "pos": "adj.",
+    "def": "impossible to stop or prevent",
+    "ex": "The inexorable march of time.",
+    "tr": {
+     "it": "inesorabile",
+     "de": "unaufhaltsam / unerbittlich",
+     "fr": "inexorable / implacable"
+    }
+   },
+   {
+    "w": "ephemeral",
+    "pos": "adj.",
+    "def": "lasting a very short time",
+    "ex": "Online fame is ephemeral.",
+    "tr": {
+     "it": "effimero",
+     "de": "kurzlebig / flüchtig",
+     "fr": "éphémère"
+    }
+   },
+   {
+    "w": "taciturn",
+    "pos": "adj.",
+    "def": "habitually silent and reserved",
+    "ex": "Her taciturn uncle rarely spoke.",
+    "tr": {
+     "it": "taciturno",
+     "de": "schweigsam / einsilbig",
+     "fr": "taciturne"
+    }
+   },
+   {
+    "w": "obsequious",
+    "pos": "adj.",
+    "def": "excessively obedient or fawning",
+    "ex": "The obsequious clerk kept bowing.",
+    "tr": {
+     "it": "ossequioso / servile",
+     "de": "unterwürfig",
+     "fr": "obséquieux / servile"
+    }
+   },
+   {
+    "w": "fastidious",
+    "pos": "adj.",
+    "def": "very attentive to detail; hard to please",
+    "ex": "He is fastidious about grammar.",
+    "tr": {
+     "it": "meticoloso / pignolo",
+     "de": "penibel / heikel",
+     "fr": "méticuleux / pointilleux"
+    }
+   },
+   {
+    "w": "quixotic",
+    "pos": "adj.",
+    "def": "idealistic but impractical",
+    "ex": "It was a quixotic scheme.",
+    "tr": {
+     "it": "donchisciottesco / velleitario",
+     "de": "weltfremd-idealistisch",
+     "fr": "donquichottesque"
+    }
+   },
+   {
+    "w": "surreptitious",
+    "pos": "adj.",
+    "def": "done secretly or stealthily",
+    "ex": "She stole a surreptitious glance.",
+    "tr": {
+     "it": "furtivo / clandestino",
+     "de": "heimlich / verstohlen",
+     "fr": "subreptice / furtif"
+    }
+   },
+   {
+    "w": "gregarious",
+    "pos": "adj.",
+    "def": "fond of company; sociable",
+    "ex": "Our gregarious host worked the room.",
+    "tr": {
+     "it": "socievole / gregario",
+     "de": "gesellig",
+     "fr": "grégaire / sociable"
+    }
+   },
+   {
+    "w": "pellucid",
+    "pos": "adj.",
+    "def": "transparently clear",
+    "ex": "She writes pellucid prose.",
+    "tr": {
+     "it": "limpido / cristallino",
+     "de": "glasklar",
+     "fr": "limpide"
+    }
+   },
+   {
+    "w": "truculent",
+    "pos": "adj.",
+    "def": "aggressively defiant",
+    "ex": "He was in a truculent mood.",
+    "tr": {
+     "it": "aggressivo / bellicoso",
+     "de": "aufsässig / trotzig",
+     "fr": "agressif / hargneux"
+    }
+   },
+   {
+    "w": "equanimity",
+    "pos": "n.",
+    "def": "calmness under stress",
+    "ex": "She faced the news with equanimity.",
+    "tr": {
+     "it": "equanimità / serenità",
+     "de": "Gleichmut",
+     "fr": "sérénité / équanimité"
+    }
+   },
+   {
+    "w": "inveterate",
+    "pos": "adj.",
+    "def": "long-established; habitual",
+    "ex": "He is an inveterate liar.",
+    "tr": {
+     "it": "incallito / inveterato",
+     "de": "eingefleischt",
+     "fr": "invétéré / endurci"
+    }
+   },
+   {
+    "w": "sardonic",
+    "pos": "adj.",
+    "def": "grimly or scornfully mocking",
+    "ex": "A sardonic smile crossed his face.",
+    "tr": {
+     "it": "sardonico / beffardo",
+     "de": "sardonisch / höhnisch",
+     "fr": "sardonique / narquois"
+    }
+   },
+   {
+    "w": "nebulous",
+    "pos": "adj.",
+    "def": "vague or ill-defined",
+    "ex": "Their plans remained nebulous.",
+    "tr": {
+     "it": "nebuloso / vago",
+     "de": "nebulös / vage",
+     "fr": "nébuleux / flou"
+    }
+   },
+   {
+    "w": "recalcitrant",
+    "pos": "adj.",
+    "def": "stubbornly uncooperative",
+    "ex": "The recalcitrant witness said nothing.",
+    "tr": {
+     "it": "recalcitrante / riottoso",
+     "de": "widerspenstig / aufsässig",
+     "fr": "récalcitrant / rétif"
+    }
+   },
+   {
+    "w": "vicarious",
+    "pos": "adj.",
+    "def": "experienced through another person",
+    "ex": "He got a vicarious thrill from her travels.",
+    "tr": {
+     "it": "vicario / indiretto",
+     "de": "stellvertretend",
+     "fr": "par procuration"
+    }
+   },
+   {
+    "w": "desultory",
+    "pos": "adj.",
+    "def": "aimless and unmethodical",
+    "ex": "They made desultory conversation.",
+    "tr": {
+     "it": "sconnesso / saltuario",
+     "de": "unstet / planlos",
+     "fr": "décousu"
+    }
+   },
+   {
+    "w": "munificent",
+    "pos": "adj.",
+    "def": "very generous",
+    "ex": "She made a munificent gift.",
+    "tr": {
+     "it": "munifico / generoso",
+     "de": "freigebig / großzügig",
+     "fr": "munificent / généreux"
+    }
+   },
+   {
+    "w": "cloying",
+    "pos": "adj.",
+    "def": "sickeningly sweet or sentimental",
+    "ex": "The film's cloying ending grated.",
+    "tr": {
+     "it": "stucchevole / sdolcinato",
+     "de": "süßlich",
+     "fr": "écœurant / mièvre"
+    }
+   },
+   {
+    "w": "intransigent",
+    "pos": "adj.",
+    "def": "refusing to compromise",
+    "ex": "He took an intransigent stance.",
+    "tr": {
+     "it": "intransigente",
+     "de": "unnachgiebig / kompromisslos",
+     "fr": "intransigeant"
+    }
+   },
+   {
+    "w": "lugubrious",
+    "pos": "adj.",
+    "def": "mournful and dismal",
+    "ex": "He wore a lugubrious expression.",
+    "tr": {
+     "it": "lugubre / funereo",
+     "de": "schwermütig / trübselig",
+     "fr": "lugubre"
+    }
+   },
+   {
+    "w": "winsome",
+    "pos": "adj.",
+    "def": "charming in an innocent way",
+    "ex": "She gave a winsome smile.",
+    "tr": {
+     "it": "accattivante / grazioso",
+     "de": "gewinnend / einnehmend",
+     "fr": "avenant / charmant"
+    }
+   },
+   {
+    "w": "spurious",
+    "pos": "adj.",
+    "def": "false though seemingly genuine",
+    "ex": "The article rests on a spurious claim.",
+    "tr": {
+     "it": "falso / specioso",
+     "de": "unecht / trügerisch",
+     "fr": "fallacieux / spécieux"
+    }
+   },
+   {
+    "w": "trenchant",
+    "pos": "adj.",
+    "def": "vigorous and incisive",
+    "ex": "She offered trenchant criticism.",
+    "tr": {
+     "it": "incisivo / tagliente",
+     "de": "scharf / prägnant",
+     "fr": "incisif / mordant"
+    }
+   },
+   {
+    "w": "diaphanous",
+    "pos": "adj.",
+    "def": "light, delicate, and translucent",
+    "ex": "A diaphanous fabric caught the light.",
+    "tr": {
+     "it": "diafano",
+     "de": "hauchdünn / durchscheinend",
+     "fr": "diaphane"
+    }
+   },
+   {
+    "w": "compunction",
+    "pos": "n.",
+    "def": "a pang of guilt or scruple",
+    "ex": "He lied without compunction.",
+    "tr": {
+     "it": "scrupolo / rimorso",
+     "de": "Gewissensbisse / Skrupel",
+     "fr": "scrupule / remords"
+    }
+   }
+  ],
+  "fr": [
+   {
+    "w": "flâner",
+    "pos": "v.",
+    "def": "se promener sans but, en savourant",
+    "ex": "Il aime flâner le long de la Seine.",
+    "tr": {
+     "en": "to stroll / saunter",
+     "it": "bighellonare / passeggiare",
+     "de": "schlendern / bummeln"
+    }
+   },
+   {
+    "w": "dépaysement",
+    "pos": "n.m.",
+    "def": "sentiment (agréable) de changer de cadre",
+    "ex": "On y cherche le dépaysement.",
+    "tr": {
+     "en": "change of scene",
+     "it": "spaesamento",
+     "de": "Tapetenwechsel"
+    }
+   },
+   {
+    "w": "ineffable",
+    "pos": "adj.",
+    "def": "qu'on ne peut exprimer par des mots",
+    "ex": "Un bonheur ineffable l'envahit.",
+    "tr": {
+     "en": "ineffable",
+     "it": "ineffabile",
+     "de": "unaussprechlich"
+    }
+   },
+   {
+    "w": "sournois",
+    "pos": "adj.",
+    "def": "dissimulé et malveillant",
+    "ex": "Il lui jeta un regard sournois.",
+    "tr": {
+     "en": "sly / underhand",
+     "it": "subdolo / sornione",
+     "de": "hinterhältig / verschlagen"
+    }
+   },
+   {
+    "w": "désinvolte",
+    "pos": "adj.",
+    "def": "d'une aisance un peu insolente",
+    "ex": "Il répondit d'un ton désinvolte.",
+    "tr": {
+     "en": "offhand / casual",
+     "it": "disinvolto / noncurante",
+     "de": "ungezwungen / lässig"
+    }
+   },
+   {
+    "w": "velléité",
+    "pos": "n.f.",
+    "def": "intention faible et sans suite",
+    "ex": "Il eut de vagues velléités de partir.",
+    "tr": {
+     "en": "half-hearted impulse",
+     "it": "velleità",
+     "de": "vager Anflug (einer Absicht)"
+    }
+   },
+   {
+    "w": "atermoiement",
+    "pos": "n.m.",
+    "def": "action de tarder, de temporiser",
+    "ex": "Après bien des atermoiements, il signa.",
+    "tr": {
+     "en": "procrastination / stalling",
+     "it": "tergiversazione",
+     "de": "Hinauszögern"
+    }
+   },
+   {
+    "w": "rébarbatif",
+    "pos": "adj.",
+    "def": "rebutant, peu engageant",
+    "ex": "Le manuel est plutôt rébarbatif.",
+    "tr": {
+     "en": "forbidding / off-putting",
+     "it": "ostico / arcigno",
+     "de": "abstoßend / spröde"
+    }
+   },
+   {
+    "w": "saugrenu",
+    "pos": "adj.",
+    "def": "absurde et inattendu",
+    "ex": "Quelle idée saugrenue !",
+    "tr": {
+     "en": "preposterous / absurd",
+     "it": "strampalato / assurdo",
+     "de": "absurd / abwegig"
+    }
+   },
+   {
+    "w": "chaleureux",
+    "pos": "adj.",
+    "def": "plein de cordialité",
+    "ex": "Ils nous ont réservé un accueil chaleureux.",
+    "tr": {
+     "en": "warm / cordial",
+     "it": "caloroso",
+     "de": "herzlich / warm"
+    }
+   },
+   {
+    "w": "tenace",
+    "pos": "adj.",
+    "def": "qui persiste, obstiné",
+    "ex": "Une rumeur tenace circulait.",
+    "tr": {
+     "en": "tenacious / persistent",
+     "it": "tenace / persistente",
+     "de": "hartnäckig / zäh"
+    }
+   },
+   {
+    "w": "pusillanime",
+    "pos": "adj.",
+    "def": "qui manque de courage",
+    "ex": "Une attitude pusillanime le paralysait.",
+    "tr": {
+     "en": "pusillanimous / faint-hearted",
+     "it": "pusillanime",
+     "de": "kleinmütig / zaghaft"
+    }
+   },
+   {
+    "w": "étoffé",
+    "pos": "adj.",
+    "def": "riche, développé, consistant",
+    "ex": "Il a rendu un dossier bien étoffé.",
+    "tr": {
+     "en": "substantial / fleshed-out",
+     "it": "corposo / articolato",
+     "de": "gehaltvoll / ausgearbeitet"
+    }
+   },
+   {
+    "w": "mièvre",
+    "pos": "adj.",
+    "def": "d'une grâce fade et affectée",
+    "ex": "Le poème sombre dans le mièvre.",
+    "tr": {
+     "en": "mawkish / insipid",
+     "it": "sdolcinato / lezioso",
+     "de": "süßlich / geziert"
+    }
+   },
+   {
+    "w": "hargneux",
+    "pos": "adj.",
+    "def": "agressif et méchant",
+    "ex": "Il répondit d'un ton hargneux.",
+    "tr": {
+     "en": "snappish / surly",
+     "it": "astioso / ringhioso",
+     "de": "gehässig / bissig"
+    }
+   },
+   {
+    "w": "probité",
+    "pos": "n.f.",
+    "def": "honnêteté scrupuleuse",
+    "ex": "Sa probité est irréprochable.",
+    "tr": {
+     "en": "probity / integrity",
+     "it": "probità / integrità",
+     "de": "Rechtschaffenheit"
+    }
+   },
+   {
+    "w": "inébranlable",
+    "pos": "adj.",
+    "def": "que rien ne peut ébranler",
+    "ex": "Il gardait une foi inébranlable.",
+    "tr": {
+     "en": "unshakeable / steadfast",
+     "it": "incrollabile / saldo",
+     "de": "unerschütterlich"
+    }
+   },
+   {
+    "w": "faconde",
+    "pos": "n.f.",
+    "def": "grande facilité de parole",
+    "ex": "Il plaide avec faconde.",
+    "tr": {
+     "en": "loquacity / eloquence",
+     "it": "parlantina / eloquio",
+     "de": "Redegewandtheit"
+    }
+   },
+   {
+    "w": "rocailleux",
+    "pos": "adj.",
+    "def": "plein de pierres; (voix) rauque",
+    "ex": "Elle a une voix rocailleuse.",
+    "tr": {
+     "en": "rocky; (voice) gravelly",
+     "it": "sassoso; (voce) roca",
+     "de": "steinig; (Stimme) rau"
+    }
+   },
+   {
+    "w": "affable",
+    "pos": "adj.",
+    "def": "accueillant et courtois",
+    "ex": "Notre hôte affable nous mit à l'aise.",
+    "tr": {
+     "en": "affable / genial",
+     "it": "affabile",
+     "de": "leutselig / umgänglich"
+    }
+   },
+   {
+    "w": "inopiné",
+    "pos": "adj.",
+    "def": "qui arrive à l'improviste",
+    "ex": "Une visite inopinée le surprit.",
+    "tr": {
+     "en": "unexpected / sudden",
+     "it": "inopinato / improvviso",
+     "de": "unvermutet / plötzlich"
+    }
+   },
+   {
+    "w": "abscons",
+    "pos": "adj.",
+    "def": "difficile à comprendre",
+    "ex": "Il s'exprime en termes abscons.",
+    "tr": {
+     "en": "abstruse / obscure",
+     "it": "astruso",
+     "de": "schwer verständlich / abstrus"
+    }
+   },
+   {
+    "w": "tergiverser",
+    "pos": "v.",
+    "def": "user de détours pour éviter de trancher",
+    "ex": "Cesse de tergiverser et décide.",
+    "tr": {
+     "en": "to prevaricate / stall",
+     "it": "tergiversare",
+     "de": "ausweichen / lavieren"
+    }
+   },
+   {
+    "w": "pérenne",
+    "pos": "adj.",
+    "def": "qui dure longtemps, durable",
+    "ex": "Ils visent un savoir pérenne.",
+    "tr": {
+     "en": "enduring / perennial",
+     "it": "perenne / duraturo",
+     "de": "beständig / dauerhaft"
+    }
+   },
+   {
+    "w": "loufoque",
+    "pos": "adj.",
+    "def": "extravagant, un peu fou",
+    "ex": "C'est une comédie loufoque.",
+    "tr": {
+     "en": "zany / madcap",
+     "it": "strampalato / balzano",
+     "de": "verrückt / schrullig"
+    }
+   },
+   {
+    "w": "componction",
+    "pos": "n.f.",
+    "def": "gravité affectée; contrition",
+    "ex": "Il prit un air de componction.",
+    "tr": {
+     "en": "solemn affectation / contrition",
+     "it": "compunzione",
+     "de": "(gespielte) Zerknirschung"
+    }
+   },
+   {
+    "w": "éploré",
+    "pos": "adj.",
+    "def": "en larmes, affligé",
+    "ex": "Un visage éploré apparut à la porte.",
+    "tr": {
+     "en": "tearful / grief-stricken",
+     "it": "piangente / accorato",
+     "de": "tränenüberströmt / untröstlich"
+    }
+   },
+   {
+    "w": "sagace",
+    "pos": "adj.",
+    "def": "perspicace, fin",
+    "ex": "Un esprit sagace démêla l'affaire.",
+    "tr": {
+     "en": "sagacious / shrewd",
+     "it": "sagace / perspicace",
+     "de": "scharfsinnig / gewitzt"
+    }
+   },
+   {
+    "w": "incongru",
+    "pos": "adj.",
+    "def": "déplacé, hors de propos",
+    "ex": "Il glissa une remarque incongrue.",
+    "tr": {
+     "en": "incongruous / out of place",
+     "it": "incongruo / fuori luogo",
+     "de": "unpassend / deplatziert"
+    }
+   },
+   {
+    "w": "serein",
+    "pos": "adj.",
+    "def": "calme, sans trouble",
+    "ex": "Il aborda l'examen, serein.",
+    "tr": {
+     "en": "serene / untroubled",
+     "it": "sereno",
+     "de": "gelassen / heiter"
+    }
+   }
+  ]
+ }
+}
