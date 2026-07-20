@@ -10,8 +10,10 @@
     "preview": "vite preview",
     "sync": "npm run build && npx cap sync",
     "android": "npm run build && npx cap sync android && npx cap open android",
-    "release": "npm run build && npx cap sync android && cd android && ./gradlew assembleRelease -q && cd .. && cp android/app/build/outputs/apk/release/app-release.apk ~/Desktop/cadence-release.apk && echo 'Signed APK -> ~/Desktop/cadence-release.apk'",
-    "debug": "npm run build && npx cap sync android && cd android && ./gradlew assembleDebug -q && cd .. && cp android/app/build/outputs/apk/debug/app-debug.apk ~/Desktop/cadence-debug.apk"
+    "release": "npm run bump && npm run build && npx cap sync android && cd android && ./gradlew assembleRelease -q && cd .. && cp android/app/build/outputs/apk/release/app-release.apk ~/Desktop/cadence-release.apk && npm run web:package && echo '\\nAPK  -> ~/Desktop/cadence-release.apk\\nWeb  -> ~/Desktop/cadence-upload/index.html'",
+    "debug": "npm run build && npx cap sync android && cd android && ./gradlew assembleDebug -q && cd .. && cp android/app/build/outputs/apk/debug/app-debug.apk ~/Desktop/cadence-debug.apk",
+    "bump": "node scripts/bump.mjs",
+    "web:package": "mkdir -p ~/Desktop/cadence-upload && cp dist/index.html ~/Desktop/cadence-upload/index.html"
   },
   "dependencies": {
     "@capacitor/core": "^6.0.0",
@@ -20,7 +22,8 @@
     "@capacitor/preferences": "^6.0.0",
     "@capacitor/share": "^6.0.4",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "vite-plugin-singlefile": "^2.3.3"
   },
   "devDependencies": {
     "@capacitor/android": "^6.0.0",
