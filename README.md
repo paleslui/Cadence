@@ -176,14 +176,78 @@ unrecoverable without an export.
 
 ## Add a module later (the whole workflow)
 
+This is what the skeleton exists for. Adding a branch touches two files and never
+requires an uninstall.
+
 1. Create `src/modules/<name>/index.jsx` exporting an object matching the
-   `AppModule` contract in `src/modules/index.js` (id, title, tagline, accent,
-   glyph, a `Screen`, optional `summary`).
-2. Register it: add it to the `MODULES` array in `src/modules/index.js`.
-3. That's it — a tile appears on the dashboard and it can schedule triggers
-   through `ctx.scheduler`. The skeleton needs no changes.
+   `AppModule` contract in `src/modules/index.js`:
+
+   ```jsx
+   function Screen({ ctx }) {
+     // ctx gives you: storage, scheduler, navigate, refresh, modules
+     return <div className="module">…</div>;
+   }
+
+   export default {
+     id: 'habits',
+     title: 'Habits',
+     tagline: 'Streaks and daily check-ins',
+     accent: '#7E9B6A',
+     glyph: 'check',
+     summary,      // optional: lines for the dashboard tile
+     todayChecks,  // optional: rows in the shared "Every day" feed
+     timeline,     // optional: timed entries on the day-spine
+     Screen
+   };
+   ```
+
+2. Register it — one line in `src/modules/index.js`:
+
+   ```js
+   import habits from './habits/index.jsx';
+   export const MODULES = [planner, reminders, vocab, habits];
+   ```
+
+3. Ship it:
+
+   ```bash
+   npm run release
+   ```
+
+   That bumps `versionCode`, builds the signed APK to `~/Desktop/cadence-release.apk`,
+   and stages the web build at `~/Desktop/cadence-upload/index.html`.
+
+4. **Phone:** open the APK and install over the existing app. No uninstall, no data
+   loss — same signing key. **Mac:** upload the single `index.html` to the site root.
+
+Nothing else changes: the dashboard picks up the new tile, the planner surfaces any
+`todayChecks` it declares, and the sync layer carries its data automatically as long
+as it stores through `ctx.storage`.
+
+### If a module needs its data synced
+
+`src/services/sync.js` lists `SYNCED_KEYS`. Add the module's storage key there, and
+give it a merge rule if plain last-write-wins isn't right (see `mergeItems` and the
+completions union in `src/modules/planner/model.js` for the pattern).
+
+## Updating the app
+
+| What changed | What to do |
+|---|---|
+| Any code | `npm run release` |
+| Phone | Install the APK over the top — data is preserved |
+| Mac / web | Upload `~/Desktop/cadence-upload/index.html` to the site root |
+| Server API (`sync.php`) | Upload it only when it actually changed |
+
+`versionCode` increments on every release, which is what Android and installers
+like Obtainium use to recognise an update. `versionName` mirrors `package.json`.
+
+The web build is a **single self-contained `index.html`** — no `assets/` folder to
+keep in step. If an old `assets/` directory is still on the server from an earlier
+deploy, it can be deleted.
 
 ## Definition of Done (increment 1)
+
 
 Skeleton with a real module registry and injected context · dashboard with the
 day-spine fed by actual pending OS triggers · one functional module (Reminders)
