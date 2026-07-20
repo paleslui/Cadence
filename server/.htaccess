@@ -4,7 +4,15 @@ RewriteEngine On
 RewriteCond %{HTTP:Authorization} ^(.+)$
 RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 
-# Never serve the config or any stray data file, whatever else is misconfigured.
-<FilesMatch "^(config\.php|.*\.json)$">
+# Never serve the config or a stray data file, whatever else is misconfigured.
+# Named explicitly rather than blocking all .json, so future web-app assets
+# (a manifest, for instance) don't get denied by surprise.
+<FilesMatch "^(config\.php|state\.json)$">
   Require all denied
 </FilesMatch>
+
+# Single-page app: unknown paths fall back to index.html, but never rewrite
+# real files or the API endpoint.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.html [L]
