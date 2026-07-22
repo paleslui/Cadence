@@ -25,6 +25,13 @@
  *                                    'plan'  = picked for today via Ivy Lee / 1-3-5.
  * @property {string}  [meta]         Tiny badge, e.g. the Ivy rank or 1-3-5 slot.
  *
+ * @typedef {Object} Alert           Something needing one decision, shown on the
+ *                                  dashboard with a single button.
+ * @property {string} id
+ * @property {string} label         What's wrong, e.g. "5 unfinished from yesterday".
+ * @property {string} action        Button text, e.g. "Carry over".
+ * @property {(ctx: ModuleContext) => Promise<any>} run   Performs the action.
+ *
  * @typedef {Object} TimelineEntry    Something happening at a time today.
  * @property {string} id
  * @property {Date}   at
@@ -43,6 +50,10 @@
  *                                    Today's actions, surfaced on the dashboard and by the
  *                                    planner. Tapping one navigates here. The module owns its
  *                                    own completion state — callers only read and link.
+ * @property {(ctx: ModuleContext) => Promise<Alert[]>} [alerts]
+ *                                    One-decision prompts for the dashboard. The
+ *                                    skeleton renders them and calls run(); it never
+ *                                    needs to know what the module is actually doing.
  * @property {(ctx: ModuleContext) => Promise<TimelineEntry[]>} [timeline]
  *                                    Timed entries for today, merged into the dashboard spine.
  * @property {(props: { ctx: ModuleContext }) => JSX.Element} [Screen]

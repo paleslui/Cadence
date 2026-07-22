@@ -11,15 +11,25 @@ import { fmtDay } from '../services/time.js';
 export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme, onOpenSettings, alarmState, onFixAlarms }) {
   const [summaries, setSummaries] = useState({});
   const [checks, setChecks] = useState([]);
+  const [alerts, setAlerts] = useState([]);
+  const [running, setRunning] = useState(null);
+  const [flash, setFlash] = useState('');
 
   useEffect(() => {
     let alive = true;
     (async () => {
       const out = {};
       const rows = [];
+      const prompts = [];
       for (const m of MODULES) {
         if (m.summary) {
           try { out[m.id] = await m.summary(ctx); } catch { out[m.id] = []; }
+        }
+        if (m.alerts) {
+          try {
+            const list = await m.alerts(ctx);
+            (list || []).forEach(a => prompts.push({ ...a, moduleId: m.id, accent: m.accent }));
+          } catch { /* a broken module must not take down the dashboard */ }
         }
         if (m.todayChecks) {
           try {
@@ -33,6 +43,7 @@ export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme
       if (!alive) return;
       setSummaries(out);
       setChecks(rows);
+      setAlerts(prompts);
     })();
     return () => { alive = false; };
   }, [ctx, refreshKey]);
@@ -68,6 +79,32 @@ export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme
           )}
         </div>
       </header>
+
+      {alerts.map(a => (
+        <div className="alert-strip" key={a.moduleId + ':' + a.id} style={{ '--accent': a.accent }}>
+          <span>{a.label}</span>
+          <button
+            className="btn tiny"
+            disabled={running === a.id}
+            onClick={async () => {
+              setRunning(a.id); setFlash('');
+              try {
+                const res = await a.run(ctx);
+                const moved = res?.moved ?? 0;
+                const skipped = res?.skipped ?? 0;
+                setFlash(moved
+                  ? `Moved ${moved} to today${skipped ? ` — ${skipped} didn’t fit, they’re still in Lists.` : '.'}`
+                  : 'Nothing could be moved — today’s plan is full.');
+                ctx.refresh();
+              } catch {
+                setFlash('That didn’t work.');
+              }
+              setRunning(null);
+            }}
+          >{running === a.id ? '…' : a.action}</button>
+        </div>
+      ))}
+      {flash && <p className="statusline dash-flash">{flash}</p>}
 
       {alarmState === 'denied' && (
         <div className="alarm-warning">

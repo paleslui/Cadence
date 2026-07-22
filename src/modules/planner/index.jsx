@@ -8,7 +8,10 @@ import { Daily } from './Daily.jsx';
 import { Lists } from './Lists.jsx';
 import { CalendarView } from './CalendarView.jsx';
 import { ItemEditor } from './ItemEditor.jsx';
-import { dateKey, dayLabel, fixedItems, isDone, isFixed, itemsOnDate, liveItems, plannedFor, sortPlan } from './model.js';
+import {
+  applyCarryOver, dateKey, dayLabel, fixedItems, isDone, isFixed, itemsOnDate,
+  liveItems, plannedFor, sortPlan, unfinishedBefore
+} from './model.js';
 
 const TABS = [
   { id: 'today', label: 'Today' },
@@ -158,6 +161,29 @@ async function todayChecks(ctx) {
   return [...dailies, ...picked];
 }
 
+// Unfinished picks from earlier days, offered as a one-click carry-over. Runs
+// against storage directly, since alerts are evaluated outside the module screen.
+async function alerts(ctx) {
+  const items = liveItems((await ctx.storage.get('planner.items', [])) || []);
+  const key = dateKey();
+  const pending = unfinishedBefore(items, key);
+  if (!pending.length) return [];
+  const oldest = pending[0].planned;
+  const when = oldest === dateKey(new Date(Date.now() - 86400000)) ? 'yesterday' : `since ${dayLabel(oldest)}`;
+  return [{
+    id: 'carry-over',
+    label: `${pending.length} unfinished ${when}`,
+    action: 'Carry over',
+    run: async (c) => {
+      const all = (await c.storage.get('planner.items', [])) || [];
+      const settings = (await c.storage.get('planner.settings', {})) || {};
+      const res = applyCarryOver(all, dateKey(), settings.method || 'ivy');
+      if (res.moved) await c.storage.set('planner.items', res.items);
+      return res;
+    }
+  }];
+}
+
 // Feeds the dashboard day-spine with today's timed items (fixed dailies included).
 async function timeline(ctx) {
   const items = liveItems((await ctx.storage.get('planner.items', [])) || []);
@@ -180,6 +206,7 @@ export default {
   accent: '#C4785C',
   glyph: 'check',
   summary,
+  alerts,
   todayChecks,
   timeline,
   Screen
