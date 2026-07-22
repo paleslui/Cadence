@@ -10,11 +10,12 @@ GitHub → repo → **Settings → Secrets and variables → Actions → New rep
 
 | Secret | Value |
 |---|---|
-| `HOSTPOINT_HOST` | your hosting server, e.g. `sl1702.web.hostpoint.ch` |
-| `HOSTPOINT_USER` | the hosting account's main username (Control Panel → Server Overview → Identity) |
-| `HOSTPOINT_SSH_KEY` | the **private** key whose public half you added in Control Panel → Advanced → SSH access |
-| `HOSTPOINT_PATH` | the site's document root, e.g. `/home/<user>/www/cadence.novus-opus.ch` |
+| `HOSTPOINT_HOST` | `sl1702.web.hostpoint.ch` |
+| `HOSTPOINT_USER` | `janaki5` |
+| `HOSTPOINT_SSH_KEY` | the **private** key (`~/.ssh/cadence_deploy`) — copy with `cat ~/.ssh/cadence_deploy \| pbcopy` |
 | `HOSTPOINT_HOST_KEY` | *(optional but better)* output of `ssh-keyscan -H sl1702.web.hostpoint.ch` |
+
+No path secret: the server decides where the file lands (see below).
 
 ## Generating a deploy key
 
@@ -29,25 +30,43 @@ cat ~/.ssh/cadence_deploy        # -> paste into the HOSTPOINT_SSH_KEY secret
 
 Then enable SSH access for the hosting in Control Panel → **Advanced → SSH access**.
 
-## Worth understanding before enabling this
+## The key is locked to one action
 
-This key can overwrite the file that *serves the app*. Someone who could rewrite
-`index.html` could publish a build that captures your encryption passphrase and
-decrypt everything on the server — the end-to-end encryption protects the data at
-rest on Hostpoint, not against a tampered client.
+This hosting account carries 21 sites. An unrestricted key in a CI secret could
+rewrite any of them, so the key is pinned server-side to a forced command:
 
-That isn't a reason to avoid automated deploys, but it does mean:
+```
+command="/home/janaki5/bin/cadence-deploy",restrict ssh-ed25519 AAAA... cadence-github-deploy
+```
 
-- **Keep the repository private.** Secrets aren't exposed by a public repo, but
-  workflows from forks and a wider audience are avoidable risk for zero benefit.
-- **Prefer a scoped account over the main one.** Hostpoint can create an FTP user
-  restricted to a single directory (Advanced → FTP), which cannot reach the rest
-  of the server. It's the tighter option if you'd rather limit the blast radius.
-- **Deploys are not automatic for the phone.** The APK is still signed locally
-  with a key that never leaves your Mac.
+`~/bin/cadence-deploy` (source: `server/cadence-deploy.sh`) reads a file from
+stdin, checks it is a plausible build, and renames it into place. With that in
+`authorized_keys` the key gets **no shell**, and cannot reach the other 20 sites,
+`sync.php`, `config.php`, or the encrypted store. Any command the client asks for
+is ignored — the server always runs the wrapper. `restrict` additionally disables
+port, agent and X11 forwarding.
 
-If that trade doesn't appeal, delete `deploy-web.yml` and keep uploading the one
-file by hand — everything else works exactly the same.
+To reinstall or change the wrapper:
+
+```bash
+scp -i ~/.ssh/cadence_deploy server/cadence-deploy.sh \
+    janaki5@sl1702.web.hostpoint.ch:~/bin/cadence-deploy
+ssh -i ~/.ssh/cadence_deploy janaki5@sl1702.web.hostpoint.ch 'chmod 700 ~/bin/cadence-deploy'
+```
+
+(Only possible *before* the forced command is pinned, or with another key.)
+
+## What this still doesn't protect against
+
+Whoever can replace `index.html` can publish a build that captures your
+encryption passphrase. End-to-end encryption protects your data at rest on
+Hostpoint — not against a tampered client. So:
+
+- **Keep the repository private.**
+- The APK is unaffected: it's signed locally with a key that never leaves the Mac.
+
+If you'd rather not accept that at all, delete `deploy-web.yml` and keep uploading
+the one file by hand; everything else works identically.
 
 ## Safety built into the workflow
 

@@ -1,9 +1,14 @@
 # Builds the web app and deploys it to Hostpoint on every push to main.
 #
-# Deliberately uses plain scp instead of a third-party deploy action: the key in
-# HOSTPOINT_SSH_KEY can write to the directory that serves the app, and anyone
-# who can rewrite index.html could serve a modified build that captures the
-# encryption passphrase. That's worth keeping the dependency surface at zero.
+# No third-party deploy action: a key that can rewrite index.html could serve a
+# modified build that captures the encryption passphrase, so the dependency
+# surface here is kept at zero.
+#
+# The key is also pinned server-side to a forced command (~/bin/cadence-deploy,
+# source in server/cadence-deploy.sh). It gets no shell and cannot reach the
+# other 20 sites on the hosting, sync.php, config.php or the encrypted store —
+# it can only pipe a new index.html in, and only one that looks like the app.
+# That is why this step is a plain `ssh ... < file` rather than scp.
 
 name: Deploy web app
 
@@ -56,7 +61,6 @@ jobs:
           SSH_KEY:   ${{ secrets.HOSTPOINT_SSH_KEY }}
           HOST:      ${{ secrets.HOSTPOINT_HOST }}
           SSH_USER:  ${{ secrets.HOSTPOINT_USER }}
-          REMOTE:    ${{ secrets.HOSTPOINT_PATH }}
           HOST_KEY:  ${{ secrets.HOSTPOINT_HOST_KEY }}
         run: |
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
@@ -71,12 +75,8 @@ jobs:
           fi
           chmod 644 ~/.ssh/known_hosts
 
-          # Upload beside the live file, then move into place, so a half-finished
-          # transfer can never be served as the app.
-          scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes \
-              dist/index.html "$SSH_USER@$HOST:$REMOTE/index.html.new"
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "$SSH_USER@$HOST" \
-              "mv '$REMOTE/index.html.new' '$REMOTE/index.html'"
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes \
+              "$SSH_USER@$HOST" < dist/index.html
 
       - name: Confirm the deployed app responds
         run: |
