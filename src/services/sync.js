@@ -55,8 +55,20 @@ export const COLLECTIONS = [
 
 export const SYNCED_KEYS = COLLECTIONS.map(c => c.key);
 
+// The web build is served from the same host as the endpoint, so the URL can be
+// inferred rather than typed. One less thing to re-enter if a browser clears
+// site data — and one less thing to get subtly wrong. Native builds run from
+// localhost, where this would be nonsense, so they're left alone.
+export function defaultEndpoint() {
+  if (typeof window === 'undefined' || !window.location) return '';
+  const { protocol, origin, hostname } = window.location;
+  if (protocol !== 'https:' || hostname === 'localhost') return '';
+  return origin + '/sync.php';
+}
+
 export async function getConfig() {
-  return (await storage.get(CFG, { url: '', token: '', passphrase: '' })) || {};
+  const saved = (await storage.get(CFG, {})) || {};
+  return { token: '', passphrase: '', ...saved, url: saved.url || defaultEndpoint() };
 }
 export async function setConfig(patch) {
   const next = { ...(await getConfig()), ...patch };
