@@ -10,10 +10,11 @@
     "preview": "vite preview",
     "sync": "npm run build && npx cap sync",
     "android": "npm run build && npx cap sync android && npx cap open android",
-    "release": "npm run bump && npm run build && npx cap sync android && cd android && ./gradlew assembleRelease -q && cd .. && cp android/app/build/outputs/apk/release/app-release.apk ~/Desktop/cadence-release.apk && npm run web:package && echo '\\nAPK  -> ~/Desktop/cadence-release.apk\\nWeb  -> ~/Desktop/cadence-upload/index.html'",
+    "release": "npm run bump && npm run build && npx cap sync android && cd android && ./gradlew assembleRelease -q && cd .. && cp android/app/build/outputs/apk/release/app-release.apk ~/Desktop/cadence-release.apk && npm run web:package && echo '\\nAPK  -> ~/Desktop/cadence-release.apk\\nWeb  -> push to deploy' && npm run phone",
     "debug": "npm run build && npx cap sync android && cd android && ./gradlew assembleDebug -q && cd .. && cp android/app/build/outputs/apk/debug/app-debug.apk ~/Desktop/cadence-debug.apk",
     "bump": "node scripts/bump.mjs",
-    "web:package": "mkdir -p ~/Desktop/cadence-upload && cp dist/index.html ~/Desktop/cadence-upload/index.html"
+    "web:package": "mkdir -p ~/Desktop/cadence-upload && cp dist/index.html ~/Desktop/cadence-upload/index.html",
+    "phone": "bash scripts/install-phone.sh"
   },
   "dependencies": {
     "@capacitor/core": "^6.0.0",
