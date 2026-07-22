@@ -1,33 +1,38 @@
-// modules/vocab/index.jsx — Lexicon: four advanced words a day, one each in
-// Italian, German, English and French, each glossed in the other three.
+// modules/vocab/index.jsx — Lexicon.
 //
-// Ported from the standalone PWA. The one thing that never worked there was the
-// daily notification: the browser decided when (or whether) to wake it up. Here
-// it goes through the shared scheduler as exact alarms, and — the original idea —
-// each notification carries that day's four words, so you can learn from the
-// lock screen without opening anything.
-import { useCallback, useEffect, useState } from 'react';
+// Four advanced words a day (IT/DE/EN/FR), each glossed in the other three,
+// plus three ways to actually work at them: flashcards, a multiple-choice test,
+// and a searchable view of the whole bank. Seeing a word once teaches nothing;
+// the study modes are where it sticks.
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { makeId } from '../../services/scheduler.js';
 import { dateKey, dayNumber, pickForDay } from './engine.js';
+import { LANGS, LABELS, buildDeck, deckLabel } from './deck.js';
+import { Today } from './Today.jsx';
+import { Flashcards } from './Flashcards.jsx';
+import { Test } from './Test.jsx';
+import { Browse } from './Browse.jsx';
 import data from './words.json';
 
 const LEARNED = 'vocab.learned';     // { 'YYYY-MM-DD': true } — synced
-const SETTINGS = 'vocab.settings';   // { notify, hour } — device-local
+const STATS = 'vocab.stats';         // per-word practice counters — synced
+const SETTINGS = 'vocab.settings';   // { notify, hour, scope } — device-local
 const ALARMS = 'vocab.alarms';       // { ids, through } — device-local
-const HORIZON = 14;                  // days of notifications kept scheduled
+const HORIZON = 14;
 
-const LABELS = { it: 'Italiano', de: 'Deutsch', en: 'English', fr: 'Français' };
-const ACCENTS = { it: '#D9A441', de: '#7E9B6A', en: '#B5657A', fr: '#5B84B1' };
+const MODES = [
+  { id: 'today', label: 'Today' },
+  { id: 'cards', label: 'Cards' },
+  { id: 'test', label: 'Test' },
+  { id: 'browse', label: 'Browse' }
+];
 
 const wordsFor = (d = new Date()) => pickForDay(data, dayNumber(d));
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 
-// One line holding all four words — this is what lands on your lock screen.
 function summaryLine(picks) {
-  return (data.languages || [])
-    .map(l => (picks[l] ? `${l.toUpperCase()} ${picks[l].w}` : ''))
-    .filter(Boolean)
-    .join('  ·  ');
+  return LANGS.map(l => (picks[l] ? `${l.toUpperCase()} ${picks[l].w}` : ''))
+    .filter(Boolean).join('  ·  ');
 }
 
 async function cancelAlarms(ctx) {
@@ -38,9 +43,8 @@ async function cancelAlarms(ctx) {
   await ctx.storage.set(ALARMS, { ids: [], through: null });
 }
 
-// Schedule the next HORIZON days as individual exact alarms, each carrying that
-// day's words. Same rolling-window approach as the planner: Android's repeating
-// alarms are inexact, and a notification that arrives whenever is no use.
+// Rolling window of exact alarms, each carrying that day's words. Android's
+// repeating alarms are inexact, and a word that arrives whenever is no use.
 async function scheduleAlarms(ctx, settings) {
   await cancelAlarms(ctx);
   if (!settings.notify) return;
@@ -53,18 +57,15 @@ async function scheduleAlarms(ctx, settings) {
   for (let i = 0; i < HORIZON; i++) {
     const day = addDays(new Date(), i);
     const key = dateKey(day);
-    if (learned[key]) continue;                       // already done that day
+    if (learned[key]) continue;
     const at = new Date(day);
     at.setHours(settings.hour, 0, 0, 0);
     if (at <= new Date()) continue;
     const id = makeId('vocab');
     try {
       await ctx.scheduler.schedule({
-        id,
-        title: 'Today’s four words',
-        body: summaryLine(wordsFor(day)),
-        at,
-        extra: { module: 'vocab' }
+        id, title: 'Today’s four words', body: summaryLine(wordsFor(day)),
+        at, extra: { module: 'vocab' }
       });
       ids.push(id);
       through = key;
@@ -76,46 +77,27 @@ async function scheduleAlarms(ctx, settings) {
   await ctx.storage.set(ALARMS, { ids, through });
 }
 
-function Card({ entry }) {
-  return (
-    <article className="lex-card" style={{ '--accent': ACCENTS[entry.lang] }}>
-      <div className="lex-head">
-        <span className="lex-lang">{LABELS[entry.lang]}</span>
-        <span className="lex-pos">{entry.pos}</span>
-      </div>
-      <h2 className="lex-word" lang={entry.lang}>{entry.w}</h2>
-      <p className="lex-def" lang={entry.lang}>{entry.def}</p>
-      <p className="lex-ex" lang={entry.lang}>{entry.ex}</p>
-      <dl className="lex-tr">
-        {Object.entries(entry.tr).map(([k, v]) => (
-          <div key={k} className="lex-tr-row">
-            <dt>{k.toUpperCase()}</dt>
-            <dd lang={k}>{v}</dd>
-          </div>
-        ))}
-      </dl>
-    </article>
-  );
-}
-
 function Screen({ ctx }) {
   const [learned, setLearned] = useState({});
-  const [settings, setSettings] = useState({ notify: false, hour: 20 });
+  const [stats, setStats] = useState({});
+  const [settings, setSettings] = useState({ notify: false, hour: 20, scope: 'today' });
+  const [mode, setMode] = useState('today');
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
+
   const key = dateKey();
-  const picks = wordsFor();
+  const picks = useMemo(() => wordsFor(), []);
   const done = !!learned[key];
 
   useEffect(() => {
     (async () => {
       setLearned((await ctx.storage.get(LEARNED, {})) || {});
-      setSettings({ notify: false, hour: 20, ...((await ctx.storage.get(SETTINGS, {})) || {}) });
+      setStats((await ctx.storage.get(STATS, {})) || {});
+      setSettings({ notify: false, hour: 20, scope: 'today', ...((await ctx.storage.get(SETTINGS, {})) || {}) });
       setReady(true);
     })();
   }, [ctx]);
 
-  // Keep the rolling window topped up whenever the module is opened.
   useEffect(() => {
     if (!ready || !settings.notify) return;
     (async () => {
@@ -130,17 +112,24 @@ function Screen({ ctx }) {
     for (let i = 0; i < 400; i++) {
       const k = dateKey(addDays(new Date(), -i));
       if (learned[k]) n++;
-      else if (i > 0) break;          // today not yet done doesn't break a streak
+      else if (i > 0) break;
     }
     return n;
   }, [learned]);
+
+  const deck = useMemo(() => buildDeck(settings.scope, picks), [settings.scope, picks]);
+
+  async function saveStats(next) {
+    setStats(next);
+    await ctx.storage.set(STATS, next);
+  }
 
   async function toggleDone() {
     const next = { ...learned };
     if (next[key]) delete next[key]; else next[key] = true;
     setLearned(next);
     await ctx.storage.set(LEARNED, next);
-    await scheduleAlarms(ctx, settings);   // don't nag about a day already done
+    await scheduleAlarms(ctx, settings);
     ctx.refresh();
   }
 
@@ -149,52 +138,52 @@ function Screen({ ctx }) {
     const next = { ...settings, ...patch };
     setSettings(next);
     await ctx.storage.set(SETTINGS, next);
-    await scheduleAlarms(ctx, next);
+    if ('notify' in patch || 'hour' in patch) await scheduleAlarms(ctx, next);
     setBusy(false);
     ctx.refresh();
   }
 
   if (!ready) return <p className="empty">Loading…</p>;
-  const n = streak();
+
+  const studying = mode === 'cards' || mode === 'test' || mode === 'browse';
 
   return (
     <div className="module">
-      <div className="lex-meta">
-        <span>{new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}</span>
-        <span className="lex-streak">{n > 0 ? `${n}-day streak` : 'no streak yet'}</span>
+      <div className="tabs">
+        {MODES.map(m => (
+          <button key={m.id} className={'tab' + (mode === m.id ? ' on' : '')}
+            onClick={() => setMode(m.id)}>{m.label}</button>
+        ))}
       </div>
 
-      {(data.languages || []).map(l => picks[l] && <Card key={l} entry={picks[l]} />)}
-
-      <button className={'btn primary wide' + (done ? ' is-done' : '')} onClick={toggleDone}>
-        {done ? 'Learned today ✓' : 'Got it — mark today learned'}
-      </button>
-
-      <section className="card" style={{ marginTop: 18 }}>
-        <h3 className="card-h">Daily notification</h3>
-        <label className="check-row">
-          <input
-            type="checkbox" checked={settings.notify} disabled={busy}
-            onChange={e => saveSettings({ notify: e.target.checked })}
-          />
-          <span>Send me the words each day</span>
-        </label>
-        <div className="settings-row">
-          <span>Time</span>
-          <select
-            className="select" value={settings.hour} disabled={busy || !settings.notify}
-            onChange={e => saveSettings({ hour: Number(e.target.value) })}
-          >
-            {Array.from({ length: 24 }, (_, h) => (
-              <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>
+      {studying && (
+        <>
+          <div className="chips deck-chips">
+            {['today', ...LANGS, 'all'].map(s => (
+              <button
+                key={s}
+                className={'chip' + (settings.scope === s ? ' on' : '')}
+                onClick={() => saveSettings({ scope: s })}
+              >{s === 'today' ? 'Today' : s === 'all' ? 'All' : LABELS[s]}</button>
             ))}
-          </select>
-        </div>
-        <p className="hint">
-          The notification carries all four words, so you can read them without
-          opening the app. Days you’ve already marked learned are skipped.
-        </p>
-      </section>
+          </div>
+          <p className="hint deck-note">{deckLabel(settings.scope)} · {deck.length} words</p>
+        </>
+      )}
+
+      {mode === 'today' && (
+        <Today
+          picks={picks} langs={LANGS} done={done} streak={streak()} busy={busy}
+          settings={settings} onToggleDone={toggleDone} onSettings={saveSettings}
+        />
+      )}
+      {mode === 'cards' && (
+        <Flashcards deck={deck} stats={stats} onStats={saveStats} onExit={() => setMode('today')} />
+      )}
+      {mode === 'test' && (
+        <Test deck={deck} stats={stats} onStats={saveStats} onExit={() => setMode('today')} />
+      )}
+      {mode === 'browse' && <Browse deck={deck} stats={stats} />}
     </div>
   );
 }
@@ -204,7 +193,7 @@ async function todayChecks(ctx) {
   const picks = wordsFor();
   return [{
     id: 'vocab-daily',
-    label: 'Four words: ' + (data.languages || []).map(l => picks[l]?.w).filter(Boolean).join(', '),
+    label: 'Four words: ' + LANGS.map(l => picks[l]?.w).filter(Boolean).join(', '),
     done: !!learned[dateKey()],
     group: 'daily'
   }];
@@ -212,14 +201,18 @@ async function todayChecks(ctx) {
 
 async function summary(ctx) {
   const learned = (await ctx.storage.get(LEARNED, {})) || {};
-  const total = Object.keys(learned).length;
-  return [learned[dateKey()] ? 'Done today' : 'Not done today', `${total} day${total === 1 ? '' : 's'} learned`];
+  const stats = (await ctx.storage.get(STATS, {})) || {};
+  const practised = Object.keys(stats).length;
+  return [
+    learned[dateKey()] ? 'Done today' : 'Not done today',
+    practised ? `${practised}/120 words practised` : `${Object.keys(learned).length} days learned`
+  ];
 }
 
 export default {
   id: 'vocab',
   title: 'Lexicon',
-  tagline: 'Four advanced words a day, four languages',
+  tagline: 'Four words a day, then cards and tests',
   accent: '#5B84B1',
   glyph: 'book',
   summary,
