@@ -195,7 +195,16 @@ async function todayChecks(ctx) {
     id: 'vocab-daily',
     label: 'Four words: ' + LANGS.map(l => picks[l]?.w).filter(Boolean).join(', '),
     done: !!learned[dateKey()],
-    group: 'daily'
+    group: 'daily',
+    // Tickable from the dashboard and the planner, not just in here.
+    toggle: async (c) => {
+      const key = dateKey();
+      const map = (await c.storage.get(LEARNED, {})) || {};
+      if (map[key]) delete map[key]; else map[key] = true;
+      await c.storage.set(LEARNED, map);
+      const settings = (await c.storage.get(SETTINGS, {})) || {};
+      if (settings.notify) await scheduleAlarms(c, { notify: true, hour: settings.hour ?? 20 });
+    }
   }];
 }
 

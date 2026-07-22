@@ -2,7 +2,10 @@
 // the scheduling side-effects, so the view components stay presentational.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { makeId } from '../../services/scheduler.js';
-import { addDays, applyCarryOver, dateKey, liveItems, newItem, plannedAlarms, toggleDone, tombstone, touch } from './model.js';
+import {
+  addDays, applyCarryOver, dateKey, isDone, liveItems, newItem, plannedAlarms,
+  successorOf, toggleDone, tombstone, touch
+} from './model.js';
 import { deviceIdSync, warmDeviceId } from '../../services/device.js';
 
 const ITEMS_KEY = 'planner.items';
@@ -158,6 +161,23 @@ export function usePlanner(ctx) {
     await ctx.storage.set(SETTINGS_KEY, next);
   }, [ctx, settings]);
 
+  // Mark done without the flip-flop risk of toggle: "Finish" from a menu should
+  // never quietly un-finish something already done.
+  const finish = useCallback(async (id, key = dateKey()) => {
+    const it = raw.find(i => i.id === id);
+    if (!it || isDone(it, key)) return;
+    const synced = touch(await syncReminder(toggleDone(it, key)), deviceIdSync());
+    await persist(raw.map(i => (i.id === id ? synced : i)));
+  }, [raw, persist, syncReminder]);
+
+  // Finish this one and hand back a draft successor for the editor.
+  const mutate = useCallback(async (id, key = dateKey()) => {
+    const it = raw.find(i => i.id === id);
+    if (!it) return null;
+    await finish(id, key);
+    return successorOf(it);
+  }, [raw, finish]);
+
   // Move unfinished picks from earlier days onto this one, up to capacity.
   const carryOver = useCallback(async (key = dateKey()) => {
     const res = applyCarryOver(raw, key, settings.method || 'ivy', deviceIdSync());
@@ -169,5 +189,5 @@ export function usePlanner(ctx) {
     await patchSettings({ method });
   }, [patchSettings]);
 
-  return { ready, items, raw, settings, add, update, remove, toggle, plan, unplan, carryOver, setMethod, patchSettings };
+  return { ready, items, raw, settings, add, update, remove, toggle, finish, mutate, plan, unplan, carryOver, setMethod, patchSettings };
 }

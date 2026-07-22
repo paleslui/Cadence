@@ -143,6 +143,20 @@ export function newFixed(partial = {}) {
 
 export function isFixed(item) { return item && item.kind === 'fixed'; }
 
+// Work often doesn't end so much as turn into the next thing. "Mutate" finishes
+// an item and opens a fresh one carrying its context — same area, sub-list,
+// priority and notes — so the follow-up doesn't have to be re-entered. It's a
+// NEW record on purpose: the finished one stays finished, and its history with it.
+export function successorOf(item) {
+  return newItem({
+    title: item.title,
+    area: item.area,
+    sub: item.sub,
+    priority: item.priority,
+    notes: item.notes
+  });
+}
+
 // --- sync metadata helpers -------------------------------------------------
 
 // A tombstoned item still exists in storage but must never be shown.

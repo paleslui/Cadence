@@ -1,6 +1,7 @@
 // modules/planner/DayPlan.jsx — the plan for ONE day. Used for today and, via the
 // calendar, for any other day: the same Ivy Lee / 1-3-5 picker, date-parameterised.
 import { useMemo, useState } from 'react';
+import { ActionSheet } from '../../components/ActionSheet.jsx';
 import {
   METHODS, SLOTS, accentFor, areaOf, byPriority, byTime, canPlan, dateKey, dayLabel,
   dueStatus, fixedItems, fromKey, isDone, isFixed, itemsOnDate, planCounts,
@@ -40,13 +41,14 @@ function Row({ item, done, planKey, onToggle, onOpen, right, showDue }) {
   );
 }
 
-export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd }) {
+export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate }) {
   const { items, settings, toggle, plan, unplan, setMethod } = planner;
   const day = fromKey(planKey);
   const isToday = planKey === dateKey();
   const [picking, setPicking] = useState(null);
   const [filter, setFilter] = useState('all');   // 'all' | 'A'..'E'
   const [carryNote, setCarryNote] = useState('');
+  const [menuFor, setMenuFor] = useState(null);   // item whose ⋯ menu is open
 
   const fixed = useMemo(() => fixedItems(items), [items]);
   const leftovers = useMemo(() => unfinishedBefore(items, planKey), [items, planKey]);
@@ -137,7 +139,12 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd }) {
               <li key={c.moduleId + ':' + c.id}
                   className={'task check' + (c.done ? ' done' : '')}
                   style={{ '--accent': c.accent }}>
-                <span className={'tick static' + (c.done ? ' on' : '')}>{c.done ? '✓' : ''}</span>
+                {c.toggle ? (
+                  <button className="tick" onClick={async () => { await c.toggle(ctx); ctx.refresh(); }}
+                    aria-label={c.done ? 'Mark undone' : 'Mark done'}>{c.done ? '✓' : ''}</button>
+                ) : (
+                  <span className={'tick static' + (c.done ? ' on' : '')}>{c.done ? '✓' : ''}</span>
+                )}
                 <button className="task-body" onClick={() => ctx.navigate(c.moduleId)}>
                   <span className="task-title">{c.label}</span>
                   <span className="task-sub">{c.moduleTitle} · tap to open</span>
@@ -177,7 +184,7 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd }) {
               <span className="task-right">
                 {settings.method === 'ivy' && <span className="rank">{i + 1}</span>}
                 {settings.method === '135' && <span className="rank slot">{it.slot?.[0]?.toUpperCase()}</span>}
-                <button className="btn tiny" onClick={() => unplan(it.id)}>−</button>
+                <button className="btn tiny menu-btn" onClick={() => setMenuFor(it)} aria-label="More">⋯</button>
               </span>
             }
           />
@@ -253,6 +260,43 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd }) {
       <button className="btn primary wide" onClick={() => onAdd({ date: planKey })}>
         + New task on {isToday ? 'today' : dayLabel(planKey)}
       </button>
+
+      {menuFor && (
+        <ActionSheet
+          title={menuFor.title}
+          subtitle={areaOf(menuFor.area).label}
+          onClose={() => setMenuFor(null)}
+          actions={[
+            {
+              id: 'finish', label: 'Finish',
+              hint: 'Mark it done and clear it from the plan',
+              run: () => planner.finish(menuFor.id, planKey)
+            },
+            {
+              id: 'mutate', label: 'Finish and carry on',
+              hint: 'Close this one, start its follow-up with the same details',
+              run: async () => {
+                const draft = await planner.mutate(menuFor.id, planKey);
+                if (draft) onMutate(draft);
+              }
+            },
+            {
+              id: 'unplan', label: 'Take off the plan',
+              hint: 'Keep the task, just not for this day',
+              run: () => planner.unplan(menuFor.id)
+            },
+            {
+              id: 'edit', label: 'Edit',
+              run: async () => onEdit(menuFor)
+            },
+            {
+              id: 'delete', label: 'Delete', danger: true,
+              hint: 'Removes it everywhere, on both devices',
+              run: () => planner.remove(menuFor.id)
+            }
+          ]}
+        />
+      )}
     </div>
   );
 }

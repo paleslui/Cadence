@@ -10,7 +10,8 @@ import { CalendarView } from './CalendarView.jsx';
 import { ItemEditor } from './ItemEditor.jsx';
 import {
   applyCarryOver, dateKey, dayLabel, fixedItems, isDone, isFixed, itemsOnDate,
-  liveItems, plannedFor, sortPlan, unfinishedBefore
+  liveItems, plannedFor, sortPlan, successorOf, toggleDone, tombstone, touch,
+  unfinishedBefore
 } from './model.js';
 
 const TABS = [
@@ -20,7 +21,7 @@ const TABS = [
   { id: 'calendar', label: 'Calendar' }
 ];
 
-function Screen({ ctx }) {
+function Screen({ ctx, params, onParamsUsed }) {
   const planner = usePlanner(ctx);
   const [tab, setTab] = useState('today');
   const [planKey, setPlanKey] = useState(dateKey()); // which day the plan view shows
@@ -44,6 +45,15 @@ function Screen({ ctx }) {
   }, [ctx]);
 
   useEffect(() => { loadChecks(); }, [loadChecks]);
+
+  // Opened from elsewhere with a draft in hand — the dashboard's "finish and
+  // carry on" finishes the item there, then sends the successor here to edit.
+  useEffect(() => {
+    if (params && params.draft) {
+      setEditing({ draft: params.draft });
+      onParamsUsed?.();
+    }
+  }, [params, onParamsUsed]);
 
   function openDay(key) {
     setPlanKey(key);
@@ -102,6 +112,7 @@ function Screen({ ctx }) {
           ctx={ctx} planner={planner} checks={checks} planKey={planKey}
           onEdit={item => setEditing({ item })}
           onAdd={draft => setEditing({ draft })}
+          onMutate={draft => setEditing({ draft })}
         />
       )}
       {tab === 'daily' && (
@@ -137,6 +148,46 @@ async function summary(ctx) {
 // The planner's own contribution to the shared today feed: its fixed dailies plus
 // whatever is picked for today via Ivy Lee / 1-3-5. The dashboard shows these; the
 // planner excludes itself when collecting, so they aren't listed twice on Today.
+const itemById = (items, id) => items.find(i => i.id === id);
+
+// Ticking and the ⋯ menu, wired straight to storage: these run from the
+// dashboard, outside the planner screen, so they can't lean on the store hook.
+function rowControls(item, key) {
+  if (!item) return {};
+  const write = async (ctx, fn) => {
+    const all = (await ctx.storage.get('planner.items', [])) || [];
+    const idx = all.findIndex(i => i.id === item.id);
+    if (idx < 0) return null;
+    const next = [...all];
+    const res = fn(next[idx]);
+    next[idx] = res;
+    await ctx.storage.set('planner.items', next);
+    return res;
+  };
+  return {
+    toggle: ctx => write(ctx, i => touch(toggleDone(i, key))),
+    actions: [
+      {
+        id: 'finish', label: 'Finish',
+        run: ctx => write(ctx, i => (isDone(i, key) ? i : touch(toggleDone(i, key))))
+      },
+      {
+        id: 'mutate', label: 'Finish and carry on',
+        hint: 'Close this one, start its follow-up with the same details',
+        run: async ctx => {
+          await write(ctx, i => (isDone(i, key) ? i : touch(toggleDone(i, key))));
+          ctx.navigate('planner', { draft: successorOf(item) });
+        }
+      },
+      {
+        id: 'delete', label: 'Delete', danger: true,
+        hint: 'Removes it everywhere, on both devices',
+        run: ctx => write(ctx, i => tombstone(i))
+      }
+    ]
+  };
+}
+
 async function todayChecks(ctx) {
   const items = liveItems((await ctx.storage.get('planner.items', [])) || []);
   const settings = (await ctx.storage.get('planner.settings', {})) || {};
@@ -155,10 +206,11 @@ async function todayChecks(ctx) {
     label: i.title,
     done: isDone(i, key),
     group: 'plan',
-    meta: method === 'ivy' ? String(idx + 1) : (i.slot ? i.slot[0].toUpperCase() : null)
+    meta: method === 'ivy' ? String(idx + 1) : (i.slot ? i.slot[0].toUpperCase() : null),
+    ...rowControls(i, key)
   }));
 
-  return [...dailies, ...picked];
+  return [...dailies.map(d => ({ ...d, ...rowControls(itemById(items, d.id), key) })), ...picked];
 }
 
 // Unfinished picks from earlier days, offered as a one-click carry-over. Runs
