@@ -6,25 +6,54 @@
 //
 //   1. GET the current blob + rev
 //   2. decrypt it with the passphrase-derived key
-//   3. merge remote into local (by item id; see mergeItems)
+//   3. merge remote into local, collection by collection
 //   4. save the merged result locally
 //   5. encrypt and POST it back with the rev we read
 //   6. if the server says 409, someone wrote in between: go back to 2
 //
-// Because the merge is order-independent and idempotent, running this at any
-// time — or twice — converges. Nothing tracks "what changed since when".
-import { mergeItems, purgeTombstones } from '../modules/planner/model.js';
+// Because every merge rule is order-independent and idempotent, running this at
+// any time — or twice — converges. Nothing tracks "what changed since when".
+import { mergeItems } from '../modules/planner/model.js';
+import { mergeCounters, mergeById, unionMap, purgeTombstones } from './merge.js';
 import { decryptJSON, deriveKey, encryptJSON, newSalt } from './crypto.js';
 import { storage } from './storage.js';
 
 const CFG = 'sync.config';         // { url, token, passphrase }
 const STATE = 'sync.state';        // { rev, salt, lastAt, lastError }
-const ITEMS = 'planner.items';
-const VOCAB = 'vocab.learned';
 
-// Deliberately NOT synced: theme and planner.settings are per-device preferences
-// (which list you were last browsing shouldn't jump between machines).
-export const SYNCED_KEYS = [ITEMS, VOCAB];
+// Every collection that travels between devices, with the rule for reconciling
+// it. Adding a module means adding a line here — nothing else in sync changes.
+//
+// Deliberately absent: app.theme and planner.settings. Which list you were last
+// browsing, and whether this screen is dark, are properties of a device rather
+// than of your data.
+export const COLLECTIONS = [
+  {
+    key: 'planner.items',
+    empty: [],
+    // Per-item last-write-wins, except completions, which are unioned.
+    merge: (mine, theirs) => purgeTombstones(mergeItems(mine, theirs))
+  },
+  {
+    key: 'notes.items',
+    empty: [],
+    merge: (mine, theirs) => purgeTombstones(mergeById(mine, theirs))
+  },
+  {
+    key: 'vocab.learned',
+    empty: {},
+    // Days you studied only ever accumulate.
+    merge: unionMap
+  },
+  {
+    key: 'vocab.stats',
+    empty: {},
+    // Counters per word: max wins, so neither device's practice is thrown away.
+    merge: mergeCounters
+  }
+];
+
+export const SYNCED_KEYS = COLLECTIONS.map(c => c.key);
 
 export async function getConfig() {
   return (await storage.get(CFG, { url: '', token: '', passphrase: '' })) || {};
@@ -59,14 +88,6 @@ async function request(cfg, method, body) {
   let json = null;
   try { json = await res.json(); } catch { /* non-JSON error page */ }
   return { status: res.status, json };
-}
-
-// Union of the vocab "learned days" map — same reasoning as completions:
-// two devices marking different days are not competing edits.
-function mergeVocab(a, b) { return { ...(a || {}), ...(b || {}) }; }
-
-function buildDoc(items, vocab) {
-  return { v: 1, items, vocab, at: new Date().toISOString() };
 }
 
 /**
@@ -110,10 +131,15 @@ export async function syncNow({ maxRetries = 2 } = {}) {
       return { ok: false, status: 'server', error: e.message };
     }
 
-    let remoteDoc = { items: [], vocab: {} };
+    let remoteDoc = { data: {} };
     if (payload) {
       try {
-        remoteDoc = await decryptJSON(payload, key);
+        const doc = await decryptJSON(payload, key);
+        // v1 blobs predate the collection registry; lift them into the new shape
+        // so an existing store keeps working rather than being read as empty.
+        remoteDoc = doc && doc.v === 2
+          ? doc
+          : { data: { 'planner.items': doc?.items || [], 'vocab.learned': doc?.vocab || {} } };
       } catch (e) {
         if (e.message === 'WRONG_PASSPHRASE') {
           await setState({ lastError: 'passphrase' });
@@ -123,18 +149,20 @@ export async function syncNow({ maxRetries = 2 } = {}) {
       }
     }
 
-    const localItems = (await storage.get(ITEMS, [])) || [];
-    const localVocab = (await storage.get(VOCAB, {})) || {};
+    // Merge every registered collection, then write the results back locally
+    // *before* uploading: if the push fails we've still gained whatever the
+    // other device knew, and the next attempt will carry it up.
+    const merged = {};
+    for (const c of COLLECTIONS) {
+      const local = (await storage.get(c.key, c.empty)) || c.empty;
+      const remoteVal = (remoteDoc.data && remoteDoc.data[c.key]) !== undefined
+        ? remoteDoc.data[c.key]
+        : c.empty;
+      merged[c.key] = c.merge(local, remoteVal);
+      await storage.set(c.key, merged[c.key]);
+    }
 
-    const mergedItems = purgeTombstones(mergeItems(localItems, remoteDoc.items || []));
-    const mergedVocab = mergeVocab(localVocab, remoteDoc.vocab);
-
-    // Save locally first: if the upload fails, we've still gained whatever the
-    // other device knew, and the next attempt will push.
-    await storage.set(ITEMS, mergedItems);
-    await storage.set(VOCAB, mergedVocab);
-
-    const blob = await encryptJSON(buildDoc(mergedItems, mergedVocab), key, salt);
+    const blob = await encryptJSON({ v: 2, data: merged, at: new Date().toISOString() }, key, salt);
 
     let put;
     try {
@@ -146,7 +174,8 @@ export async function syncNow({ maxRetries = 2 } = {}) {
 
     if (put.status === 200) {
       await setState({ rev: put.json.rev, salt, lastAt: new Date().toISOString(), lastError: null });
-      return { ok: true, status: 'synced', rev: put.json.rev, items: mergedItems.length };
+      const count = Array.isArray(merged['planner.items']) ? merged['planner.items'].length : 0;
+      return { ok: true, status: 'synced', rev: put.json.rev, items: count };
     }
     if (put.status === 409) continue;           // someone else wrote — merge again
     if (put.status === 401) {
