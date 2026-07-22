@@ -1,0 +1,85 @@
+# Builds the web app and deploys it to Hostpoint on every push to main.
+#
+# Deliberately uses plain scp instead of a third-party deploy action: the key in
+# HOSTPOINT_SSH_KEY can write to the directory that serves the app, and anyone
+# who can rewrite index.html could serve a modified build that captures the
+# encryption passphrase. That's worth keeping the dependency surface at zero.
+
+name: Deploy web app
+
+on:
+  push:
+    branches: [main]
+    # Only rebuild when something that affects the web bundle changed.
+    paths:
+      - 'src/**'
+      - 'index.html'
+      - 'vite.config.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/deploy-web.yml'
+  workflow_dispatch:        # ...or run it by hand from the Actions tab
+
+concurrency:
+  group: deploy-web
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Verify the build looks sane
+        run: |
+          test -f dist/index.html || { echo "no dist/index.html"; exit 1; }
+          size=$(wc -c < dist/index.html)
+          echo "index.html is $size bytes"
+          # A single-file build inlines everything; anything tiny means the
+          # bundle broke and we'd be deploying a blank app over a working one.
+          [ "$size" -gt 100000 ] || { echo "suspiciously small — refusing to deploy"; exit 1; }
+          grep -q "cadence" dist/index.html || { echo "app markers missing"; exit 1; }
+
+      - name: Deploy over SFTP
+        env:
+          SSH_KEY:   ${{ secrets.HOSTPOINT_SSH_KEY }}
+          HOST:      ${{ secrets.HOSTPOINT_HOST }}
+          SSH_USER:  ${{ secrets.HOSTPOINT_USER }}
+          REMOTE:    ${{ secrets.HOSTPOINT_PATH }}
+          HOST_KEY:  ${{ secrets.HOSTPOINT_HOST_KEY }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+          if [ -n "$HOST_KEY" ]; then
+            # Pinned host key: immune to a man-in-the-middle on first contact.
+            printf '%s\n' "$HOST_KEY" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          fi
+          chmod 644 ~/.ssh/known_hosts
+
+          # Upload beside the live file, then move into place, so a half-finished
+          # transfer can never be served as the app.
+          scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes \
+              dist/index.html "$SSH_USER@$HOST:$REMOTE/index.html.new"
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "$SSH_USER@$HOST" \
+              "mv '$REMOTE/index.html.new' '$REMOTE/index.html'"
+
+      - name: Confirm the deployed app responds
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 https://cadence.novus-opus.ch/)
+          echo "https://cadence.novus-opus.ch/ -> $code"
+          [ "$code" = "200" ] || exit 1
