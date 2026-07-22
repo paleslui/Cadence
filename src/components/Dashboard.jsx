@@ -8,6 +8,7 @@ import { Icon } from './Icons.jsx';
 import { DaySpine } from './DaySpine.jsx';
 import { ActionSheet } from './ActionSheet.jsx';
 import { fmtDay } from '../services/time.js';
+import { getConfig, isConfigured } from '../services/sync.js';
 
 export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme, onOpenSettings, alarmState, onFixAlarms }) {
   const [summaries, setSummaries] = useState({});
@@ -16,6 +17,7 @@ export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme
   const [running, setRunning] = useState(null);
   const [flash, setFlash] = useState('');
   const [menuFor, setMenuFor] = useState(null);
+  const [syncOff, setSyncOff] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -107,6 +109,13 @@ export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme
         </div>
       ))}
       {flash && <p className="statusline dash-flash">{flash}</p>}
+
+      {syncOff && onOpenSettings && (
+        <div className="alert-strip">
+          <span>This device isn’t syncing — changes here stay here.</span>
+          <button className="btn tiny" onClick={onOpenSettings}>Set up</button>
+        </div>
+      )}
 
       {alarmState === 'denied' && (
         <div className="alarm-warning">
