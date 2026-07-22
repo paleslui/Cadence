@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { MODULES } from '../modules/index.js';
 import { Icon } from './Icons.jsx';
 import { DaySpine } from './DaySpine.jsx';
+import { ActionSheet } from './ActionSheet.jsx';
 import { fmtDay } from '../services/time.js';
 
 export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme, onOpenSettings, alarmState, onFixAlarms }) {
@@ -14,6 +15,7 @@ export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme
   const [alerts, setAlerts] = useState([]);
   const [running, setRunning] = useState(null);
   const [flash, setFlash] = useState('');
+  const [menuFor, setMenuFor] = useState(null);
 
   useEffect(() => {
     let alive = true;
@@ -138,19 +140,43 @@ export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme
                   className={'task check' + (c.done ? ' done' : '')}
                   style={{ '--accent': c.accent }}
                 >
-                  <span className={'tick static' + (c.done ? ' on' : '')}>{c.done ? '✓' : ''}</span>
+                  {c.toggle ? (
+                    <button
+                      className="tick"
+                      onClick={async () => { await c.toggle(ctx); ctx.refresh(); }}
+                      aria-label={c.done ? 'Mark undone' : 'Mark done'}
+                    >{c.done ? '✓' : ''}</button>
+                  ) : (
+                    <span className={'tick static' + (c.done ? ' on' : '')}>{c.done ? '✓' : ''}</span>
+                  )}
                   <button className="task-body" onClick={() => ctx.navigate(c.moduleId)}>
                     <span className="task-title">{c.label}</span>
                     <span className="task-sub">{c.moduleTitle} · tap to open</span>
                   </button>
                   {c.meta && <span className="rank">{c.meta}</span>}
-                  <span className="chev">›</span>
+                  {c.actions && c.actions.length > 0 ? (
+                    <button className="btn tiny menu-btn" onClick={() => setMenuFor(c)} aria-label="More">⋯</button>
+                  ) : (
+                    <span className="chev">›</span>
+                  )}
                 </li>
               ))}
             </ul>
           </section>
         );
       })}
+
+      {menuFor && (
+        <ActionSheet
+          title={menuFor.label}
+          subtitle={menuFor.moduleTitle}
+          onClose={() => setMenuFor(null)}
+          actions={menuFor.actions.map(a => ({
+            ...a,
+            run: async () => { await a.run(ctx); ctx.refresh(); }
+          }))}
+        />
+      )}
 
       <section>
         <div className="eyebrow">Modules</div>

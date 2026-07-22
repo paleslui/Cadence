@@ -11,6 +11,7 @@ import { Icon } from './components/Icons.jsx';
 
 export default function App() {
   const [active, setActive] = useState(null);     // module id or null (dashboard)
+  const [params, setParams] = useState(null);    // optional state to open a module at
   const [now, setNow] = useState(new Date());
   const [upcoming, setUpcoming] = useState([]);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -45,7 +46,7 @@ export default function App() {
     });
   }, []);
 
-  const navigate = useCallback((id) => setActive(id), []);
+  const navigate = useCallback((id, p = null) => { setActive(id); setParams(p); }, []);
   const refresh = useCallback(() => setRefreshKey(k => k + 1), []);
 
   // Shared spine handed to every module — dependency injection, not globals.
@@ -135,13 +136,15 @@ export default function App() {
       ) : mod ? (
         <>
           <header className="mod-head" style={{ '--accent': mod.accent }}>
-            <button className="iconbtn" onClick={() => setActive(null)} aria-label="Back">
+            <button className="iconbtn" onClick={() => { setActive(null); setParams(null); }} aria-label="Back">
               <Icon name="back" />
             </button>
             <h1 className="mod-title">{mod.title}</h1>
           </header>
           <main className="mod-main">
-            {mod.Screen ? <mod.Screen ctx={ctx} /> : <p className="empty">This module has no screen yet.</p>}
+            {mod.Screen
+              ? <mod.Screen ctx={ctx} params={params} onParamsUsed={() => setParams(null)} />
+              : <p className="empty">This module has no screen yet.</p>}
           </main>
         </>
       ) : (

@@ -12,7 +12,10 @@
  * @typedef {Object} ModuleContext   Injected into every module. The shared spine.
  * @property {import('../services/storage.js').storage} storage
  * @property {import('../services/scheduler.js').scheduler} scheduler
- * @property {(moduleId: string | null) => void} navigate   Open a module, or null for dashboard.
+ * @property {(moduleId: string | null, params?: any) => void} navigate
+ *                                  Open a module, or null for the dashboard. `params` is
+ *                                  handed to the module's Screen so it can open at a
+ *                                  particular state (editing a specific record, say).
  * @property {() => void} refresh     Ask the dashboard to re-pull summaries.
  * @property {AppModule[]} modules    The registry, so a module can ask others for
  *                                    contributions (see dailyChecks) without importing them.
@@ -24,6 +27,13 @@
  * @property {'daily'|'plan'} [group] 'daily' = a fixed everyday item (default),
  *                                    'plan'  = picked for today via Ivy Lee / 1-3-5.
  * @property {string}  [meta]         Tiny badge, e.g. the Ivy rank or 1-3-5 slot.
+ * @property {(ctx: ModuleContext) => Promise<any>} [toggle]
+ *                                    Flip the item's done state from wherever it's shown.
+ *                                    The module still owns what "done" means; callers only
+ *                                    ask. Without this the row is display-only.
+ * @property {{id: string, label: string, danger?: boolean,
+ *             run: (ctx: ModuleContext) => Promise<any>}[]} [actions]
+ *                                    Extra choices behind the row's ⋯ menu.
  *
  * @typedef {Object} Alert           Something needing one decision, shown on the
  *                                  dashboard with a single button.
