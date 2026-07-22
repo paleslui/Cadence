@@ -358,6 +358,52 @@ export function planFull(items, key, method) {
   return c.big >= SLOTS.big && c.medium >= SLOTS.medium && c.small >= SLOTS.small;
 }
 
+// --- carry-over ------------------------------------------------------------
+
+// Items that were planned for an earlier day and never finished. The whole point
+// of a daily method is deciding what matters today, so yesterday's leftovers
+// shouldn't quietly vanish — nor should they need hunting down again in Lists.
+export function unfinishedBefore(items, key = dateKey()) {
+  return (items || [])
+    .filter(i => isLive(i) && !isFixed(i) && i.planned && i.planned < key && !isDone(i, i.planned))
+    .sort((a, b) => (a.planned || '').localeCompare(b.planned || '')
+      || (a.rank ?? 99) - (b.rank ?? 99)
+      || byPriority(a, b));
+}
+
+// Move those leftovers onto `key`, respecting the method's capacity — carrying
+// ten tasks into a six-task plan would defeat the constraint that makes Ivy Lee
+// work. Anything that doesn't fit stays put and is reported, not dropped: it's
+// still in Lists, just not on today's plan.
+export function applyCarryOver(items, key = dateKey(), method = 'ivy', deviceId = null) {
+  const pending = unfinishedBefore(items, key);
+  if (!pending.length) return { items, moved: 0, skipped: 0 };
+
+  const counts = planCounts(items, key);
+  let nextRank = Math.max(0, ...items.filter(i => i.planned === key).map(i => i.rank ?? 0)) + 1;
+  const patches = new Map();
+
+  for (const it of pending) {
+    if (method === 'ivy') {
+      if (counts.total >= 6) break;
+      counts.total++;
+      patches.set(it.id, { planned: key, rank: nextRank++, slot: null });
+    } else {
+      const order = ['big', 'medium', 'small'];
+      // Keep the size it was given before, if that slot still has room.
+      const slot = (it.slot && counts[it.slot] < SLOTS[it.slot])
+        ? it.slot
+        : order.find(sName => counts[sName] < SLOTS[sName]);
+      if (!slot) break;
+      counts[slot]++;
+      patches.set(it.id, { planned: key, slot, rank: null });
+    }
+  }
+
+  const next = items.map(i => (patches.has(i.id) ? touch({ ...i, ...patches.get(i.id) }, deviceId) : i));
+  return { items: next, moved: patches.size, skipped: pending.length - patches.size };
+}
+
 export function sortPlan(items, method) {
   const list = [...items];
   if (method === 'ivy') {

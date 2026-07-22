@@ -2,7 +2,7 @@
 // the scheduling side-effects, so the view components stay presentational.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { makeId } from '../../services/scheduler.js';
-import { addDays, dateKey, liveItems, newItem, plannedAlarms, toggleDone, tombstone, touch } from './model.js';
+import { addDays, applyCarryOver, dateKey, liveItems, newItem, plannedAlarms, toggleDone, tombstone, touch } from './model.js';
 import { deviceIdSync, warmDeviceId } from '../../services/device.js';
 
 const ITEMS_KEY = 'planner.items';
@@ -158,9 +158,16 @@ export function usePlanner(ctx) {
     await ctx.storage.set(SETTINGS_KEY, next);
   }, [ctx, settings]);
 
+  // Move unfinished picks from earlier days onto this one, up to capacity.
+  const carryOver = useCallback(async (key = dateKey()) => {
+    const res = applyCarryOver(raw, key, settings.method || 'ivy', deviceIdSync());
+    if (res.moved) await persist(res.items);
+    return res;
+  }, [raw, settings.method, persist]);
+
   const setMethod = useCallback(async (method) => {
     await patchSettings({ method });
   }, [patchSettings]);
 
-  return { ready, items, raw, settings, add, update, remove, toggle, plan, unplan, setMethod, patchSettings };
+  return { ready, items, raw, settings, add, update, remove, toggle, plan, unplan, carryOver, setMethod, patchSettings };
 }

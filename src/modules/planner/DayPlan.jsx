@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import {
   METHODS, SLOTS, accentFor, areaOf, byPriority, byTime, canPlan, dateKey, dayLabel,
   dueStatus, fixedItems, fromKey, isDone, isFixed, itemsOnDate, planCounts,
-  sortPlan, subLabel
+  sortPlan, subLabel, unfinishedBefore
 } from './model.js';
 
 function DueBadge({ item, planKey }) {
@@ -46,8 +46,10 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd }) {
   const isToday = planKey === dateKey();
   const [picking, setPicking] = useState(null);
   const [filter, setFilter] = useState('all');   // 'all' | 'A'..'E'
+  const [carryNote, setCarryNote] = useState('');
 
   const fixed = useMemo(() => fixedItems(items), [items]);
+  const leftovers = useMemo(() => unfinishedBefore(items, planKey), [items, planKey]);
   const planned = useMemo(
     () => sortPlan(items.filter(i => i.planned === planKey), settings.method),
     [items, planKey, settings.method]
@@ -146,6 +148,22 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd }) {
           </ul>
         </>
       )}
+
+      {leftovers.length > 0 && (
+        <div className="alert-strip inline">
+          <span>{leftovers.length} unfinished from earlier</span>
+          <button
+            className="btn tiny"
+            onClick={async () => {
+              const res = await planner.carryOver(planKey);
+              setCarryNote(res.moved
+                ? `Moved ${res.moved}${res.skipped ? ` — ${res.skipped} didn’t fit` : ''}.`
+                : 'Plan is already full.');
+            }}
+          >Carry over</button>
+        </div>
+      )}
+      {carryNote && <p className="statusline">{carryNote}</p>}
 
       <h3 className="section-h">{isToday ? 'Today’s plan' : `Plan for ${dayLabel(planKey)}`}</h3>
       {planned.length === 0 && <p className="empty">Nothing chosen yet — pick from below.</p>}

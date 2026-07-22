@@ -363,3 +363,8 @@ body {
 .btn.primary.is-done { background: transparent; color: var(--de, #7E9B6A); border-color: var(--de, #7E9B6A); }
 [data-theme="light"] .lex-card { background: var(--panel); box-shadow: 0 1px 2px rgba(35,32,28,0.05); }
 [data-theme="light"] .lex-lang { color: color-mix(in srgb, var(--accent) 72%, #241f18); }
+
+/* one-decision prompts (carry-over etc.) */
+.alert-strip { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; padding: 10px 13px; border: 1px solid color-mix(in srgb, var(--accent, var(--brass)) 35%, var(--line)); border-left: 3px solid var(--accent, var(--brass)); border-radius: 9px; background: color-mix(in srgb, var(--accent, var(--brass)) 9%, transparent); font-size: 13.5px; }
+.alert-strip.inline { margin: 18px 0 12px; }
+.dash-flash { margin: -8px 2px 16px; }
