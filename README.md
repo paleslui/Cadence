@@ -234,10 +234,39 @@ completions union in `src/modules/planner/model.js` for the pattern).
 
 | What changed | What to do |
 |---|---|
-| Any code | `npm run release` |
-| Phone | Install the APK over the top — data is preserved |
-| Mac / web | Upload `~/Desktop/cadence-upload/index.html` to the site root |
-| Server API (`sync.php`) | Upload it only when it actually changed |
+| Web / Mac | `git push` — GitHub Actions builds and deploys to cadence.novus-opus.ch |
+| Phone | `npm run release` — builds, signs, and installs to a connected phone |
+| Server API (`sync.php`) | upload by hand; it changes rarely |
+
+`npm run release` ends by trying `adb install -r`. With the phone paired over
+wireless debugging that's the whole update: one command, in-place, data intact.
+Without a phone connected it just leaves the APK on the Desktop and says so —
+it never fails the build for that.
+
+### Pairing the phone once (wireless, no cable)
+
+On the phone: Settings › System › Developer options › **Wireless debugging** → on
+→ *Pair device with pairing code*. Then, on the Mac:
+
+```bash
+adb pair <ip>:<pair-port>       # enter the 6-digit code shown on the phone
+adb connect <ip>:<debug-port>   # the port on the main Wireless debugging screen
+```
+
+The pairing survives reboots; the connection sometimes needs redoing after the
+phone changes network, which is just the `adb connect` line again.
+
+### Why the APK isn't built in CI
+
+The web app is built by GitHub Actions, but the APK is signed on this Mac on
+purpose. Putting the keystore and its password into CI secrets would mean the key
+that can push an update to your phone lives on someone else's server. Signing
+stays local; only the finished file moves.
+
+If you want updates while away from the Mac, publish the built APK as a GitHub
+Release (`brew install gh`, then `gh release create`) and point **Obtainium** on
+the phone at the repo — it will notify you when a new one appears. Same locally
+signed artifact, just delivered over the internet instead of your LAN.
 
 `versionCode` increments on every release, which is what Android and installers
 like Obtainium use to recognise an update. `versionName` mirrors `package.json`.
