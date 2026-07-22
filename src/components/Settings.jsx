@@ -193,9 +193,14 @@ export function Settings({ theme, onToggleTheme, alarmState, onFixAlarms, onSync
       <section className="card" style={{ marginTop: 14 }}>
         <h3 className="card-h">Backup</h3>
         <p className="hint">
-          Cadence stores everything on this device. There’s no cloud copy, and
-          reinstalling the app wipes its data — so keep an export somewhere safe.
+          Cadence stores everything on this device. Reinstalling the app wipes it,
+          so keep an export somewhere safe.
           {stats && ` Right now: ${stats.tasks} task${stats.tasks === 1 ? '' : 's'}, ${stats.dailies} daily.`}
+        </p>
+        <p className="hint">
+          Your sync token and passphrase are deliberately <b>not</b> in the file —
+          they’d undo the encryption if it ever leaked. Keep those in a password
+          manager. Restoring a backup leaves this device’s sync setup alone.
         </p>
 
         <div className="row-btns" style={{ marginTop: 12 }}>

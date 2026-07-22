@@ -11,6 +11,17 @@ import { storage } from './storage.js';
 export const FORMAT = 'cadence-backup';
 export const VERSION = 1;
 
+// Never written to a backup file, and never overwritten by restoring one.
+//
+// sync.config holds the access token and the encryption passphrase in clear
+// text. Putting those in a file you're told to keep "somewhere safe" would
+// quietly undo the end-to-end encryption: anyone holding the backup could
+// decrypt the server's copy. They belong in a password manager instead.
+//
+// Keeping them out of restore matters too — a backup taken before sync was set
+// up would otherwise wipe a working configuration on the device restoring it.
+export const DEVICE_ONLY_KEYS = ['sync.config', 'sync.state'];
+
 export function backupFilename(d = new Date()) {
   const p = n => String(n).padStart(2, '0');
   return `cadence-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`;
@@ -19,7 +30,10 @@ export function backupFilename(d = new Date()) {
 export async function buildBackup() {
   const keys = await storage.keys();
   const data = {};
-  for (const k of keys) data[k] = await storage.get(k);
+  for (const k of keys) {
+    if (DEVICE_ONLY_KEYS.includes(k)) continue;
+    data[k] = await storage.get(k);
+  }
   return { format: FORMAT, version: VERSION, exportedAt: new Date().toISOString(), data };
 }
 
@@ -54,8 +68,22 @@ export function validateBackup(obj) {
 export async function restoreBackup(obj) {
   const check = validateBackup(obj);
   if (!check.ok) throw new Error(check.error);
+
+  // Carry this device's own sync setup across the wipe: it isn't in the backup,
+  // and losing it would leave the device holding restored data it can't share.
+  const keep = {};
+  for (const k of DEVICE_ONLY_KEYS) {
+    const v = await storage.get(k);
+    if (v !== null && v !== undefined) keep[k] = v;
+  }
+
   await storage.clear();
-  for (const [k, v] of Object.entries(obj.data)) await storage.set(k, v);
+  for (const [k, v] of Object.entries(obj.data)) {
+    if (DEVICE_ONLY_KEYS.includes(k)) continue;      // older backups may carry them
+    await storage.set(k, v);
+  }
+  for (const [k, v] of Object.entries(keep)) await storage.set(k, v);
+
   return describeBackup(obj);
 }
 
