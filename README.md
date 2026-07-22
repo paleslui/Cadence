@@ -238,23 +238,26 @@ completions union in `src/modules/planner/model.js` for the pattern).
 | Phone | `npm run release` — builds, signs, and installs to a connected phone |
 | Server API (`sync.php`) | upload by hand; it changes rarely |
 
-`npm run release` ends by trying `adb install -r`. With the phone paired over
-wireless debugging that's the whole update: one command, in-place, data intact.
-Without a phone connected it just leaves the APK on the Desktop and says so —
-it never fails the build for that.
+`npm run release` leaves the signed APK at `~/Desktop/cadence-release.apk`. Send
+it to the phone however you like and tap it: same package, same signing key, so
+it updates in place and keeps all its data.
 
-### Pairing the phone once (wireless, no cable)
+### Why not adb
 
-On the phone: Settings › System › Developer options › **Wireless debugging** → on
-→ *Pair device with pairing code*. Then, on the Mac:
+`npm run phone` exists and will `adb install -r` to a paired device, but it is
+deliberately *not* part of `npm run release`. adb needs Developer Options and a
+debugging listener left enabled on the phone — a permanent attack surface on a
+hardened OS, traded for skipping a file transfer. Not worth it here.
 
-```bash
-adb pair <ip>:<pair-port>       # enter the 6-digit code shown on the phone
-adb connect <ip>:<debug-port>   # the port on the main Wireless debugging screen
-```
+### GrapheneOS notes
 
-The pairing survives reboots; the connection sometimes needs redoing after the
-phone changes network, which is just the `adb connect` line again.
+- `INTERNET` is a **revocable per-app permission** on GrapheneOS, unlike stock
+  Android. If sync ever reports it can't reach the server, check
+  Settings › Apps › Cadence › Permissions › **Network** before suspecting the
+  server.
+- Installing an APK asks for permission for whichever app you opened it from
+  (Files, a browser, etc.) — that's per-source and expected.
+- Exact alarms are unaffected by any of this; see the permissions section above.
 
 ### Why the APK isn't built in CI
 
