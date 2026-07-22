@@ -1,9 +1,9 @@
 #!/bin/bash
-# Installs the freshly built APK onto a connected phone.
-#
-# Deliberately does NOT fail the build when no phone is around: `npm run release`
-# is run far more often than the phone is connected, and a red error every time
-# would train you to ignore it.
+# Optional: installs the built APK onto a phone that already has wireless
+# debugging paired.  NOT part of `npm run release` — adb requires Developer
+# Options and a debugging listener to stay enabled, which is a poor trade on a
+# hardened OS for the sake of skipping a file transfer.  Run it deliberately
+# with `npm run phone` if you ever do enable debugging.
 #
 # The APK is signed locally with a key that never leaves this machine, so the
 # phone gets an in-place update: same package, same signature, data preserved.
@@ -19,11 +19,7 @@ devices=$("$ADB" devices | tail -n +2 | grep -w "device" | wc -l | tr -d ' ')
 
 if [ "$devices" -eq 0 ]; then
   echo ""
-  echo "No phone connected — APK is on your Desktop, install it however you like."
-  echo "To enable one-command installs:"
-  echo "  Phone: Settings › System › Developer options › Wireless debugging (on)"
-  echo "  Then:  $ADB pair <ip:port>     (use the pairing code shown on the phone)"
-  echo "         $ADB connect <ip:port>"
+  echo "No phone connected. The APK is at $APK — send it over and tap to install."
   exit 0
 fi
 
