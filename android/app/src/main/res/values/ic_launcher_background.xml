@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#FFFFFF</color>
+    <!-- Warm charcoal: the app's own background, so the icon sits in the same
+         world as the UI rather than looking bolted on. -->
+    <color name="ic_launcher_background">#16151A</color>
 </resources>
