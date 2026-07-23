@@ -9,6 +9,10 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 // one file rather than syncing a folder of hashed assets.
 export default defineConfig({
   plugins: [react(), viteSingleFile()],
+  // publicDir off: the icons in public/ are sources for scripts/icon.py and are
+  // inlined as data URIs, so copying them into dist/ would leave stray files
+  // beside the single index.html the deploy expects.
+  publicDir: false,
   base: './',
   build: { outDir: 'dist' }
 });
