@@ -21,7 +21,7 @@ skeleton (this app)
 │   ├── index.js       the REGISTRY + the module contract (read this first)
 │   ├── planner/       checklist + calendar + daily plan (the central module)
 │   ├── reminders/     the seed module (functional)
-│   └── vocab/         Lexicon (stub — ported next)
+│   └── vocab/         Lexicon — four words a day, plus the Arcade
 └── App.jsx            navigation + shared ModuleContext (dependency injection)
 ```
 
@@ -43,6 +43,49 @@ One module, one data model, three views:
 
 A task with a date *is* a calendar entry — same record, different view. Items with
 a date + time can set a reminder, which schedules a real OS trigger through the core.
+
+### Lexicon (vocab)
+
+Four advanced words a day — Italian, German, English, French — each glossed in
+the other three. Four tabs: **Today** (the day's words and the daily
+notification), **Cards** (flashcards), **Arcade**, **Browse** (the whole bank,
+searchable).
+
+**Levels.** Every word carries one number, −3…+3, moved a single step per
+answer: right pushes it up, wrong pulls it down. It's not a spaced-repetition
+schedule and doesn't pretend to be — it's "how am I doing on this word right
+now", and it drives everything: the Arcade's picker (weighted sampling without
+replacement, so a −3 word is eight times likelier to come round early than a
++3), the Struggling / New / Learning / Known filter, and the coloured number
+beside every word in Browse. The logic is pure and lives in `levels.js`.
+
+Levels are stored *inside* the existing per-word `vocab.stats` record, next to
+`seen/correct/wrong/last`, so they sync with no change to `sync.js`.
+`mergeCounters` takes the max of every numeric field, so two devices that
+disagree keep the higher level — deliberate, and noted in `applyResult()`.
+
+**The Arcade** is one menu with three knobs — game, mode, level filter — and
+six games. A mode is either a single language (prompt, answer and every wrong
+option in it) or **Joker**, which crosses two languages and re-rolls the pair
+every question: Fernweh → wanderlust → envie d'ailleurs. The rule that makes
+Joker fair is that all the options are in the *answer's* language; mix them and
+you can pick the right one out by its script without knowing the word.
+
+| Game | What it is |
+|---|---|
+| **Test** | Ten multiple-choice questions, both directions. The calm one. |
+| **Type** | No options — write the word out. The honest road to +3. |
+| **Cloze** | The word cut out of its own example sentence. |
+| **Speed** | Timed multiple choice; one miss or timeout ends the run. |
+| **Survival** | Three lives, endless, turns from choice to typing after eight. |
+| **Match** | Six words ↔ six meanings against a clock; cross-lingual in Joker. |
+
+`Arcade.jsx` owns the one thing every game shares — `report(entry, correct)`,
+the only place a level ever moves — so a game added later can't get the scoring
+wrong, and every run ends on the same summary. Games are pure-logic-first:
+everything decidable without React lives in `games.js` and is unit-tested.
+Personal bests (Speed, Survival, Match) sit in `vocab.settings`, device-local,
+alongside which game and mode you last had open.
 
 ### How other modules plug into the checklist
 
@@ -291,8 +334,8 @@ drops in cleanly · native build documented · decisions recorded in `docs/`.
 1. **Cross-device sync** (laptop + phone). Currently unsolved: storage is on-device,
    so the phone and a laptop browser hold separate data. This is a real architectural
    decision — see "Open question" below.
-2. Port **Lexicon** into the vocab module: word bank + the daily trigger via the
-   shared scheduler + spaced repetition. Its `dailyChecks` hook is already wired.
+2. ~~Port **Lexicon** into the vocab module~~ — done, and grown a level system
+   and the Arcade since. See the Lexicon section above.
 3. **Habit tracker** module (streaks, daily check-ins → scheduled nudges).
 4. A proper status-bar notification icon, and app launcher icons.
 5. Consider SQLite (`@capacitor-community/sqlite`) if a module outgrows key-value
