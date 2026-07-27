@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ACCENTS, LABELS, mastery, recordAnswer, shuffle, statFor } from './deck.js';
+import { ACCENTS, LABELS, mastery, shuffle, statFor } from './deck.js';
+import { applyResult, levelOf, levelSign, levelTone } from './levels.js';
 
 // Karteikarten. Tap to turn the card over, then say whether you had it. The
 // "again" pile comes back at the end of the round rather than being lost, which
@@ -24,7 +25,7 @@ export function Flashcards({ deck, stats, onStats, onExit }) {
 
   function answer(knew) {
     if (!card) return;
-    onStats(recordAnswer(stats, card, knew));
+    onStats(applyResult(stats, card, knew));
     const rest = queue.slice(1);
     const pile = knew ? again : [...again, card];
     setDone(d => d + (knew ? 1 : 0));
@@ -57,6 +58,7 @@ export function Flashcards({ deck, stats, onStats, onExit }) {
 
   const seen = statFor(stats, card);
   const m = mastery(stats, card);
+  const level = levelOf(stats, card);
 
   return (
     <div className="study">
@@ -90,7 +92,12 @@ export function Flashcards({ deck, stats, onStats, onExit }) {
             </span>
           </>
         )}
-        {seen.seen > 0 && <span className={'fc-mastery ' + m.level}>{m.label}</span>}
+        {seen.seen > 0 && (
+          <>
+            <span className={'fc-mastery ' + m.level}>{m.label}</span>
+            <span className={'lvl fc-level lvl-' + levelTone(level)}>{levelSign(level)}</span>
+          </>
+        )}
       </button>
 
       {flipped ? (

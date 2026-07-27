@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ACCENTS, LABELS, buildQuestions, recordAnswer, scoreLabel } from './deck.js';
+import { ACCENTS, LABELS, buildQuestions, scoreLabel } from './deck.js';
+import { applyResult } from './levels.js';
 
 // Multiple choice, both directions (word → meaning and meaning → word) so you
 // can't coast on recognising a shape. Answering shows the result immediately —
@@ -60,7 +61,7 @@ export function Test({ deck, stats, onStats, onExit }) {
   function choose(opt) {
     if (picked) return;
     setPicked(opt);
-    onStats(recordAnswer(stats, q.entry, opt.correct));
+    onStats(applyResult(stats, q.entry, opt.correct));
     if (opt.correct) setCorrect(c => c + 1);
     else setWrong(w => [...w, q]);
   }
