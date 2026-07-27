@@ -1,29 +1,30 @@
 // modules/vocab/index.jsx — Lexicon.
 //
 // Four advanced words a day (IT/DE/EN/FR), each glossed in the other three,
-// plus three ways to actually work at them: flashcards, a multiple-choice test,
-// and a searchable view of the whole bank. Seeing a word once teaches nothing;
-// the study modes are where it sticks.
+// plus three ways to actually work at them: flashcards, the Arcade, and a
+// searchable view of the whole bank. Seeing a word once teaches nothing; the
+// study modes are where it sticks.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { makeId } from '../../services/scheduler.js';
 import { dateKey, dayNumber, pickForDay } from './engine.js';
 import { LANGS, LABELS, buildDeck, deckLabel } from './deck.js';
+import { countAtLevel } from './levels.js';
 import { Today } from './Today.jsx';
 import { Flashcards } from './Flashcards.jsx';
-import { Test } from './Test.jsx';
+import { Arcade } from './Arcade.jsx';
 import { Browse } from './Browse.jsx';
 import data from './words.json';
 
 const LEARNED = 'vocab.learned';     // { 'YYYY-MM-DD': true } — synced
-const STATS = 'vocab.stats';         // per-word practice counters — synced
-const SETTINGS = 'vocab.settings';   // { notify, hour, scope } — device-local
+const STATS = 'vocab.stats';         // per-word counters and levels — synced
+const SETTINGS = 'vocab.settings';   // { notify, hour, scope, arcade, bests } — device-local
 const ALARMS = 'vocab.alarms';       // { ids, through } — device-local
 const HORIZON = 14;
 
 const MODES = [
   { id: 'today', label: 'Today' },
   { id: 'cards', label: 'Cards' },
-  { id: 'test', label: 'Test' },
+  { id: 'arcade', label: 'Arcade' },
   { id: 'browse', label: 'Browse' }
 ];
 
@@ -133,19 +134,26 @@ function Screen({ ctx }) {
     ctx.refresh();
   }
 
+  // Only the notification settings touch the OS, and only they are worth
+  // blocking the UI or re-pulling the dashboard for. Which game you last played
+  // is saved just as durably, and silently.
   async function saveSettings(patch) {
-    setBusy(true);
+    const alarming = 'notify' in patch || 'hour' in patch;
+    if (alarming) setBusy(true);
     const next = { ...settings, ...patch };
     setSettings(next);
     await ctx.storage.set(SETTINGS, next);
-    if ('notify' in patch || 'hour' in patch) await scheduleAlarms(ctx, next);
+    if (!alarming) return;
+    await scheduleAlarms(ctx, next);
     setBusy(false);
     ctx.refresh();
   }
 
   if (!ready) return <p className="empty">Loading…</p>;
 
-  const studying = mode === 'cards' || mode === 'test' || mode === 'browse';
+  // The Arcade picks its own words — its mode and level filter replace the deck
+  // scope, so showing both would be two contradictory answers to one question.
+  const studying = mode === 'cards' || mode === 'browse';
 
   return (
     <div className="module">
@@ -180,8 +188,8 @@ function Screen({ ctx }) {
       {mode === 'cards' && (
         <Flashcards deck={deck} stats={stats} onStats={saveStats} onExit={() => setMode('today')} />
       )}
-      {mode === 'test' && (
-        <Test deck={deck} stats={stats} onStats={saveStats} onExit={() => setMode('today')} />
+      {mode === 'arcade' && (
+        <Arcade stats={stats} onStats={saveStats} settings={settings} onSettings={saveSettings} />
       )}
       {mode === 'browse' && <Browse deck={deck} stats={stats} />}
     </div>
@@ -212,9 +220,12 @@ async function summary(ctx) {
   const learned = (await ctx.storage.get(LEARNED, {})) || {};
   const stats = (await ctx.storage.get(STATS, {})) || {};
   const practised = Object.keys(stats).length;
+  const known = countAtLevel(stats, 3);
   return [
     learned[dateKey()] ? 'Done today' : 'Not done today',
-    practised ? `${practised}/120 words practised` : `${Object.keys(learned).length} days learned`
+    practised
+      ? `${practised}/120 practised` + (known ? ` · ${known} at +3` : '')
+      : `${Object.keys(learned).length} days learned`
   ];
 }
 

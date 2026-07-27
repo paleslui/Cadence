@@ -1,85 +1,78 @@
 import { useState } from 'react';
 import { ACCENTS, LABELS, buildQuestions, scoreLabel } from './deck.js';
-import { applyResult } from './levels.js';
+import { LevelStep, NotEnough } from './GameSummary.jsx';
 
-// Multiple choice, both directions (word → meaning and meaning → word) so you
-// can't coast on recognising a shape. Answering shows the result immediately —
-// feedback at the end of ten questions is too late to learn from.
-export function Test({ deck, stats, onStats, onExit }) {
+// Ten multiple-choice questions. The calmest thing in the Arcade: no clock, no
+// lives, one answer at a time.
+//
+// Both directions in one language (word → meaning, meaning → word), or in Joker
+// the same word across two, re-rolled per question. Either way every option is
+// in the answer's language — mix them and you can pick the right one out by its
+// script without knowing anything.
+//
+// Answering shows the sentence the word lives in, whether you were right or
+// wrong. Only showing it after a mistake teaches the word to the half of the
+// room that already knew it.
+export function Test({ deck, pool, joker, report, onEnd, onExit }) {
   // Built on first render, not in an effect, so the first paint is the question
-  // rather than the "deck too small" fallback.
-  const [questions, setQuestions] = useState(() => buildQuestions(deck, 10));
+  // rather than a fallback. The deck arrives already weighted by the shell.
+  const [questions] = useState(() =>
+    buildQuestions(deck, 10, null, { joker, pool, keepOrder: true }));
   const [i, setI] = useState(0);
   const [picked, setPicked] = useState(null);
-  const [wrong, setWrong] = useState([]);
+  const [step, setStep] = useState(null);
   const [correct, setCorrect] = useState(0);
-  const [deckRef, setDeckRef] = useState(deck);
-
-  function start() {
-    setQuestions(buildQuestions(deck, 10));
-    setI(0); setPicked(null); setWrong([]); setCorrect(0);
-  }
-
-  if (deck !== deckRef) { setDeckRef(deck); start(); }
 
   if (!questions.length) {
-    return (
-      <p className="empty">
-        This deck is too small to test on — a fair question needs three other
-        words in the same language. Pick a language or “Everything”.
-      </p>
-    );
+    return <NotEnough why="These words can't make a fair question — try another filter." onExit={onExit} />;
   }
 
   const q = questions[i];
-  const finished = i >= questions.length;
-
-  if (finished) {
-    return (
-      <div className="study-done">
-        <div className="study-score">{correct}/{questions.length}</div>
-        <p className="hint">{scoreLabel(correct, questions.length)}</p>
-        {wrong.length > 0 && (
-          <div className="review">
-            <h3 className="section-h">Worth another look</h3>
-            {wrong.map(w => (
-              <div key={w.id} className="review-row" style={{ '--accent': ACCENTS[w.entry.lang] }}>
-                <span className="review-word">{w.entry.w}</span>
-                <span className="review-def">{w.entry.def}</span>
-              </div>
-            ))}
-          </div>
-        )}
-        <div className="row-btns">
-          <button className="btn primary" onClick={start}>Test again</button>
-          <button className="btn ghost" onClick={onExit}>Done</button>
-        </div>
-      </div>
-    );
-  }
+  const last = i + 1 === questions.length;
 
   function choose(opt) {
     if (picked) return;
     setPicked(opt);
-    onStats(applyResult(stats, q.entry, opt.correct));
+    setStep(report(q.entry, opt.correct));
     if (opt.correct) setCorrect(c => c + 1);
-    else setWrong(w => [...w, q]);
+  }
+
+  function next() {
+    if (last) {
+      onEnd({
+        title: 'Test',
+        score: `${correct}/${questions.length}`,
+        detail: scoreLabel(correct, questions.length)
+      });
+      return;
+    }
+    setPicked(null);
+    setStep(null);
+    setI(n => n + 1);
   }
 
   return (
     <div className="study">
       <div className="study-bar">
         <span>{i + 1}/{questions.length}</span>
-        <span className="study-mid">{LABELS[q.entry.lang]}</span>
+        <span className="study-mid">
+          {q.kind === 'joker'
+            ? `${LABELS[q.promptLang]} → ${LABELS[q.answerLang]}`
+            : LABELS[q.entry.lang]}
+        </span>
         <span>{correct} right</span>
       </div>
       <div className="progress"><span style={{ width: `${(i / questions.length) * 100}%` }} /></div>
 
-      <div className="quiz-prompt" style={{ '--accent': ACCENTS[q.entry.lang] }}>
+      <div className="quiz-prompt" style={{ '--accent': ACCENTS[q.promptLang] }}>
         <span className="quiz-kind">
-          {q.kind === 'meaning' ? 'What does this mean?' : 'Which word is this?'}
+          {q.kind === 'meaning' ? 'What does this mean?'
+            : q.kind === 'word' ? 'Which word is this?'
+            : `Say it in ${LABELS[q.answerLang]}`}
         </span>
-        <span className={q.kind === 'meaning' ? 'quiz-word' : 'quiz-defprompt'}>{q.prompt}</span>
+        <span className={q.kind === 'word' ? 'quiz-defprompt' : 'quiz-word'} lang={q.promptLang}>
+          {q.prompt}
+        </span>
       </div>
 
       <div className="quiz-options">
@@ -88,7 +81,8 @@ export function Test({ deck, stats, onStats, onExit }) {
             : o.correct ? ' right'
             : (o === picked ? ' wrong' : ' dim');
           return (
-            <button key={o.key} className={'quiz-option' + state} onClick={() => choose(o)}>
+            <button key={o.key} className={'quiz-option' + state} lang={q.answerLang}
+              onClick={() => choose(o)}>
               {o.text}
             </button>
           );
@@ -97,17 +91,17 @@ export function Test({ deck, stats, onStats, onExit }) {
 
       {picked && (
         <>
-          {!picked.correct && (
-            <p className="hint">
-              <b>{q.entry.w}</b> — {q.entry.def}<br />
-              <span className="quiz-ex">{q.entry.ex}</span>
-            </p>
-          )}
-          <button
-            className="btn primary wide"
-            onClick={() => { setPicked(null); setI(n => n + 1); }}
-          >
-            {i + 1 === questions.length ? 'See result' : 'Next'}
+          <div className={'answer-note' + (picked.correct ? ' right' : ' wrong')}
+            style={{ '--accent': ACCENTS[q.entry.lang] }}>
+            <div className="an-head">
+              <b lang={q.entry.lang}>{q.entry.w}</b>
+              <LevelStep step={step} />
+            </div>
+            <p className="an-def" lang={q.entry.lang}>{q.entry.def}</p>
+            <p className="quiz-ex" lang={q.entry.lang}>{q.entry.ex}</p>
+          </div>
+          <button className="btn primary wide" onClick={next}>
+            {last ? 'See result' : 'Next'}
           </button>
         </>
       )}

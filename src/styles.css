@@ -417,6 +417,54 @@ body {
 .review-word { font-weight: 600; }
 .review-def { color: var(--muted); font-size: 14px; }
 
+/* ==========================================================================
+   Lexicon: the Arcade
+   A menu of three knobs and a rack of games, then one game at a time. The
+   games share the .study furniture above — this is only the hall around them.
+   ========================================================================== */
+.arcade-knobs { margin-bottom: 22px; }
+.knob-label { font-family: var(--mono); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin: 0 2px 8px; }
+.arcade-knobs .chips { margin-bottom: 6px; }
+.arcade-knobs .chip { padding: 6px 11px; font-size: 12px; }
+.chip.joker { font-style: italic; }
+.chip.joker.on { border-color: var(--brass); color: var(--brass); background: color-mix(in srgb, var(--brass) 12%, transparent); }
+.knob-note { margin: 0 2px 16px; }
+
+.arcade-games { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+@media (max-width: 380px) { .arcade-games { grid-template-columns: 1fr; } }
+.game-card { display: flex; flex-direction: column; gap: 5px; text-align: left; cursor: pointer;
+  background: linear-gradient(180deg, var(--panel-2), var(--panel)); color: var(--ink);
+  border: 1px solid var(--line); border-top: 2px solid var(--brass); border-radius: 11px; padding: 13px 13px 14px; }
+.game-card:active { transform: translateY(1px); }
+.game-card.off { opacity: 0.42; cursor: default; border-top-color: var(--line); }
+.game-card.off:active { transform: none; }
+.game-name { font-size: 16px; font-weight: 600; }
+.game-blurb { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+.arcade-foot { margin: 20px 2px 0; }
+
+.arcade-playbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: -2px 0 14px; }
+.arcade-playmode { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+
+/* the note under an answer — shown right or wrong, because the sentence is
+   the part that actually teaches the word */
+.answer-note { border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; padding: 12px 13px; margin-bottom: 14px; background: var(--panel); }
+.answer-note.right { border-left-color: var(--lv-good); }
+.answer-note.wrong { border-left-color: var(--danger); }
+.an-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 16px; }
+.an-def { margin: 6px 0 0; font-size: 14.5px; }
+.answer-note .quiz-ex { display: block; margin: 7px 0 0; color: var(--muted); font-size: 14px; }
+.level-step { display: inline-flex; align-items: center; gap: 5px; }
+.move-arrow { font-size: 11px; color: var(--muted); }
+
+/* the shared end screen */
+.game-over { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin: 0 0 4px; }
+.best-line { color: var(--brass); }
+.moves { margin-top: 20px; }
+.move-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-left: 3px solid var(--accent); padding: 7px 0 7px 12px; margin-bottom: 6px; }
+.move-word { font-size: 15px; }
+.move-levels { display: inline-flex; align-items: center; gap: 6px; }
+.moves-note { margin-top: 14px; }
+
 /* --- word levels ----------------------------------------------------------
    One badge, seven tones. levelTone() in levels.js hands over the suffix and
    nothing else: the colour lives here, so the light theme can restate it
