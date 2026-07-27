@@ -11,7 +11,8 @@ import { LEVEL_FILTERS, filterByLevel, playOrder } from './levels.js';
 export const GAMES = [
   { id: 'test', label: 'Test', blurb: 'Multiple choice, both ways round. The calm one.' },
   { id: 'type', label: 'Type', blurb: 'Spell it out. No options to lean on.' },
-  { id: 'cloze', label: 'Cloze', blurb: 'The word, cut out of its own sentence.' }
+  { id: 'cloze', label: 'Cloze', blurb: 'The word, cut out of its own sentence.' },
+  { id: 'speed', label: 'Speed', blurb: 'Six seconds a word. One miss ends it.' }
 ];
 
 export function gameById(id) {
@@ -77,6 +78,7 @@ export function playable(gameId, { deck = [], pool = [], mode = 'joker' } = {}) 
     case 'test': return canMultipleChoice(deck, pool, mode);
     case 'type': return canType(deck, mode);
     case 'cloze': return canCloze(deck, mode);
+    case 'speed': return canMultipleChoice(deck, pool, mode);
     default: return OK;
   }
 }
@@ -322,6 +324,49 @@ export function judgeTyped(input, expected) {
   if (variants.includes(got)) return 'right';
   const near = variants.some(v => v.length >= ALMOST_MIN && editDistance(got, v, 1) <= 1);
   return near ? 'almost' : 'wrong';
+}
+
+// --- the clock (Speed) -----------------------------------------------------
+
+export const TICK = 100;              // ms between clock updates
+export const SPEED_START = 6000;      // the first word's allowance
+export const SPEED_FLOOR = 2600;      // and the tightest it ever gets
+export const SPEED_STEP = 120;        // shaved off per word cleared
+export const SPEED_BONUS = 1400;      // handed back for the first right answer
+export const SPEED_BONUS_STEP = 25;   // less each time
+export const SPEED_BONUS_FLOOR = 500; // down to this
+export const COMBO_EVERY = 3;         // right answers per step of the multiplier
+export const COMBO_MAX = 5;
+
+/** The allowance for the next word: it tightens as the run goes on. */
+export function speedLimit(cleared) {
+  return Math.max(SPEED_FLOOR, SPEED_START - cleared * SPEED_STEP);
+}
+
+/**
+ * Time handed back for a right answer, worth less every time. Both this and
+ * the allowance have to decay, and this one is the reason the game ends: with
+ * a fixed bonus, anyone answering faster than the bonus is long plays forever,
+ * and the ramp is decoration. Simulated at a steady 0.9s per answer, a run now
+ * lasts around thirty words rather than never finishing.
+ */
+export function speedBonus(cleared) {
+  return Math.max(SPEED_BONUS_FLOOR, SPEED_BONUS - cleared * SPEED_BONUS_STEP);
+}
+
+/**
+ * The clock after a right answer. Time is *added*, not reset, so answering
+ * fast buys a breath later — but never more than that word's allowance, or a
+ * good opening run would bank a minute and the game would stop being one.
+ */
+export function speedNext(remaining, cleared) {
+  return Math.min(speedLimit(cleared), Math.max(0, remaining) + speedBonus(cleared));
+}
+
+/** Every third right answer in a row is worth more. Caps, so a long run is
+ *  about staying alive rather than about the number getting silly. */
+export function comboMultiplier(streak) {
+  return Math.min(COMBO_MAX, 1 + Math.floor(Math.max(0, streak) / COMBO_EVERY));
 }
 
 // --- what a run amounted to ------------------------------------------------
