@@ -13,7 +13,8 @@ export const GAMES = [
   { id: 'type', label: 'Type', blurb: 'Spell it out. No options to lean on.' },
   { id: 'cloze', label: 'Cloze', blurb: 'The word, cut out of its own sentence.' },
   { id: 'speed', label: 'Speed', blurb: 'Six seconds a word. One miss ends it.' },
-  { id: 'survival', label: 'Survival', blurb: 'Three lives, no finish line. It gets harder.' }
+  { id: 'survival', label: 'Survival', blurb: 'Three lives, no finish line. It gets harder.' },
+  { id: 'match', label: 'Match', blurb: 'Six and six, paired against the clock.' }
 ];
 
 export function gameById(id) {
@@ -83,6 +84,7 @@ export function playable(gameId, { deck = [], pool = [], mode = 'joker' } = {}) 
     // Survival starts on multiple choice and turns to typing later, so it needs
     // both to hold — the multiple-choice test is the stricter of the two.
     case 'survival': return canMultipleChoice(deck, pool, mode);
+    case 'match': return canMatch(deck, mode);
     default: return OK;
   }
 }
@@ -417,6 +419,78 @@ export function buildSurvival(deck, pool, { joker = false, seed = null, length =
     }
   }
   return rounds;
+}
+
+// --- match -----------------------------------------------------------------
+
+export const MATCH_SIZE = 6;          // six and six, and never more
+export const MATCH_MIN = 3;           // below this there's nothing to work out
+export const MATCH_TIME = 45000;      // for a full grid
+export const MATCH_PENALTY = 3000;    // charged for a wrong pairing
+
+/** The clock for a grid of this size — a short grid gets proportionally less. */
+export function matchTime(size) {
+  return Math.round((MATCH_TIME * Math.max(0, size)) / MATCH_SIZE);
+}
+
+/**
+ * A grid of pairs. One language pairs each word with its own definition;
+ * Joker pairs it with itself in another language, per pair, so a grid reads
+ * Fernweh ↔ wanderlust, sprezzatura ↔ nonchalance étudiée.
+ *
+ * Six is the ceiling and it is a hard one: twelve cells is the most that fits
+ * on a phone without becoming a scrolling exercise, and a grid you have to
+ * scroll is a memory test rather than a matching one.
+ *
+ * Every cell in the grid must read differently from every other, on both
+ * sides. Two identical glosses would make a pairing that is right in fact and
+ * wrong on screen, which is the one thing a matching game cannot survive.
+ */
+export function buildMatch(deck, { joker = false, seed = null, size = MATCH_SIZE } = {}) {
+  const rnd = makeRng(seed);
+  const want = Math.min(MATCH_SIZE, Math.max(0, size));
+  const pairs = [];
+  const seen = new Set();
+  for (const entry of deck || []) {
+    if (pairs.length >= want) break;
+    const p = joker ? jokerPair(entry, rnd) : plainPair(entry);
+    if (!p || !p.left || !p.right) continue;
+    const l = normaliseAnswer(p.left);
+    const r = normaliseAnswer(p.right);
+    if (!l || !r || l === r || seen.has(l) || seen.has(r)) continue;
+    seen.add(l);
+    seen.add(r);
+    pairs.push({ id: entry.lang + ':' + entry.w, entry, ...p });
+  }
+  if (pairs.length < MATCH_MIN) return { size: 0, pairs: [], leftOrder: [], rightOrder: [] };
+  return {
+    size: pairs.length,
+    pairs,
+    // The two columns are shuffled separately, or the answer is the diagonal.
+    leftOrder: shuffleWith(pairs.map(p => p.id), rnd),
+    rightOrder: shuffleWith(pairs.map(p => p.id), rnd)
+  };
+}
+
+function plainPair(entry) {
+  if (!entry.w || !entry.def) return null;
+  return { left: entry.w, leftLang: entry.lang, right: entry.def, rightLang: entry.lang };
+}
+
+function jokerPair(entry, rnd) {
+  const langs = shuffleWith(langsFor(entry), rnd);
+  if (langs.length < 2) return null;
+  const [a, b] = langs;
+  return { left: glossIn(entry, a), leftLang: a, right: glossIn(entry, b), rightLang: b };
+}
+
+// Both kinds of Match are defined for any word, so this only ever fails on a
+// filter too narrow to fill a grid.
+function canMatch(deck, mode) {
+  const grid = buildMatch(deck, { joker: isJoker(mode), seed: 1 });
+  return grid.size >= MATCH_MIN
+    ? OK
+    : no(`Match needs ${MATCH_MIN} words that can be paired — try another filter.`);
 }
 
 // --- what a run amounted to ------------------------------------------------
