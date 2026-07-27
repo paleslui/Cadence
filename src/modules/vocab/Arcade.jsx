@@ -6,11 +6,12 @@ import { GameSummary, NotEnough } from './GameSummary.jsx';
 import { Test } from './Test.jsx';
 import { Type } from './Type.jsx';
 import { Cloze } from './Cloze.jsx';
+import { Speed } from './Speed.jsx';
 
 // The games, by id. Each one gets the same props and speaks the same two words
 // back — report() per answer, onEnd() when the run is over — so the shell never
 // learns anything about how a particular game works.
-const SCREENS = { test: Test, type: Type, cloze: Cloze };
+const SCREENS = { test: Test, type: Type, cloze: Cloze, speed: Speed };
 
 // modules/vocab/Arcade.jsx — the gaming hall.
 //
