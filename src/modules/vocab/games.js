@@ -10,7 +10,8 @@ import { LEVEL_FILTERS, filterByLevel, playOrder } from './levels.js';
 // under the name — a game nobody can describe in a line is a game nobody plays.
 export const GAMES = [
   { id: 'test', label: 'Test', blurb: 'Multiple choice, both ways round. The calm one.' },
-  { id: 'type', label: 'Type', blurb: 'Spell it out. No options to lean on.' }
+  { id: 'type', label: 'Type', blurb: 'Spell it out. No options to lean on.' },
+  { id: 'cloze', label: 'Cloze', blurb: 'The word, cut out of its own sentence.' }
 ];
 
 export function gameById(id) {
@@ -75,6 +76,7 @@ export function playable(gameId, { deck = [], pool = [], mode = 'joker' } = {}) 
   switch (gameId) {
     case 'test': return canMultipleChoice(deck, pool, mode);
     case 'type': return canType(deck, mode);
+    case 'cloze': return canCloze(deck, mode);
     default: return OK;
   }
 }
@@ -143,6 +145,92 @@ function jokerTyping(entry, rnd) {
     prompt: glossIn(entry, from),
     answer: glossIn(entry, to)
   };
+}
+
+// --- cloze -----------------------------------------------------------------
+
+export const GAP = ' ——— ';   // an em-space, a rule, an em-space
+
+// Word characters only: an apostrophe ends a token, so "L'ansia" is read as
+// "L" and "ansia" rather than as one word that matches neither.
+const TOKEN = /\p{L}[\p{L}\p{M}-]*/gu;
+
+/**
+ * The word's own example sentence with the word cut out of it.
+ *
+ * Most examples carry the headword verbatim, but not all: seven of the bank's
+ * 120 inflect it ("logorare" appears as "logora", "rocambolesco" as
+ * "rocambolesca"). Matching only the exact form would silently drop those
+ * words from the game, so this matches on the longest shared prefix instead —
+ * at least four characters, and at least 60% of the headword, which is short
+ * enough to catch an inflection and long enough not to blank the wrong word.
+ *
+ * `ok: false` means this entry has no sentence worth gapping. Callers skip it;
+ * nothing renders a sentence with no gap in it, or a gap with no sentence.
+ */
+export function blankExample(entry) {
+  const sentence = String((entry && entry.ex) || '');
+  const want = normaliseAnswer((entry && entry.w) || '');
+  const miss = { ok: false, text: sentence, matched: null };
+  if (!sentence || !want) return miss;
+
+  const need = Math.min(want.length, Math.max(4, Math.ceil(want.length * 0.6)));
+  let best = null;
+  for (const m of sentence.matchAll(TOKEN)) {
+    const token = normaliseAnswer(m[0]);
+    let n = 0;
+    while (n < token.length && n < want.length && token[n] === want[n]) n++;
+    if (n >= need && (!best || n > best.n)) best = { n, at: m.index, len: m[0].length };
+  }
+  if (!best) return miss;
+  return {
+    ok: true,
+    matched: sentence.slice(best.at, best.at + best.len),
+    text: sentence.slice(0, best.at) + GAP + sentence.slice(best.at + best.len)
+  };
+}
+
+/**
+ * Cloze rounds. One language: the gap wants the headword back. Joker: the
+ * sentence stays in its own language — you have to read it — and the gap wants
+ * the word's meaning in another.
+ *
+ * The inflected form that was actually removed is accepted alongside the
+ * headword. Asked to complete "L'ansia lo ———", answering "logora" is reading
+ * the sentence correctly; insisting on the infinitive would be marking grammar.
+ */
+export function buildCloze(deck, count = 10, seed = null, { joker = false } = {}) {
+  const rnd = makeRng(seed);
+  const out = [];
+  for (const entry of deck || []) {
+    if (out.length >= count) break;
+    const gap = blankExample(entry);
+    if (!gap.ok) continue;
+    const base = { entry, sentence: gap.text, sentenceLang: entry.lang, removed: gap.matched };
+    if (!joker) {
+      out.push({ ...base, id: statKeyish(entry), answerLang: entry.lang, answer: entry.w,
+        accept: [entry.w, gap.matched] });
+      continue;
+    }
+    const across = shuffleWith(langsFor(entry).filter(l => l !== entry.lang), rnd);
+    if (!across.length) continue;                 // nothing to cross to: skip it
+    const to = across[0];
+    out.push({ ...base, id: statKeyish(entry) + ':' + to, answerLang: to,
+      answer: glossIn(entry, to), accept: [glossIn(entry, to)] });
+  }
+  return out;
+}
+
+const statKeyish = entry => entry.lang + ':' + entry.w;
+
+// A gap needs a sentence with the word in it; Joker needs somewhere to cross to.
+function canCloze(deck, mode) {
+  const usable = deck.filter(e => blankExample(e).ok);
+  if (!usable.length) return no('No example sentence here has its word in it.');
+  if (isJoker(mode) && !usable.some(e => langsFor(e).length >= 2)) {
+    return no('These sentences have no second language to answer in.');
+  }
+  return OK;
 }
 
 // --- judging what was typed ------------------------------------------------
@@ -220,11 +308,17 @@ const ALMOST_MIN = 5;
  * down like any other miss. It exists so a slipped key reads as a slipped key
  * rather than as not knowing the word, which is the difference between
  * carrying on and giving up.
+ *
+ * `expected` may be a list, for the places where more than one answer is
+ * genuinely right — Cloze accepts the inflected form it removed as well as the
+ * headword it belongs to.
  */
 export function judgeTyped(input, expected) {
   const got = normaliseAnswer(input);
   if (!got) return 'wrong';
-  const variants = answerVariants(expected);
+  const variants = (Array.isArray(expected) ? expected : [expected])
+    .filter(Boolean)
+    .flatMap(answerVariants);
   if (variants.includes(got)) return 'right';
   const near = variants.some(v => v.length >= ALMOST_MIN && editDistance(got, v, 1) <= 1);
   return near ? 'almost' : 'wrong';

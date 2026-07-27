@@ -470,6 +470,13 @@ body {
 .an-answer { margin: 8px 0 0; font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
 .answer-note .hint { margin: 6px 0 0; }
 
+/* Cloze: the gap is the whole interface, so it has to read as a gap */
+.cloze-prompt { padding: 22px 18px; }
+.cloze-sentence { margin: 0; font-size: 19px; line-height: 1.65; }
+.cloze-gap { display: inline-block; min-width: 84px; text-align: center; margin: 0 2px; padding: 0 6px;
+  border-bottom: 2px solid var(--accent); color: var(--muted); white-space: pre; }
+.cloze-gap.filled { color: var(--ink); font-weight: 600; white-space: normal; }
+
 /* the shared end screen */
 .game-over { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin: 0 0 4px; }
 .best-line { color: var(--brass); }
