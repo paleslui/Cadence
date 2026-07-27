@@ -3,7 +3,7 @@
 // What a mode is, what a session may draw on, whether a given game can be
 // played with the words currently selected, and what a finished run amounts to.
 // No React and no storage here, so all of it is testable on its own.
-import { LABELS, LANGS, allEntries, glossIn, langsFor, makeRng, shuffleWith } from './deck.js';
+import { LABELS, LANGS, allEntries, buildQuestions, glossIn, langsFor, makeRng, shuffleWith } from './deck.js';
 import { LEVEL_FILTERS, filterByLevel, playOrder } from './levels.js';
 
 // One entry per game, added as each is built. The blurb is what the menu shows
@@ -12,7 +12,8 @@ export const GAMES = [
   { id: 'test', label: 'Test', blurb: 'Multiple choice, both ways round. The calm one.' },
   { id: 'type', label: 'Type', blurb: 'Spell it out. No options to lean on.' },
   { id: 'cloze', label: 'Cloze', blurb: 'The word, cut out of its own sentence.' },
-  { id: 'speed', label: 'Speed', blurb: 'Six seconds a word. One miss ends it.' }
+  { id: 'speed', label: 'Speed', blurb: 'Six seconds a word. One miss ends it.' },
+  { id: 'survival', label: 'Survival', blurb: 'Three lives, no finish line. It gets harder.' }
 ];
 
 export function gameById(id) {
@@ -79,6 +80,9 @@ export function playable(gameId, { deck = [], pool = [], mode = 'joker' } = {}) 
     case 'type': return canType(deck, mode);
     case 'cloze': return canCloze(deck, mode);
     case 'speed': return canMultipleChoice(deck, pool, mode);
+    // Survival starts on multiple choice and turns to typing later, so it needs
+    // both to hold — the multiple-choice test is the stricter of the two.
+    case 'survival': return canMultipleChoice(deck, pool, mode);
     default: return OK;
   }
 }
@@ -367,6 +371,52 @@ export function speedNext(remaining, cleared) {
  *  about staying alive rather than about the number getting silly. */
 export function comboMultiplier(streak) {
   return Math.min(COMBO_MAX, 1 + Math.floor(Math.max(0, streak) / COMBO_EVERY));
+}
+
+// --- survival --------------------------------------------------------------
+
+export const SURVIVAL_LIVES = 3;
+export const SURVIVAL_WRITTEN_AT = 8;   // rounds cleared before it turns to typing
+export const SURVIVAL_LENGTH = 80;      // rounds built up front; nobody gets here
+
+/**
+ * What the run asks for at this point. Recognition first, because starting a
+ * lives-based game on a blank field is a way of losing three lives learning
+ * the rules; production later, because eight rounds in you have no excuse.
+ */
+export function survivalStage(cleared) {
+  return cleared < SURVIVAL_WRITTEN_AT
+    ? { mode: 'choice', label: 'Multiple choice' }
+    : { mode: 'typing', label: 'Written' };
+}
+
+/**
+ * An endless ladder of rounds, built in one go because the stage at round n
+ * depends only on n. The deck is cycled and reshuffled rather than exhausted —
+ * a five-word deck is a legitimate Survival deck, it just comes round often.
+ *
+ * A round that can't be built (no second language to cross to, too few words
+ * for fair options) is skipped, never rendered half-formed.
+ */
+export function buildSurvival(deck, pool, { joker = false, seed = null, length = SURVIVAL_LENGTH } = {}) {
+  const list = deck || [];
+  if (!list.length) return [];
+  const rnd = makeRng(seed);
+  const rounds = [];
+  for (let cycle = 0; cycle < 200 && rounds.length < length; cycle++) {
+    const order = cycle === 0 ? list : shuffleWith(list, rnd);
+    for (const entry of order) {
+      if (rounds.length >= length) break;
+      const n = rounds.length;
+      const sub = seed === null ? null : seed + n + cycle * 7919;
+      const stage = survivalStage(n);
+      const round = stage.mode === 'typing'
+        ? buildTyping([entry], 1, sub, { joker })[0]
+        : buildQuestions([entry], 1, sub, { joker, pool, keepOrder: true })[0];
+      if (round) rounds.push({ ...round, stage: stage.mode, round: n });
+    }
+  }
+  return rounds;
 }
 
 // --- what a run amounted to ------------------------------------------------

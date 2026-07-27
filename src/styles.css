@@ -438,7 +438,8 @@ body {
 .game-card:active { transform: translateY(1px); }
 .game-card.off { opacity: 0.42; cursor: default; border-top-color: var(--line); }
 .game-card.off:active { transform: none; }
-.game-name { font-size: 16px; font-weight: 600; }
+.game-name { font-size: 16px; font-weight: 600; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.game-best { font-family: var(--mono); font-size: 11px; font-weight: 400; color: var(--brass); }
 .game-blurb { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
 .arcade-foot { margin: 20px 2px 0; }
 
@@ -489,6 +490,11 @@ body {
   .quiz-prompt.dealt { animation: dealt .14s ease-out; }
   @keyframes dealt { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 }
+
+/* Survival: three pips, and they only ever go out */
+.lives { display: inline-flex; gap: 4px; }
+.life { color: var(--danger); font-size: 9px; line-height: 1.6; }
+.life.spent { color: var(--line); }
 
 /* the shared end screen */
 .game-over { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin: 0 0 4px; }

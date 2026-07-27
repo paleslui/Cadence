@@ -7,11 +7,12 @@ import { Test } from './Test.jsx';
 import { Type } from './Type.jsx';
 import { Cloze } from './Cloze.jsx';
 import { Speed } from './Speed.jsx';
+import { Survival } from './Survival.jsx';
 
 // The games, by id. Each one gets the same props and speaks the same two words
 // back — report() per answer, onEnd() when the run is over — so the shell never
 // learns anything about how a particular game works.
-const SCREENS = { test: Test, type: Type, cloze: Cloze, speed: Speed };
+const SCREENS = { test: Test, type: Type, cloze: Cloze, speed: Speed, survival: Survival };
 
 // modules/vocab/Arcade.jsx — the gaming hall.
 //
@@ -170,6 +171,7 @@ export function Arcade({ stats, onStats, settings, onSettings }) {
       <div className="arcade-games">
         {GAMES.map(g => {
           const can = playable(g.id, { deck: chosen, pool, mode: sel.mode });
+          const best = (settings.bests || {})[g.id];
           return (
             <button
               key={g.id}
@@ -177,7 +179,10 @@ export function Arcade({ stats, onStats, settings, onSettings }) {
               disabled={!can.ok}
               onClick={() => { choose({ game: g.id }); start(g.id); }}
             >
-              <span className="game-name">{g.label}</span>
+              <span className="game-name">
+                {g.label}
+                {best > 0 && <span className="game-best">{best}</span>}
+              </span>
               <span className="game-blurb">{can.ok ? g.blurb : can.why}</span>
             </button>
           );
