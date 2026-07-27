@@ -11,6 +11,7 @@
   --accent: var(--brass);
   --danger: #d98a76;
   --danger-line: #4a3330;
+  --lv-good: #7E9B6A;   /* the far end of the level scale — see .lvl below */
   --scheme: dark;
   --sans: "Space Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -269,6 +270,7 @@ body {
   --brass: #a8721f;
   --danger: #b4402f;
   --danger-line: #e3c1b8;
+  --lv-good: #4f7040;
   --scheme: light;
 }
 
@@ -414,6 +416,26 @@ body {
 .review-row { border-left: 3px solid var(--accent); padding: 8px 0 8px 12px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 2px; }
 .review-word { font-weight: 600; }
 .review-def { color: var(--muted); font-size: 14px; }
+
+/* --- word levels ----------------------------------------------------------
+   One badge, seven tones. levelTone() in levels.js hands over the suffix and
+   nothing else: the colour lives here, so the light theme can restate it
+   without any component knowing. Border and fill are mixed from currentColor,
+   so setting the text colour is the whole of setting a tone. */
+.lvl { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.03em; line-height: 1;
+  min-width: 24px; text-align: center; padding: 3px 5px; border-radius: 5px; color: var(--muted);
+  border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+  background: color-mix(in srgb, currentColor 10%, transparent); }
+.lvl-zero  { color: var(--muted); }
+.lvl-low1  { color: color-mix(in srgb, var(--danger) 50%, var(--muted)); }
+.lvl-low2  { color: color-mix(in srgb, var(--danger) 78%, var(--muted)); }
+.lvl-low3  { color: var(--danger); }
+.lvl-high1 { color: color-mix(in srgb, var(--lv-good) 50%, var(--muted)); }
+.lvl-high2 { color: color-mix(in srgb, var(--lv-good) 78%, var(--muted)); }
+.lvl-high3 { color: var(--lv-good); }
+/* +3 is the one worth noticing across a long list */
+.lvl-high3 { border-color: color-mix(in srgb, var(--lv-good) 45%, transparent); }
+.fc-level { position: absolute; top: 10px; left: 12px; }
 
 .search { width: 100%; background: var(--panel-2); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 11px 13px; font-family: var(--sans); font-size: 15px; margin-bottom: 10px; }
 .browse-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }

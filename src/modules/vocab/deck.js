@@ -28,15 +28,20 @@ export function deckLabel(scope) {
   return LABELS[scope] || scope;
 }
 
+// A seeded generator when given a seed, Math.random otherwise. Shared, so the
+// shuffle here and the Arcade's weighted picker are reproducible from the same
+// knob: tests pass a seed, normal use passes nothing and gets real randomness.
+export function makeRng(seed = null) {
+  if (seed === null || seed === undefined) return Math.random;
+  let x = seed >>> 0;
+  return () => { x = (x * 1664525 + 1013904223) >>> 0; return x / 4294967296; };
+}
+
 // Deterministic shuffle when given a seed, genuinely random otherwise. The seed
 // exists so tests aren't flaky; normal use wants a different order every time.
 export function shuffle(list, seed = null) {
   const a = [...list];
-  let rnd = Math.random;
-  if (seed !== null) {
-    let x = seed >>> 0;
-    rnd = () => { x = (x * 1664525 + 1013904223) >>> 0; return x / 4294967296; };
-  }
+  const rnd = makeRng(seed);
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(rnd() * (i + 1));
     [a[i], a[j]] = [a[j], a[i]];
@@ -46,23 +51,15 @@ export function shuffle(list, seed = null) {
 
 // --- statistics ------------------------------------------------------------
 
+// `level` joined seen/correct/wrong/last later — records written by earlier
+// builds simply don't have it, so it defaults to 0 like an unseen word.
 export function statFor(stats, entry) {
-  return (stats || {})[statKey(entry)] || { seen: 0, correct: 0, wrong: 0, last: null };
+  const cur = (stats || {})[statKey(entry)];
+  return { seen: 0, correct: 0, wrong: 0, level: 0, last: null, ...(cur || {}) };
 }
 
-export function recordAnswer(stats, entry, wasCorrect) {
-  const key = statKey(entry);
-  const cur = statFor(stats, entry);
-  return {
-    ...(stats || {}),
-    [key]: {
-      seen: cur.seen + 1,
-      correct: cur.correct + (wasCorrect ? 1 : 0),
-      wrong: cur.wrong + (wasCorrect ? 0 : 1),
-      last: new Date().toISOString()
-    }
-  };
-}
+// Recording an answer lives in levels.js — see applyResult(), which moves the
+// counters and the word's level together so a record is never half-updated.
 
 // A coarse confidence signal, deliberately not a spaced-repetition schedule:
 // enough to show which words are shaky, without pretending to be an algorithm.
