@@ -4,11 +4,12 @@ import { LEVEL_FILTERS, applyResult, filterByLevel, levelCounts, levelOf } from 
 import { GAMES, MODES, gameById, isJoker, modeLabel, modePool, normaliseArcade, playable, sessionDeck } from './games.js';
 import { GameSummary, NotEnough } from './GameSummary.jsx';
 import { Test } from './Test.jsx';
+import { Type } from './Type.jsx';
 
 // The games, by id. Each one gets the same props and speaks the same two words
 // back — report() per answer, onEnd() when the run is over — so the shell never
 // learns anything about how a particular game works.
-const SCREENS = { test: Test };
+const SCREENS = { test: Test, type: Type };
 
 // modules/vocab/Arcade.jsx — the gaming hall.
 //
