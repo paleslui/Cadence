@@ -418,30 +418,86 @@ body {
 .review-def { color: var(--muted); font-size: 14px; }
 
 /* ==========================================================================
-   Lexicon: the Arcade
-   A menu of three knobs and a rack of games, then one game at a time. The
-   games share the .study furniture above — this is only the hall around them.
+   Lexicon: the Arcade — the dealer's shoe
+   The shoe (the language cards) is dealt into the table (the hero), and the
+   rack of games sits under it. One custom property carries the whole thing:
+   --lang is set on .arcade from the chosen language's accent (or --danger for
+   Joker), and every tint below is a color-mix of it — so switching language
+   re-colours the hero, the Play button, the selected tile and the level chips
+   in a single assignment. The games themselves share the .study furniture
+   above; this is only the hall around them.
    ========================================================================== */
-.arcade-knobs { margin-bottom: 22px; }
-.knob-label { font-family: var(--mono); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin: 0 2px 8px; }
-.arcade-knobs .chips { margin-bottom: 6px; }
-.arcade-knobs .chip { padding: 6px 11px; font-size: 12px; }
-.chip.joker { font-style: italic; }
-.chip.joker.on { border-color: var(--brass); color: var(--brass); background: color-mix(in srgb, var(--brass) 12%, transparent); }
-.knob-note { margin: 0 2px 16px; }
+.arcade { --lang: var(--brass); }
+.shoe-wrap { display: flex; gap: 10px; align-items: stretch; }
 
-.arcade-games { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
-@media (max-width: 380px) { .arcade-games { grid-template-columns: 1fr; } }
-.game-card { display: flex; flex-direction: column; gap: 5px; text-align: left; cursor: pointer;
-  background: linear-gradient(180deg, var(--panel-2), var(--panel)); color: var(--ink);
-  border: 1px solid var(--line); border-top: 2px solid var(--brass); border-radius: 11px; padding: 13px 13px 14px; }
-.game-card:active { transform: translateY(1px); }
-.game-card.off { opacity: 0.42; cursor: default; border-top-color: var(--line); }
-.game-card.off:active { transform: none; }
-.game-name { font-size: 16px; font-weight: 600; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.game-best { font-family: var(--mono); font-size: 11px; font-weight: 400; color: var(--brass); }
-.game-blurb { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
-.arcade-foot { margin: 20px 2px 0; }
+.shoe { display: flex; flex-direction: column; gap: 6px; flex: none; }
+/* the cards share the hero's height between them, so the shoe and the table
+   always line up however tall the hero grows */
+.shoe-card { width: 52px; flex: 1; min-height: 46px; border-radius: 11px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--panel); color: var(--muted);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  transition: border-color .15s ease, color .15s ease, background .15s ease; }
+.shoe-card:active { transform: translateY(1px); }
+.shoe-card.joker { border-style: dashed; }
+.shoe-card.on { border-style: solid; border-color: var(--lang); color: var(--lang);
+  background: color-mix(in srgb, var(--lang) 12%, transparent); }
+.shoe-face { font-family: var(--mono); font-size: 15px; font-weight: 600; }
+.shoe-tag { font-size: 8.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+
+.arcade-hero { flex: 1; min-width: 0; position: relative; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 16px; padding: 18px 18px 16px;
+  background:
+    radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--lang) 14%, transparent), transparent 60%),
+    linear-gradient(180deg, var(--panel-2), var(--panel)); }
+/* the inner rule — the felt's edge, tinted with the table */
+.arcade-hero::before { content: ""; position: absolute; inset: 10px; border-radius: 10px; pointer-events: none;
+  border: 1px solid color-mix(in srgb, var(--lang) 20%, transparent); }
+.arcade-hero > * { position: relative; }
+.hero-eyebrow { font-family: var(--mono); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--lang); margin: 0 0 8px; }
+.hero-title { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 4px; }
+.hero-desc { color: var(--muted); font-size: 13px; line-height: 1.4; margin: 0 0 16px; }
+.hero-meta { display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 16px; }
+.hero-meta .k { font-family: var(--mono); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.hero-meta .v { font-family: var(--mono); font-size: 20px; font-weight: 600; margin-top: 3px; }
+.hero-meta .v.good { color: var(--lv-good); }
+.hero-play { width: 100%; padding: 13px; border: 0; border-radius: 11px; cursor: pointer;
+  font-family: var(--sans); font-size: 15px; font-weight: 600; background: var(--lang); color: #1a1712; }
+.hero-play:active { transform: translateY(1px); }
+.hero-play:disabled { cursor: default; opacity: 0.4; transform: none; }
+.hero-why { margin: 8px 0 0; }
+
+/* the rack — one tile per game, the featured one lit in the table's colour */
+.game-rail { display: flex; gap: 8px; overflow-x: auto; margin: 12px 0 14px; padding-bottom: 2px;
+  scrollbar-width: none; }
+.game-rail::-webkit-scrollbar { display: none; }
+/* six tiles never fit a phone's width, so the rail scrolls — 76px leaves the
+   next one half in view, which is what says it scrolls */
+.rail-tile { flex: none; width: 76px; cursor: pointer; text-align: center; padding: 11px 6px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink);
+  display: flex; flex-direction: column; gap: 5px; transition: border-color .15s ease, background .15s ease; }
+.rail-tile:active { transform: translateY(1px); }
+.rail-tile.on { border-color: var(--lang); background: color-mix(in srgb, var(--lang) 9%, transparent); }
+/* not playable with the current words — still selectable, because the hero is
+   where the reason is spelled out, and the featured tile stays full strength
+   while it does the explaining */
+.rail-tile.off { opacity: 0.45; }
+.rail-tile.off.on { opacity: 1; }
+.rail-glyph { font-size: 18px; line-height: 1; }
+.rail-name { font-size: 11.5px; font-weight: 500; }
+
+.arcade-levels .chip { --chip: var(--lang); padding: 6px 11px; font-size: 12px; }
+.arcade-foot { margin: 14px 2px 0; }
+
+/* on paper the table's colour is used as text and as a solid button, so it
+   gets the same darkening every other accent gets in the light theme */
+[data-theme="light"] .hero-eyebrow,
+[data-theme="light"] .shoe-card.on { color: color-mix(in srgb, var(--lang) 70%, #241f18); }
+[data-theme="light"] .arcade-hero,
+[data-theme="light"] .rail-tile,
+[data-theme="light"] .shoe-card { box-shadow: 0 1px 2px rgba(35,32,28,0.05); }
+[data-theme="light"] .hero-play {
+  background: color-mix(in srgb, var(--lang) 78%, #241f18); color: #fffdf8; }
 
 .arcade-playbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: -2px 0 14px; }
 .arcade-playmode { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }

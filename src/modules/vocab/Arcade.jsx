@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { statKey } from './deck.js';
+import { ACCENTS, LABELS, statKey } from './deck.js';
 import { LEVEL_FILTERS, applyResult, filterByLevel, levelCounts, levelOf } from './levels.js';
 import { GAMES, MODES, gameById, isJoker, modeLabel, modePool, normaliseArcade, playable, sessionDeck } from './games.js';
 import { GameSummary, NotEnough } from './GameSummary.jsx';
@@ -15,11 +15,46 @@ import { Match } from './Match.jsx';
 // learns anything about how a particular game works.
 const SCREENS = { test: Test, type: Type, cloze: Cloze, speed: Speed, survival: Survival, match: Match };
 
+// The rail's shorthand for each game — one glyph, no image files, so the build
+// stays a single index.html. Purely decoration: the name is always beside it.
+// U+FE0E asks for the text form of the two that would otherwise arrive as
+// colour emoji, which would be the only colour on the screen not coming from
+// the language.
+const GLYPHS = {
+  test: '◧', type: '⌨︎', cloze: '▭', speed: '⚡︎', survival: '♥︎', match: '⧉'
+};
+
+// What a game's personal best actually counts. Only the three games that keep
+// one appear here; the rest show the words in play and nothing else, because a
+// stat readout with no stat behind it is worse than a gap.
+const BESTS = {
+  speed: { label: 'Best run', unit: '' },
+  survival: { label: 'Best streak', unit: '' },
+  match: { label: 'Best spare', unit: 's' }
+};
+
+// The table's colour. Every language keeps its Lexicon accent; Joker takes the
+// danger red. Handed to CSS as --lang, and everything tinted is a color-mix of
+// it — so switching language re-tints the hero, the Play button, the selected
+// game tile and the level chips in one assignment.
+const langColour = mode => (isJoker(mode) ? 'var(--danger)' : ACCENTS[mode] || 'var(--brass)');
+
+// "ital", "deut", "engl", "fran" — the card's small print, read off the real
+// labels rather than a second list that could drift from them.
+const cardTag = mode => (isJoker(mode) ? 'joker' : (LABELS[mode] || mode).slice(0, 4).toLowerCase());
+const cardFace = mode => (isJoker(mode) ? '◆' : mode.toUpperCase());
+
 // modules/vocab/Arcade.jsx — the gaming hall.
 //
 // One menu, three knobs: which game, which language (or Joker, which crosses
 // them), and which words — all of them, or just the ones at a given level. Then
 // it hands a game a deck and gets out of the way.
+//
+// The menu is laid out as a dealer's shoe: the language cards stack down the
+// left, the chosen one deals the table on the right — the featured game, its
+// stats and the Play button — and the rack of games runs under it. The three
+// knobs are unchanged; only where they sit is. Selecting a game no longer
+// starts it, so the hero can say what it is before you commit to a run.
 //
 // The shell owns the only thing every game shares: recording a result. Levels
 // move here and nowhere else, so a new game cannot get the scoring subtly
@@ -128,71 +163,96 @@ export function Arcade({ stats, onStats, settings, onSettings }) {
     );
   }
 
+  // The menu: a shoe of language cards on the left, the featured game on the
+  // right, the rest of the rack under it. One colour runs through all of it.
+  const featured = gameById(sel.game) || GAMES[0];
+  const can = playable(featured.id, { deck: chosen, pool, mode: sel.mode });
+  const best = (settings.bests || {})[featured.id];
+  const bestStat = BESTS[featured.id];
+  const levelLabel = LEVEL_FILTERS.find(f => f.id === sel.level).label;
+
   return (
-    <div className="arcade">
-      <div className="arcade-knobs">
-        <p className="knob-label">Mode</p>
-        <div className="chips">
+    <div className="arcade" style={{ '--lang': langColour(sel.mode) }}>
+      <div className="shoe-wrap">
+        <div className="shoe">
           {MODES.map(m => (
             <button
               key={m.id}
-              className={'chip' + (sel.mode === m.id ? ' on' : '') + (m.id === 'joker' ? ' joker' : '')}
+              type="button"
+              className={'shoe-card' + (sel.mode === m.id ? ' on' : '') + (isJoker(m.id) ? ' joker' : '')}
+              style={{ '--lang': langColour(m.id) }}
+              aria-pressed={sel.mode === m.id}
+              title={m.label}
               onClick={() => choose({ mode: m.id })}
-            >{m.label}</button>
+            >
+              <span className="shoe-face">{cardFace(m.id)}</span>
+              <span className="shoe-tag">{cardTag(m.id)}</span>
+            </button>
           ))}
         </div>
-        <p className="hint knob-note">
-          {isJoker(sel.mode)
-            ? 'Every question crosses two languages, re-rolled as you go.'
-            : `Everything in ${modeLabel(sel.mode)} — prompt, answer and the wrong options.`}
-        </p>
 
-        <p className="knob-label">Words</p>
-        <div className="chips">
-          {LEVEL_FILTERS.map(f => {
-            const n = f.id === 'all'
-              ? pool.length
-              : filterByLevel(pool, stats, f.id).length;
-            return (
-              <button
-                key={f.id}
-                className={'chip' + (sel.level === f.id ? ' on' : '')}
-                disabled={n === 0}
-                onClick={() => choose({ level: f.id })}
-              >{f.label}<span className="chip-count">{n}</span></button>
-            );
-          })}
+        <div className="arcade-hero">
+          <p className="hero-eyebrow">{modeLabel(sel.mode)} · {levelLabel}</p>
+          <h3 className="hero-title">{featured.label}</h3>
+          <p className="hero-desc">{featured.blurb}</p>
+          <div className="hero-meta">
+            {bestStat && (
+              <div>
+                <div className="k">{bestStat.label}</div>
+                <div className={'v' + (best > 0 ? ' good' : '')}>
+                  {best > 0 ? best + bestStat.unit : '—'}
+                </div>
+              </div>
+            )}
+            <div>
+              <div className="k">In play</div>
+              <div className="v">{chosen.length}</div>
+            </div>
+          </div>
+          <button className="hero-play" disabled={!can.ok} onClick={() => start(featured.id)}>
+            Play →
+          </button>
+          {!can.ok && <p className="hint hero-why">{can.why}</p>}
         </div>
-        <p className="hint knob-note">
-          {chosen.length} word{chosen.length === 1 ? '' : 's'} in play · weakest first
-          {counts[3] > 0 && ` · ${counts[3]} at +3`}
-        </p>
       </div>
 
-      <div className="arcade-games">
+      <div className="game-rail">
         {GAMES.map(g => {
-          const can = playable(g.id, { deck: chosen, pool, mode: sel.mode });
-          const best = (settings.bests || {})[g.id];
+          const ok = playable(g.id, { deck: chosen, pool, mode: sel.mode }).ok;
           return (
             <button
               key={g.id}
-              className={'game-card' + (can.ok ? '' : ' off')}
-              disabled={!can.ok}
-              onClick={() => { choose({ game: g.id }); start(g.id); }}
+              type="button"
+              className={'rail-tile' + (sel.game === g.id ? ' on' : '') + (ok ? '' : ' off')}
+              aria-pressed={sel.game === g.id}
+              onClick={() => choose({ game: g.id })}
             >
-              <span className="game-name">
-                {g.label}
-                {best > 0 && <span className="game-best">{best}</span>}
-              </span>
-              <span className="game-blurb">{can.ok ? g.blurb : can.why}</span>
+              <span className="rail-glyph">{GLYPHS[g.id] || '◆'}</span>
+              <span className="rail-name">{g.label}</span>
             </button>
           );
         })}
       </div>
 
+      <div className="chips arcade-levels">
+        {LEVEL_FILTERS.map(f => {
+          const n = f.id === 'all' ? pool.length : filterByLevel(pool, stats, f.id).length;
+          return (
+            <button
+              key={f.id}
+              className={'chip' + (sel.level === f.id ? ' on' : '')}
+              disabled={n === 0}
+              onClick={() => choose({ level: f.id })}
+            >{f.label}<span className="chip-count">{n}</span></button>
+          );
+        })}
+      </div>
+
       <p className="hint arcade-foot">
-        Right answers push a word up, wrong ones pull it down, −3 to +3. The
-        picker leans hard on whatever is lowest.
+        {isJoker(sel.mode)
+          ? 'Every question crosses two languages, re-rolled as you go.'
+          : `Everything in ${modeLabel(sel.mode)} — prompt, answer and the wrong options.`}
+        {' '}Weakest words come round first{counts[3] > 0 ? `, and ${counts[3]} are at +3` : ''}.
       </p>
     </div>
   );
