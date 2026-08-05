@@ -704,6 +704,31 @@ body {
 /* +3 is the one worth noticing across a long list */
 .lvl-high3 { color: var(--lv-good); border-color: color-mix(in srgb, var(--lv-good) 45%, transparent); }
 
+/* progress — the level distribution, the study calendar, the languages.
+   Bars and cells borrow the .lvl tone classes: the row sets a currentColor
+   and the bar spends it, so the palette stays in one place. */
+.progress-view .week-stats { margin-bottom: 4px; }
+.dist { display: flex; flex-direction: column; gap: 5px; }
+.dist-note { margin: -6px 2px 10px; }
+.dist-row { display: grid; grid-template-columns: 34px 1fr 30px; align-items: center; gap: 10px; }
+.dist-track { height: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.dist-bar { display: block; height: 100%; background: currentColor; opacity: 0.8; border-radius: 3px;
+  transition: width var(--t-slow) var(--ease-out); }
+.dist-count { font-family: var(--mono); font-size: 11.5px; color: var(--muted); text-align: right; }
+
+.study-cal { display: flex; gap: 3px; }
+.study-cal-week { display: flex; flex-direction: column; gap: 3px; }
+.study-cell { width: 11px; height: 11px; border-radius: 3px; background: var(--panel-2); border: 1px solid var(--line); }
+.study-cell.on { background: var(--brass); border-color: var(--brass); }
+.study-cell.future { background: transparent; border-style: dashed; opacity: 0.5; }
+.study-cal + .hint { margin: 8px 2px 0; }
+
+.plang-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--r-md); padding: 11px 13px; }
+.plang-name { font-size: var(--fs-body); }
+.plang-nums { display: flex; align-items: center; gap: 6px; }
+.plang-note { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-right: 4px; }
+.plang-of { font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-left: 6px; }
+
 /* browse */
 .browse-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .browse-item { border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 9px; background: var(--panel); overflow: hidden; }

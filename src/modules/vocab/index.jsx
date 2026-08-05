@@ -13,6 +13,7 @@ import { Today } from './Today.jsx';
 import { Flashcards } from './Flashcards.jsx';
 import { Arcade } from './Arcade.jsx';
 import { Browse } from './Browse.jsx';
+import { Progress } from './Progress.jsx';
 import data from './words.json';
 
 const LEARNED = 'vocab.learned';     // { 'YYYY-MM-DD': true } — synced
@@ -25,7 +26,8 @@ const MODES = [
   { id: 'today', label: 'Today' },
   { id: 'cards', label: 'Cards' },
   { id: 'arcade', label: 'Arcade' },
-  { id: 'browse', label: 'Browse' }
+  { id: 'browse', label: 'Browse' },
+  { id: 'progress', label: 'Progress' }
 ];
 
 const wordsFor = (d = new Date()) => pickForDay(data, dayNumber(d));
@@ -192,6 +194,7 @@ function Screen({ ctx }) {
         <Arcade stats={stats} onStats={saveStats} settings={settings} onSettings={saveSettings} />
       )}
       {mode === 'browse' && <Browse deck={deck} stats={stats} />}
+      {mode === 'progress' && <Progress stats={stats} learned={learned} />}
     </div>
   );
 }
