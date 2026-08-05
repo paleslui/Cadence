@@ -3,6 +3,7 @@ import { ACCENTS, LABELS, statKey } from './deck.js';
 import { LEVEL_FILTERS, applyResult, filterByLevel, levelCounts, levelOf } from './levels.js';
 import { GAMES, MODES, gameById, isJoker, modeLabel, modePool, normaliseArcade, playable, sessionDeck } from './games.js';
 import { GameSummary, NotEnough } from './GameSummary.jsx';
+import { Learn } from './Learn.jsx';
 import { Test } from './Test.jsx';
 import { Type } from './Type.jsx';
 import { Cloze } from './Cloze.jsx';
@@ -13,15 +14,16 @@ import { Match } from './Match.jsx';
 // The games, by id. Each one gets the same props and speaks the same two words
 // back — report() per answer, onEnd() when the run is over — so the shell never
 // learns anything about how a particular game works.
-const SCREENS = { test: Test, type: Type, cloze: Cloze, speed: Speed, survival: Survival, match: Match };
+const SCREENS = { learn: Learn, test: Test, type: Type, cloze: Cloze, speed: Speed, survival: Survival, match: Match };
 
 // The rail's shorthand for each game — one glyph, no image files, so the build
 // stays a single index.html. Purely decoration: the name is always beside it.
 // U+FE0E asks for the text form of the two that would otherwise arrive as
 // colour emoji, which would be the only colour on the screen not coming from
 // the language.
+// Learn's is a fleuron — the printer's mark for "start reading here".
 const GLYPHS = {
-  test: '◧', type: '⌨︎', cloze: '▭', speed: '⚡︎', survival: '♥︎', match: '⧉'
+  learn: '❧', test: '◧', type: '⌨︎', cloze: '▭', speed: '⚡︎', survival: '♥︎', match: '⧉'
 };
 
 // What a game's personal best actually counts. Only the three games that keep

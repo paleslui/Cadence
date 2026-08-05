@@ -534,6 +534,16 @@ body {
   border-bottom: 2px solid var(--accent); color: var(--muted); white-space: pre; }
 .cloze-gap.filled { color: var(--ink); font-weight: 600; white-space: normal; }
 
+/* Learn: the teaching mode. Both faces borrow their furniture — the front is
+   the flashcard, the back is the cloze prompt — so only the flip affordance
+   and the gentler miss are Learn's own. The miss keeps the language's accent
+   and brass, never the danger red: nothing in Learn is a failure. */
+.learn-back { width: 100%; text-align: left; cursor: pointer; color: var(--ink); font: inherit; }
+.learn-back:active { transform: translateY(1px); }
+.learn-back .fc-hint { margin-top: 4px; }
+.learn-miss { border-left-color: var(--brass); }
+.learn-miss .hint { margin: 6px 0 0; }
+
 /* Speed: the bar is the game — it has to be readable at a glance and alarming
    at the end, without any of it depending on colour alone (the numbers under
    it say the same thing). */
