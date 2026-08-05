@@ -74,9 +74,10 @@ import planner from './planner/index.jsx';
 import notes from './notes/index.jsx';
 import reminders from './reminders/index.jsx';
 import vocab from './vocab/index.jsx';
+import habits from './habits/index.jsx';
 
 /** @type {AppModule[]} */
-export const MODULES = [planner, notes, vocab, reminders];
+export const MODULES = [planner, notes, vocab, habits, reminders];
 
 export function getModule(id) {
   return MODULES.find(m => m.id === id) || null;

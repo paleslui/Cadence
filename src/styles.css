@@ -742,6 +742,28 @@ body {
 .browse-ex { margin: 0 0 8px; font-style: italic; color: var(--muted); font-size: 14px; }
 
 /* ==========================================================================
+   HABITS
+   Rows speak the task idiom (tick, accent edge) with a second line: the week
+   grid — seven cells, Monday first, today ringed, the future disabled.
+   ========================================================================== */
+
+.habit-add { grid-template-columns: 1fr 92px; margin-bottom: 0; }
+.habit-row { display: flex; flex-direction: column; gap: 9px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent, var(--brass)); border-radius: var(--r-md); padding: 11px 13px; }
+.habit-main { display: flex; align-items: center; gap: 11px; }
+.habit-done { text-decoration: line-through; opacity: 0.6; }
+.habit-streak { flex: none; font-family: var(--mono); font-size: var(--fs-label); color: var(--muted); }
+.habit-streak.hot { color: var(--brass); }
+.habit-sub { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-left: 33px; }
+.habit-week { display: inline-flex; gap: 4px; }
+.habit-cell { width: 15px; height: 15px; padding: 0; border-radius: 4px; border: 1px solid var(--line); background: var(--panel-2); cursor: pointer;
+  transition: background var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out); }
+.habit-cell.on { background: var(--accent, var(--brass)); border-color: var(--accent, var(--brass)); }
+.habit-cell.today { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--brass) 60%, transparent); }
+.habit-cell.future { opacity: 0.35; cursor: default; }
+.habit-cell:active { transform: translateY(1px); }
+.habit-cell.future:active { transform: none; }
+
+/* ==========================================================================
    NOTES
    ========================================================================== */
 
