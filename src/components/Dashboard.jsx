@@ -18,6 +18,7 @@ export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme
   const [flash, setFlash] = useState('');
   const [menuFor, setMenuFor] = useState(null);
   const [syncOff, setSyncOff] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -25,6 +26,8 @@ export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme
       const out = {};
       const rows = [];
       const prompts = [];
+      let off = false;
+      try { off = !isConfigured(await getConfig()); } catch { /* leave the warning off */ }
       for (const m of MODULES) {
         if (m.summary) {
           try { out[m.id] = await m.summary(ctx); } catch { out[m.id] = []; }
@@ -48,6 +51,8 @@ export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme
       setSummaries(out);
       setChecks(rows);
       setAlerts(prompts);
+      setSyncOff(off);
+      setLoaded(true);
     })();
     return () => { alive = false; };
   }, [ctx, refreshKey]);
@@ -60,7 +65,7 @@ export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme
   ];
 
   return (
-    <div className="dashboard">
+    <div className="dashboard screen-enter">
       <header className="app-head">
         <div className="wordmark">Cadence</div>
         <div className="head-right">
@@ -131,6 +136,16 @@ export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme
         <div className="eyebrow">Today</div>
         <DaySpine now={now} upcoming={upcoming} />
       </section>
+
+      {loaded && checks.length === 0 && (
+        <section className="checks-wrap">
+          <div className="eyebrow">Today’s plan</div>
+          <div className="empty-state">
+            Nothing on the list today.<br />
+            <span className="hint">Open the planner to pick tasks, or let the day stay quiet.</span>
+          </div>
+        </section>
+      )}
 
       {GROUPS.map(g => {
         const rows = checks.filter(c => (c.group || 'daily') === g.id);

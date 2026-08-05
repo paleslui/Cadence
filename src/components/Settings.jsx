@@ -39,7 +39,7 @@ function SyncSection({ onSynced }) {
   }
 
   return (
-    <section className="card" style={{ marginTop: 14 }}>
+    <section className="card">
       <h3 className="card-h">Sync</h3>
       <p className="hint">
         Your data is encrypted on this device before it’s uploaded, so the server
@@ -157,7 +157,7 @@ export function Settings({ theme, onToggleTheme, alarmState, onFixAlarms, onSync
   const info = pending ? describeBackup(pending) : null;
 
   return (
-    <div className="module">
+    <div className="module stack">
       <section className="card">
         <h3 className="card-h">Appearance</h3>
         <div className="settings-row">
@@ -169,7 +169,7 @@ export function Settings({ theme, onToggleTheme, alarmState, onFixAlarms, onSync
       </section>
 
       {Capacitor.isNativePlatform() && (
-        <section className="card" style={{ marginTop: 14 }}>
+        <section className="card">
           <h3 className="card-h">Reminders</h3>
           <div className="settings-row">
             <span>Exact alarms</span>
@@ -190,7 +190,7 @@ export function Settings({ theme, onToggleTheme, alarmState, onFixAlarms, onSync
 
       <SyncSection onSynced={onSynced} />
 
-      <section className="card" style={{ marginTop: 14 }}>
+      <section className="card">
         <h3 className="card-h">Backup</h3>
         <p className="hint">
           Cadence stores everything on this device. Reinstalling the app wipes it,

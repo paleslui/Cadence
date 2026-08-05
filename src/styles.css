@@ -125,6 +125,13 @@ body {
   }
 }
 
+/* screen entrance — a screen settles into place; it never slides in from
+   off-canvas. Applied to the dashboard and each module's <main>. */
+@media (prefers-reduced-motion: no-preference) {
+  .screen-enter { animation: screen-in var(--t-med) var(--ease-out); }
+  @keyframes screen-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+}
+
 /* ==========================================================================
    PRIMITIVES — the one set every screen pulls from.
    card · eyebrow · section-h · buttons · inputs · chips · list rows ·
@@ -146,6 +153,11 @@ body {
 /* surfaces */
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-4); }
 .card-h { font-size: var(--fs-body); font-weight: 600; margin: 0 0 10px; }
+.stack { display: flex; flex-direction: column; gap: 14px; }
+
+/* the considered nothing — for feeds with no rows today */
+.empty-state { border: 1px dashed var(--line); border-radius: var(--r-lg); padding: var(--gutter) var(--sp-4); color: var(--muted); font-size: 14px; line-height: 1.5; text-align: center; }
+.empty-state .hint { margin-top: 4px; }
 
 /* buttons */
 .btn {
@@ -210,14 +222,15 @@ body {
 .li-sub { font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-top: 3px; }
 
 /* the task row — the app's standard tickable row, accent-edged */
-.task { display: flex; align-items: center; gap: 11px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent, var(--brass)); border-radius: var(--r-md); padding: 11px 13px; }
+.task { display: flex; align-items: center; gap: 11px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent, var(--brass)); border-radius: var(--r-md); padding: 11px 13px; transition: opacity var(--t-med) var(--ease-out); }
 .task.done { opacity: 0.5; }
 .task.done .task-title { text-decoration: line-through; }
 .task.pickable { background: transparent; }
 .list.compact .task { padding: 9px 12px; }
-.tick { flex: none; width: 22px; height: 22px; border-radius: var(--r-sm); border: 1.5px solid var(--line); background: var(--panel-2); color: var(--brass); font-size: 13px; line-height: 1; cursor: pointer; display: grid; place-items: center; }
+.tick { flex: none; width: 22px; height: 22px; border-radius: var(--r-sm); border: 1.5px solid var(--line); background: var(--panel-2); color: var(--brass); font-size: 13px; line-height: 1; cursor: pointer; display: grid; place-items: center;
+  transition: border-color var(--t-fast) var(--ease-out), background var(--t-fast) var(--ease-out); }
 .tick.static { cursor: default; }
-.tick.static.on, .task.done .tick { border-color: var(--brass); }
+.tick.static.on, .task.done .tick { border-color: var(--brass); background: color-mix(in srgb, var(--brass) 14%, var(--panel-2)); }
 .task-body { flex: 1; min-width: 0; text-align: left; background: transparent; border: 0; color: var(--ink); cursor: pointer; padding: 0; display: flex; flex-direction: column; gap: 3px; }
 .task-title { font-size: var(--fs-body); line-height: 1.3; }
 .task-sub { font-family: var(--mono); font-size: var(--fs-micro); color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -268,12 +281,12 @@ body {
    SKELETON — header, day spine, tiles, checks feed, settings
    ========================================================================== */
 
-.app-head { display: flex; align-items: baseline; justify-content: space-between; margin: 6px 0 var(--sp-5); }
+.app-head { display: flex; align-items: center; justify-content: space-between; margin: 6px 0 var(--sp-5); }
 .wordmark { font-weight: 700; font-size: 22px; letter-spacing: -0.01em; }
 .wordmark::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 7px; border-radius: 50%; background: var(--brass); vertical-align: middle; }
 .app-date { font-family: var(--mono); font-size: 12px; color: var(--muted); }
 .head-right { display: flex; align-items: center; gap: 10px; }
-.theme-btn { padding: 6px; color: var(--muted); }
+.theme-btn { padding: 7px; color: var(--muted); }
 .theme-btn:hover { color: var(--ink); border-color: var(--muted); }
 
 /* module screen header */
@@ -294,6 +307,7 @@ body {
 .spine-time { font-family: var(--mono); font-size: 14px; color: var(--ink); }
 .spine-time .rel { color: var(--muted); font-size: 12px; }
 .spine-label { color: var(--muted); font-size: 14px; margin-top: 1px; }
+.spine-node.now .spine-time { font-weight: 500; }
 .spine-node.now .spine-label { color: var(--brass); font-family: var(--mono); font-size: var(--fs-label); letter-spacing: 0.14em; text-transform: uppercase; }
 .spine-node.muted .spine-label { font-style: italic; }
 
