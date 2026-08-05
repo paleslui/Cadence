@@ -126,7 +126,7 @@ export default function App() {
             </button>
             <h1 className="mod-title">Settings</h1>
           </header>
-          <main className="mod-main">
+          <main className="mod-main screen-enter">
             <Settings theme={theme} onToggleTheme={toggleTheme}
               alarmState={alarmState}
               onFixAlarms={() => scheduler.openExactAlarmSettings()}
@@ -141,7 +141,7 @@ export default function App() {
             </button>
             <h1 className="mod-title">{mod.title}</h1>
           </header>
-          <main className="mod-main">
+          <main className="mod-main screen-enter" key={mod.id}>
             {mod.Screen
               ? <mod.Screen ctx={ctx} params={params} onParamsUsed={() => setParams(null)} />
               : <p className="empty">This module has no screen yet.</p>}
