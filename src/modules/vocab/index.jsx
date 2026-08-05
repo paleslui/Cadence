@@ -7,14 +7,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { makeId } from '../../services/scheduler.js';
 import { dateKey, dayNumber, pickForDay } from './engine.js';
-import { LANGS, LABELS, buildDeck, deckLabel } from './deck.js';
+import { LANGS, LABELS, allEntries, buildDeck, deckLabel } from './deck.js';
 import { countAtLevel } from './levels.js';
+import { dueWords } from './srs.js';
 import { Today } from './Today.jsx';
 import { Flashcards } from './Flashcards.jsx';
 import { Arcade } from './Arcade.jsx';
 import { Browse } from './Browse.jsx';
 import { Progress } from './Progress.jsx';
+import { Review } from './Review.jsx';
 import data from './words.json';
+
+const ACCENT = '#5B84B1';            // the module's registry accent, reused inline
 
 const LEARNED = 'vocab.learned';     // { 'YYYY-MM-DD': true } — synced
 const STATS = 'vocab.stats';         // per-word counters and levels — synced
@@ -156,6 +160,7 @@ function Screen({ ctx }) {
   // The Arcade picks its own words — its mode and level filter replace the deck
   // scope, so showing both would be two contradictory answers to one question.
   const studying = mode === 'cards' || mode === 'browse';
+  const due = mode === 'today' ? dueWords(allEntries(), stats, key) : [];
 
   return (
     <div className="module">
@@ -165,6 +170,13 @@ function Screen({ ctx }) {
             onClick={() => setMode(m.id)}>{m.label}</button>
         ))}
       </div>
+
+      {mode === 'today' && due.length > 0 && (
+        <div className="alert-strip" style={{ '--accent': ACCENT }}>
+          <span>{due.length} word{due.length === 1 ? '' : 's'} due for review</span>
+          <button className="btn tiny" onClick={() => setMode('review')}>Review</button>
+        </div>
+      )}
 
       {studying && (
         <>
@@ -195,6 +207,9 @@ function Screen({ ctx }) {
       )}
       {mode === 'browse' && <Browse deck={deck} stats={stats} />}
       {mode === 'progress' && <Progress stats={stats} learned={learned} />}
+      {mode === 'review' && (
+        <Review stats={stats} onStats={saveStats} onExit={() => setMode('today')} />
+      )}
     </div>
   );
 }
@@ -202,7 +217,7 @@ function Screen({ ctx }) {
 async function todayChecks(ctx) {
   const learned = (await ctx.storage.get(LEARNED, {})) || {};
   const picks = wordsFor();
-  return [{
+  const rows = [{
     id: 'vocab-daily',
     label: 'Four words: ' + LANGS.map(l => picks[l]?.w).filter(Boolean).join(', '),
     done: !!learned[dateKey()],
@@ -217,6 +232,21 @@ async function todayChecks(ctx) {
       if (settings.notify) await scheduleAlarms(c, { notify: true, hour: settings.hour ?? 20 });
     }
   }];
+
+  // The review queue, surfaced where the day is planned. Display-only: tapping
+  // opens Lexicon, where the strip leads into the session. It clears itself —
+  // answering a word refreshes its `last`, which is what due-ness reads.
+  const stats = (await ctx.storage.get(STATS, {})) || {};
+  const due = dueWords(allEntries(), stats, dateKey()).length;
+  if (due > 0) {
+    rows.push({
+      id: 'vocab-review',
+      label: `Review ${due} word${due === 1 ? '' : 's'} due`,
+      done: false,
+      group: 'daily'
+    });
+  }
+  return rows;
 }
 
 async function summary(ctx) {
@@ -224,19 +254,22 @@ async function summary(ctx) {
   const stats = (await ctx.storage.get(STATS, {})) || {};
   const practised = Object.keys(stats).length;
   const known = countAtLevel(stats, 3);
-  return [
+  const lines = [
     learned[dateKey()] ? 'Done today' : 'Not done today',
     practised
       ? `${practised}/120 practised` + (known ? ` · ${known} at +3` : '')
       : `${Object.keys(learned).length} days learned`
   ];
+  const due = dueWords(allEntries(), stats, dateKey()).length;
+  if (due > 0) lines.push(`${due} due for review`);
+  return lines;
 }
 
 export default {
   id: 'vocab',
   title: 'Lexicon',
   tagline: 'Four words a day, then cards and tests',
-  accent: '#5B84B1',
+  accent: ACCENT,
   glyph: 'book',
   summary,
   todayChecks,
