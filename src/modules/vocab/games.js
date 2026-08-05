@@ -9,6 +9,7 @@ import { LEVEL_FILTERS, filterByLevel, playOrder } from './levels.js';
 // One entry per game, added as each is built. The blurb is what the menu shows
 // under the name — a game nobody can describe in a line is a game nobody plays.
 export const GAMES = [
+  { id: 'learn', label: 'Learn', blurb: 'Meet the words — no pressure, no scoring.' },
   { id: 'test', label: 'Test', blurb: 'Multiple choice, both ways round. The calm one.' },
   { id: 'type', label: 'Type', blurb: 'Spell it out. No options to lean on.' },
   { id: 'cloze', label: 'Cloze', blurb: 'The word, cut out of its own sentence.' },
@@ -77,6 +78,9 @@ const no = why => ({ ok: false, why });
 export function playable(gameId, { deck = [], pool = [], mode = 'joker' } = {}) {
   if (!deck.length) return no('No words at this level yet — try another filter.');
   switch (gameId) {
+    // Learn teaches anything: a word whose sentence can't be gapped still gets
+    // the copy-the-word fallback, so one word in the deck is enough.
+    case 'learn': return OK;
     case 'test': return canMultipleChoice(deck, pool, mode);
     case 'type': return canType(deck, mode);
     case 'cloze': return canCloze(deck, mode);
@@ -239,6 +243,37 @@ function canCloze(deck, mode) {
     return no('These sentences have no second language to answer in.');
   }
   return OK;
+}
+
+// --- learn -----------------------------------------------------------------
+
+/**
+ * Rounds for Learn, the teaching mode: the front of the card shows the word
+ * with everything it has — definition, glosses in the other languages — and
+ * the back asks for it once, typed into its own example sentence.
+ *
+ * There is no joker variant. The gap sits in the entry's own sentence, so only
+ * the headword (or the inflected form the gap removed, exactly as in Cloze)
+ * can fill it — a cross-language gloss inside an Italian sentence would be
+ * wrong, not hard. In Joker the deck simply spans all four languages.
+ *
+ * A word whose sentence can't be gapped is kept, not skipped: `gapped: false`
+ * tells the screen to show the word itself as the prompt, so the teaching mode
+ * never silently drops a word.
+ */
+export function buildLearn(deck, count = 10) {
+  const out = [];
+  for (const entry of deck || []) {
+    if (out.length >= count) break;
+    if (!entry.w || !entry.def) continue;
+    const gap = blankExample(entry);
+    out.push(gap.ok
+      ? { id: statKeyish(entry), entry, gapped: true, sentence: gap.text,
+          removed: gap.matched, accept: [entry.w, gap.matched] }
+      : { id: statKeyish(entry), entry, gapped: false, sentence: null,
+          removed: null, accept: [entry.w] });
+  }
+  return out;
 }
 
 // --- judging what was typed ------------------------------------------------
