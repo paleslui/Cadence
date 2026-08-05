@@ -8,14 +8,14 @@ import { sessionReport } from './games.js';
 //
 // `score` and `detail` are the game's own: words cleared, streak, seconds. The
 // movements below them are not, and are the point.
-export function GameSummary({ title, score, detail, log, best, onAgain, onExit }) {
+export function GameSummary({ title, score, detail, log, best, tone, onAgain, onExit }) {
   const r = sessionReport(log);
   const moved = [...r.up, ...r.down];
 
   return (
     <div className="study-done">
       <p className="game-over">{title}</p>
-      <div className="study-score">{score}</div>
+      <div className={'study-score' + (tone ? ' ' + tone : '')}>{score}</div>
       {detail && <p className="hint">{detail}</p>}
       {best != null && <p className="hint best-line">{best}</p>}
 

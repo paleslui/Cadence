@@ -52,6 +52,7 @@ export function Match({ deck, joker, best, report, recordBest, onEnd, onExit }) 
     onEnd({
       title: 'Match',
       score: `${cleared}/${grid.size}`,
+      tone: cleared === grid.size ? 'win' : 'loss',
       detail: `${why} · ${misses} wrong pairing${misses === 1 ? '' : 's'}`,
       best: beaten && spare > 0
         ? (best ? `New best — ${spare}s to spare beats ${best}s` : `First on the board: ${spare}s to spare`)

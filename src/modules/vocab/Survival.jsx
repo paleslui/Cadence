@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ACCENTS, LABELS } from './deck.js';
-import { SURVIVAL_LIVES, buildSurvival, judgeTyped, survivalStage } from './games.js';
+import { SURVIVAL_LIVES, SURVIVAL_WRITTEN_AT, buildSurvival, judgeTyped, survivalStage } from './games.js';
 import { LevelStep, NotEnough } from './GameSummary.jsx';
 
 // Three lives and no finish line. The deck cycles rather than running out, so
@@ -65,6 +65,7 @@ export function Survival({ deck, pool, joker, best, report, recordBest, onEnd, o
       onEnd({
         title: 'Survival',
         score: String(cleared),
+        tone: lives <= 0 ? 'loss' : 'win',
         detail: (lives <= 0 ? 'Out of lives' : 'Nothing left to ask')
           + ` · best streak ${bestStreak} · ${survivalStage(cleared).label.toLowerCase()} by the end`,
         best: beaten
@@ -88,7 +89,9 @@ export function Survival({ deck, pool, joker, best, report, recordBest, onEnd, o
             <span key={n} className={'life' + (n < lives ? '' : ' spent')}>●</span>
           ))}
         </span>
-        <span className="study-mid">{written ? 'Written' : 'Multiple choice'}</span>
+        <span className="study-mid">
+          {written ? 'Written' : `Choice · written at ${SURVIVAL_WRITTEN_AT}`}
+        </span>
         <span>{cleared} cleared{streak > 1 ? ` · ${streak} in a row` : ''}</span>
       </div>
 
