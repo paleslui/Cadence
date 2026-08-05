@@ -125,12 +125,14 @@ export function Arcade({ stats, onStats, settings, onSettings }) {
 
   if (ended) {
     return (
-      <GameSummary
-        {...ended}
-        log={log}
-        onAgain={() => start(session.game)}
-        onExit={quit}
-      />
+      <div className="arcade-play" style={{ '--lang': langColour(session.mode) }}>
+        <GameSummary
+          {...ended}
+          log={log}
+          onAgain={() => start(session.game)}
+          onExit={quit}
+        />
+      </div>
     );
   }
 
@@ -139,7 +141,7 @@ export function Arcade({ stats, onStats, settings, onSettings }) {
     const can = playable(session.game, session);
     const meta = gameById(session.game);
     return (
-      <div className="arcade-play">
+      <div className="arcade-play" style={{ '--lang': langColour(session.mode) }}>
         <div className="arcade-playbar">
           <button className="btn tiny" onClick={quit}>← Hall</button>
           <span className="arcade-playmode">

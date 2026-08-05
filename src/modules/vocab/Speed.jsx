@@ -52,6 +52,7 @@ export function Speed({ deck, pool, joker, best, report, recordBest, onEnd, onEx
     onEnd({
       title: 'Speed',
       score: String(wordsCleared),
+      tone: wordsCleared >= questions.length ? 'win' : 'loss',
       detail: `${why} · ${scored} point${scored === 1 ? '' : 's'}`,
       best: beaten
         ? (best ? `New best — ${wordsCleared} beats ${best}` : `First on the board: ${wordsCleared}`)
@@ -83,7 +84,9 @@ export function Speed({ deck, pool, joker, best, report, recordBest, onEnd, onEx
     <div className="study speed">
       <div className="study-bar">
         <span>{cleared} cleared</span>
-        <span className="study-mid">{multiplier > 1 ? `×${multiplier} combo` : ''}</span>
+        <span className="study-mid">
+          {multiplier > 1 && <span className="combo" key={multiplier}>×{multiplier} combo</span>}
+        </span>
         <span>{points} pts</span>
       </div>
 
@@ -91,7 +94,10 @@ export function Speed({ deck, pool, joker, best, report, recordBest, onEnd, onEx
         <span style={{ width: `${share * 100}%` }} />
       </div>
       <p className="hint clock-note">
-        {(remaining / 1000).toFixed(1)}s left · +{(speedBonus(cleared) / 1000).toFixed(1)}s a hit · {(limit / 1000).toFixed(1)}s a word
+        <span>{(remaining / 1000).toFixed(1)}s left · {(limit / 1000).toFixed(1)}s a word</span>
+        <span className="time-add" key={cleared}>
+          +{(speedBonus(cleared) / 1000).toFixed(1)}s{cleared === 0 ? ' a hit' : ''}
+        </span>
       </p>
 
       <div key={i} className="quiz-prompt dealt" style={{ '--accent': ACCENTS[q.promptLang] }}>

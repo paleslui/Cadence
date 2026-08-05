@@ -565,6 +565,10 @@ body {
 .arcade-levels .chip { --chip: var(--lang); padding: 6px 11px; font-size: 12px; }
 .arcade-foot { margin: 14px 2px 0; }
 
+/* in play, the table's colour follows the games in: .arcade-play carries the
+   same --lang the hall set, so the clock, the combo and the summary all wear
+   the language without any game knowing which one it is */
+.arcade-play { --lang: var(--brass); }
 .arcade-playbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: -2px 0 14px; }
 .arcade-playmode { font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 
@@ -613,14 +617,30 @@ body {
    it say the same thing). The 100ms linear tick is deliberate: it's a clock,
    and a clock must not ease. */
 .clock { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin: 6px 0 6px; }
-.clock span { display: block; height: 100%; background: var(--brass); transition: width .1s linear; }
+.clock span { display: block; height: 100%; background: var(--lang, var(--brass)); transition: width .1s linear; }
 .clock.urgent span { background: var(--danger); }
-.clock-note { margin: 0 2px 16px; font-family: var(--mono); font-size: var(--fs-label); }
+.clock-note { display: flex; justify-content: space-between; gap: 10px; margin: 0 2px 16px; font-family: var(--mono); font-size: var(--fs-label); }
 .speed .quiz-option { padding: 15px 14px; }
+
+/* the combo wears the language; keying it per step replays the pulse */
+.combo { display: inline-block; color: var(--lang, var(--brass)); }
+/* time bought back — keyed per hit so the figure re-lands with each answer */
+.time-add { color: var(--lv-good); }
+
 @media (prefers-reduced-motion: no-preference) {
   .quiz-prompt.dealt { animation: dealt var(--t-fast) var(--ease-out); }
   @keyframes dealt { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+  /* the verdict card lands like a dealt card — same move, softer */
+  .answer-note { animation: dealt var(--t-fast) var(--ease-out); }
+  .combo { animation: combo-pulse var(--t-fast) var(--ease-out); }
+  @keyframes combo-pulse { from { transform: scale(1.25); } to { transform: none; } }
+  .time-add { animation: time-add var(--t-slow) var(--ease-out); }
+  @keyframes time-add { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 }
+
+/* answering: the chosen option's verdict tint lands fast and never blocks
+   input — the state class flips instantly, only the colour eases in */
+.quiz-option { transition: border-color var(--t-fast) var(--ease-out), background var(--t-fast) var(--ease-out), opacity var(--t-fast) var(--ease-out); }
 
 /* Match: two columns, twelve cells, no scrolling — six pairs is the ceiling
    precisely so this always fits on a phone screen */
@@ -630,20 +650,35 @@ body {
   min-height: 62px; text-align: left; cursor: pointer; line-height: 1.3;
   background: var(--panel); color: var(--ink); border: 1px solid var(--line);
   border-left: 3px solid var(--accent); border-radius: 9px; padding: 9px 10px; font-size: 14px; }
+.match-cell { transition: border-color var(--t-fast) var(--ease-out), background var(--t-fast) var(--ease-out), opacity var(--t-slow) var(--ease-out); }
 .match-cell:active { transform: translateY(1px); }
-.match-cell.on { border-color: var(--brass); background: color-mix(in srgb, var(--brass) 14%, transparent); }
+.match-cell.on { border-color: var(--lang, var(--brass)); background: color-mix(in srgb, var(--lang, var(--brass)) 14%, transparent); }
 .match-cell.miss { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
 .match-cell.done { opacity: 0.25; cursor: default; border-left-color: var(--lv-good); }
 .match-cell.done:active { transform: none; }
+@media (prefers-reduced-motion: no-preference) {
+  /* a made pair flashes its green before settling back into the felt */
+  .match-cell.done { animation: matched var(--t-slow) var(--ease-out); }
+  @keyframes matched {
+    from { opacity: 1; border-color: var(--lv-good); background: color-mix(in srgb, var(--lv-good) 14%, transparent); }
+    to { }
+  }
+}
 .match-lang { font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
 
-/* Survival: three pips, and they only ever go out */
-.lives { display: inline-flex; gap: 4px; }
-.life { color: var(--danger); font-size: 9px; line-height: 1.6; }
+/* Survival: three hearts, and they only ever go out */
+.lives { display: inline-flex; gap: 5px; }
+.life { color: var(--danger); font-size: 12px; line-height: 1.2; transition: color var(--t-med) var(--ease-out); }
 .life.spent { color: var(--line); }
 
-/* the shared end screen */
+/* the shared end screen — the eyebrow wears the game's language */
 .game-over { font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin: 0 0 4px; }
+.arcade-play .game-over { color: var(--lang, var(--muted)); }
+.study-score.win { color: var(--lv-good); }
+.study-score.loss { color: var(--danger); }
+@media (prefers-reduced-motion: no-preference) {
+  .study-done { animation: screen-in var(--t-slow) var(--ease-out); }
+}
 .best-line { color: var(--brass); }
 .moves { margin-top: 20px; }
 .move-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-left: 3px solid var(--accent); padding: 7px 0 7px 12px; margin-bottom: 6px; }
@@ -772,7 +807,9 @@ body {
 /* the arcade on paper: the table's colour is used as text and as a solid
    button, so it gets the same darkening every other accent gets */
 [data-theme="light"] .hero-eyebrow,
-[data-theme="light"] .shoe-card.on { color: color-mix(in srgb, var(--lang) 70%, #241f18); }
+[data-theme="light"] .shoe-card.on,
+[data-theme="light"] .combo,
+[data-theme="light"] .arcade-play .game-over { color: color-mix(in srgb, var(--lang) 70%, #241f18); }
 [data-theme="light"] .arcade-hero,
 [data-theme="light"] .rail-tile,
 [data-theme="light"] .shoe-card { box-shadow: var(--elev-1); }
