@@ -14,6 +14,7 @@
 // Because every merge rule is order-independent and idempotent, running this at
 // any time — or twice — converges. Nothing tracks "what changed since when".
 import { mergeItems } from '../modules/planner/model.js';
+import { mergeHabit } from '../modules/habits/model.js';
 import { mergeCounters, mergeById, unionMap, purgeTombstones } from './merge.js';
 import { decryptJSON, deriveKey, encryptJSON, newSalt } from './crypto.js';
 import { storage } from './storage.js';
@@ -38,6 +39,13 @@ export const COLLECTIONS = [
     key: 'notes.items',
     empty: [],
     merge: (mine, theirs) => purgeTombstones(mergeById(mine, theirs))
+  },
+  {
+    key: 'habits.items',
+    empty: [],
+    // Per-habit last-write-wins, except check-ins, which are unioned — the
+    // same trade the planner makes for completions.
+    merge: (mine, theirs) => purgeTombstones(mergeById(mine, theirs, mergeHabit))
   },
   {
     key: 'vocab.learned',
