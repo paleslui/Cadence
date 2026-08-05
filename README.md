@@ -20,9 +20,14 @@ skeleton (this app)
 ├── modules/
 │   ├── index.js       the REGISTRY + the module contract (read this first)
 │   ├── planner/       checklist + calendar + daily plan (the central module)
+│   ├── notes/         Keep-style notes, text or checklist
+│   ├── habits/        daily habits: streaks, check-ins, the week grid
 │   ├── reminders/     the seed module (functional)
 │   └── vocab/         Lexicon — four words a day, plus the Arcade
 └── App.jsx            navigation + shared ModuleContext (dependency injection)
+
+Design tokens and primitives are documented in `DESIGN.md`; everything visual
+spends those.
 ```
 
 The skeleton never names a specific module. It iterates the registry, renders a
@@ -40,6 +45,10 @@ One module, one data model, three views:
 - **Today** — the daily plan, using either **Ivy Lee** (six tasks, ranked, done in
   order) or **1-3-5** (one big, three medium, five small). A capacity meter stops
   you overcommitting.
+- **Week** — the weekly review: seven days at a glance, a pip per planned task
+  lit when done, fixed-daily ticks, and a completion figure for the week.
+  Read-only aggregation (`week.js`) over the same items — carrying a task over
+  rewrites its day, and the review honestly shows the data as stored.
 
 A task with a date *is* a calendar entry — same record, different view. Items with
 a date + time can set a reminder, which schedules a real OS trigger through the core.
@@ -47,9 +56,19 @@ a date + time can set a reminder, which schedules a real OS trigger through the 
 ### Lexicon (vocab)
 
 Four advanced words a day — Italian, German, English, French — each glossed in
-the other three. Four tabs: **Today** (the day's words and the daily
+the other three. Five tabs: **Today** (the day's words and the daily
 notification), **Cards** (flashcards), **Arcade**, **Browse** (the whole bank,
-searchable).
+searchable), and **Progress** (the level distribution, a studied-days grid,
+and a per-language breakdown — pure aggregation in `progress.js`).
+
+**Review (spaced repetition).** `srs.js` derives review intervals *from* the
+level (it never moves one): struggling and level-0 words come back daily, +1
+rests two days, +2 four, +3 eight. Due-ness reads each stat record's `last`
+timestamp — which already syncs — so there is deliberately no extra storage
+key, and answering a word anywhere clears it from the queue. The dashboard
+shows a "Review N words due" row through the module's own hooks, and the Today
+tab leads into a session: the Test game dealt the due deck, ten at a time,
+most-overdue first.
 
 **Levels.** Every word carries one number, −3…+3, moved a single step per
 answer: right pushes it up, wrong pulls it down. It's not a spaced-repetition
@@ -269,9 +288,10 @@ as it stores through `ctx.storage`.
 
 ### If a module needs its data synced
 
-`src/services/sync.js` lists `SYNCED_KEYS`. Add the module's storage key there, and
-give it a merge rule if plain last-write-wins isn't right (see `mergeItems` and the
-completions union in `src/modules/planner/model.js` for the pattern).
+`src/services/sync.js` holds the `COLLECTIONS` registry. Add the module's
+storage key with a merge rule — see the `habits.items` line for the pattern
+(by id, tombstones, last-write-wins, check-ins unioned), or the completions
+union in `src/modules/planner/model.js` for field-level rules.
 
 ## Updating the app
 
@@ -329,14 +349,23 @@ day-spine fed by actual pending OS triggers · one functional module (Reminders)
 exercising permission → schedule → cancel · one stub module proving a second tile
 drops in cleanly · native build documented · decisions recorded in `docs/`.
 
+### Habits
+
+Daily habits with one tick a day. Each habit keeps a `days` map of check-ins:
+the screen shows a streak (today is forgiven while unticked) and a Monday-first
+week grid where yesterday can still be ticked but the future can't. Habits
+surface on the dashboard as tickable rows via `todayChecks`, and a one-line
+alert appears when a streak of two or more is one miss from breaking.
+`habits.items` syncs like notes — per-habit last-write-wins with tombstones —
+except check-ins, which union on merge (the planner's completions trade).
+
 ## Next increments (rough order)
 
-1. **Cross-device sync** (laptop + phone). Currently unsolved: storage is on-device,
-   so the phone and a laptop browser hold separate data. This is a real architectural
-   decision — see "Open question" below.
-2. ~~Port **Lexicon** into the vocab module~~ — done, and grown a level system
-   and the Arcade since. See the Lexicon section above.
-3. **Habit tracker** module (streaks, daily check-ins → scheduled nudges).
+1. ~~**Cross-device sync**~~ — done: encrypted blob sync via `sync.php`, merged
+   on-device per collection (see `src/services/sync.js` and Settings → Sync).
+2. ~~Port **Lexicon** into the vocab module~~ — done, and grown a level system,
+   the Arcade, a Progress tab and spaced-repetition review since.
+3. ~~**Habit tracker** module~~ — done: streaks, daily check-ins, the week grid.
 4. A proper status-bar notification icon, and app launcher icons.
 5. Consider SQLite (`@capacitor-community/sqlite`) if a module outgrows key-value
    storage (see `docs/ADR-004` note on storage).
