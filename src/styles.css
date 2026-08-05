@@ -159,6 +159,12 @@ body {
 .empty-state { border: 1px dashed var(--line); border-radius: var(--r-lg); padding: var(--gutter) var(--sp-4); color: var(--muted); font-size: 14px; line-height: 1.5; text-align: center; }
 .empty-state .hint { margin-top: 4px; }
 
+/* a row of headline figures — label over number, mono both */
+.stats { display: flex; gap: 20px; flex-wrap: wrap; }
+.stat .k { display: block; font-family: var(--mono); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.stat .v { display: block; font-family: var(--mono); font-size: 20px; font-weight: 600; margin-top: 3px; }
+.stat .v.good { color: var(--lv-good); }
+
 /* buttons */
 .btn {
   font-family: var(--mono); font-size: var(--fs-mono); letter-spacing: 0.03em;
@@ -403,6 +409,24 @@ body {
 .cal-dot { width: 4px; height: 4px; border-radius: 50%; }
 .cal-plan { position: absolute; top: 3px; right: 4px; font-family: var(--mono); font-size: 9px; color: var(--brass); }
 .cal-legend { margin-top: 14px; line-height: 1.5; }
+
+/* weekly review — the same pips the capacity meter speaks */
+.week-stats { display: flex; gap: 20px; padding: 12px var(--sp-4); margin-bottom: var(--sp-3); }
+.week-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.week-row { width: 100%; display: flex; align-items: center; gap: var(--sp-3); cursor: pointer; text-align: left;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 13px; color: var(--ink); }
+.week-row:active { transform: translateY(1px); }
+.week-row.today { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brass) 45%, transparent); }
+.week-row.future { opacity: 0.6; }
+.week-dow { flex: none; width: 46px; font-family: var(--mono); font-size: var(--fs-label); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); display: flex; align-items: baseline; gap: 5px; }
+.week-dow b { font-weight: 500; color: var(--ink); }
+.week-row.today .week-dow, .week-row.today .week-dow b { color: var(--brass); }
+.week-pips { flex: 1; display: flex; align-items: center; gap: 4px; min-width: 0; }
+.week-none { color: var(--line); font-size: 12px; line-height: 1; }
+.week-nums { flex: none; display: flex; align-items: baseline; gap: 10px; }
+.week-count { font-family: var(--mono); font-size: 12px; color: var(--ink); }
+.week-fixed { font-family: var(--mono); font-size: 10px; letter-spacing: 0.04em; color: var(--muted); }
+.week-note { margin: var(--sp-3) 2px 0; }
 
 /* ==========================================================================
    LEXICON — Today, Cards, study furniture, the Arcade, Browse

@@ -7,6 +7,7 @@ import { DayPlan } from './DayPlan.jsx';
 import { Daily } from './Daily.jsx';
 import { Lists } from './Lists.jsx';
 import { CalendarView } from './CalendarView.jsx';
+import { WeekReview } from './WeekReview.jsx';
 import { ItemEditor } from './ItemEditor.jsx';
 import {
   applyCarryOver, dateKey, dayLabel, fixedItems, isDone, isFixed, itemsOnDate,
@@ -18,7 +19,8 @@ const TABS = [
   { id: 'today', label: 'Today' },
   { id: 'daily', label: 'Daily' },
   { id: 'lists', label: 'Lists' },
-  { id: 'calendar', label: 'Calendar' }
+  { id: 'calendar', label: 'Calendar' },
+  { id: 'week', label: 'Week' }
 ];
 
 function Screen({ ctx, params, onParamsUsed }) {
@@ -127,6 +129,7 @@ function Screen({ ctx, params, onParamsUsed }) {
         />
       )}
       {tab === 'calendar' && <CalendarView planner={planner} onOpenDay={openDay} />}
+      {tab === 'week' && <WeekReview planner={planner} onOpenDay={openDay} />}
     </div>
   );
 }

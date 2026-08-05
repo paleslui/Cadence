@@ -74,7 +74,10 @@ export function Lists({ planner, onEdit, onAdd }) {
       </div>
 
       {groups.every(g => g.rows.length === 0) && (
-        <p className="empty">Nothing here yet. Add your first task below.</p>
+        <div className="empty-state">
+          Nothing in {areaOf(area).label}{sub ? ` · ${subLabel(area, sub)}` : ''} yet.<br />
+          <span className="hint">Add your first task below.</span>
+        </div>
       )}
 
       {groups.map(g => g.rows.length > 0 && (

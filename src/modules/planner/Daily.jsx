@@ -51,7 +51,10 @@ export function Daily({ ctx, planner, checks = [], onEdit }) {
 
       <h3 className="section-h">Your dailies {fixed.length > 0 && <span className="hint">({fixed.length})</span>}</h3>
       {fixed.length === 0 && checks.length === 0 && (
-        <p className="empty">None yet. Add the things you want to do every single day.</p>
+        <div className="empty-state">
+          None yet.<br />
+          <span className="hint">Add the things you want to do every single day.</span>
+        </div>
       )}
 
       <ul className="list">
