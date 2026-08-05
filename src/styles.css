@@ -810,6 +810,9 @@ body {
 [data-theme="light"] .task,
 [data-theme="light"] .card,
 [data-theme="light"] .settings,
+[data-theme="light"] .week-row,
+[data-theme="light"] .plang-row,
+[data-theme="light"] .habit-row,
 [data-theme="light"] .cal-day {
   background: var(--panel);
   box-shadow: var(--elev-1);

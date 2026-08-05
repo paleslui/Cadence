@@ -108,6 +108,10 @@ All in `styles.css` under PRIMITIVES; every screen builds from these.
 | `.sheet-*` | the bottom action sheet (via `ActionSheet.jsx`) |
 | `.alert-strip` | one-decision prompt with a single `.btn.tiny` |
 | `.statusline` / `.hint` / `.empty` / `.badge` | status prose |
+| `.empty-state` | the considered nothing: dashed card for feeds with no rows |
+| `.stack` | vertical card rhythm (Settings and friends), 14px gap |
+| `.stats` / `.stat` | a row of headline figures — mono label over mono number |
+| `.screen-enter` | screen entrance (settle-in, `--t-med`; nothing under reduced motion) |
 | `.lvl lvl-*` | the seven-tone word-level badge (colour from `currentColor`) |
 
 ## Adding a surface
