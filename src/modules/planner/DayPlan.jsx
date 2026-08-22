@@ -80,15 +80,33 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate
       });
   }, [items, planKey, scheduled, filter]);
 
+  // In 1-3-5 the plan has three slots (big 1 / medium 3 / small 5). A task goes
+  // into the slot you've tapped in the chip row; if you haven't tapped one, we
+  // fall back to the first slot that still has room, so the add button always
+  // does something sensible rather than sitting dead.
+  const firstOpenSlot = () =>
+    Object.keys(SLOTS).find(s => canPlan(items, planKey, '135', s)) || null;
+
   async function addToPlan(item) {
-    if (settings.method === 'ivy') await plan(item.id, planKey, { rank: counts.total + 1 });
-    else await plan(item.id, planKey, { slot: picking });
+    if (settings.method === 'ivy') {
+      await plan(item.id, planKey, { rank: counts.total + 1 });
+    } else {
+      const slot = (picking && canPlan(items, planKey, '135', picking))
+        ? picking
+        : firstOpenSlot();
+      if (!slot) return;              // every slot full — nothing to do
+      await plan(item.id, planKey, { slot });
+    }
     setPicking(null);
   }
 
+  // Whether the add buttons are live. Ivy: any room in the six. 1-3-5: room in
+  // the slot you've picked, or — when you haven't picked one — room in ANY slot
+  // (the button then picks the slot for you). This is what makes "pick slot"
+  // clickable; gating it on a slot already being picked was the deadlock.
   const allowed = settings.method === 'ivy'
     ? canPlan(items, planKey, 'ivy')
-    : !!picking && canPlan(items, planKey, '135', picking);
+    : (picking ? canPlan(items, planKey, '135', picking) : !!firstOpenSlot());
 
   return (
     <div className="today">
@@ -249,8 +267,11 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate
             onToggle={() => toggle(it.id, planKey)}
             onOpen={() => onEdit(it)}
             right={
-              <button className="btn tiny" disabled={!allowed} onClick={() => addToPlan(it)}>
-                {settings.method === '135' && !picking ? 'pick slot' : '+'}
+              <button className="btn tiny" disabled={!allowed} onClick={() => addToPlan(it)}
+                title={settings.method === '135' && !picking
+                  ? `Add to the ${firstOpenSlot() || ''} slot`
+                  : 'Add to plan'}>
+                {settings.method === '135' && !picking ? `+ ${firstOpenSlot() || ''}` : '+'}
               </button>
             }
           />
