@@ -25,7 +25,8 @@ export function ActionSheet({ title, subtitle, actions, onClose }) {
             <li key={a.id}>
               <button
                 className={'sheet-action' + (a.danger ? ' danger' : '')}
-                onClick={async () => { onClose(); await a.run(); }}
+                disabled={a.disabled}
+                onClick={async () => { if (a.disabled) return; onClose(); await a.run(); }}
               >
                 <span className="sheet-label">{a.label}</span>
                 {a.hint && <span className="sheet-hint">{a.hint}</span>}

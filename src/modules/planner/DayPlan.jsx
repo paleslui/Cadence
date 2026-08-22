@@ -45,7 +45,7 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate
   const { items, settings, toggle, plan, unplan, setMethod } = planner;
   const day = fromKey(planKey);
   const isToday = planKey === dateKey();
-  const [picking, setPicking] = useState(null);
+  const [slotFor, setSlotFor] = useState(null);   // 1-3-5: task awaiting a slot choice
   const [filter, setFilter] = useState('all');   // 'all' | 'A'..'E'
   const [carryNote, setCarryNote] = useState('');
   const [menuFor, setMenuFor] = useState(null);   // item whose ⋯ menu is open
@@ -80,33 +80,26 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate
       });
   }, [items, planKey, scheduled, filter]);
 
-  // In 1-3-5 the plan has three slots (big 1 / medium 3 / small 5). A task goes
-  // into the slot you've tapped in the chip row; if you haven't tapped one, we
-  // fall back to the first slot that still has room, so the add button always
-  // does something sensible rather than sitting dead.
-  const firstOpenSlot = () =>
-    Object.keys(SLOTS).find(s => canPlan(items, planKey, '135', s)) || null;
+  // In 1-3-5 the plan has three slots (big 1 / medium 3 / small 5). Tapping +
+  // on a task opens a chooser so you place it in whichever slot you want — no
+  // forced big→medium→small order. `slotFor` holds the task being placed.
+  const slotOpen = slot => canPlan(items, planKey, '135', slot);
+  const anySlotOpen = Object.keys(SLOTS).some(slotOpen);
 
-  async function addToPlan(item) {
+  async function addToPlan(item, slot) {
     if (settings.method === 'ivy') {
       await plan(item.id, planKey, { rank: counts.total + 1 });
     } else {
-      const slot = (picking && canPlan(items, planKey, '135', picking))
-        ? picking
-        : firstOpenSlot();
-      if (!slot) return;              // every slot full — nothing to do
+      if (!slot || !slotOpen(slot)) return;
       await plan(item.id, planKey, { slot });
     }
-    setPicking(null);
   }
 
-  // Whether the add buttons are live. Ivy: any room in the six. 1-3-5: room in
-  // the slot you've picked, or — when you haven't picked one — room in ANY slot
-  // (the button then picks the slot for you). This is what makes "pick slot"
-  // clickable; gating it on a slot already being picked was the deadlock.
+  // Add buttons are live when there's room: any of the six in Ivy, any slot in
+  // 1-3-5 (the chooser then handles which).
   const allowed = settings.method === 'ivy'
     ? canPlan(items, planKey, 'ivy')
-    : (picking ? canPlan(items, planKey, '135', picking) : !!firstOpenSlot());
+    : anySlotOpen;
 
   return (
     <div className="today">
@@ -219,7 +212,8 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate
                 onToggle={() => toggle(it.id, planKey)}
                 onOpen={() => onEdit(it)}
                 right={!isDone(it, planKey) && (
-                  <button className="btn tiny" disabled={!allowed} onClick={() => addToPlan(it)}
+                  <button className="btn tiny" disabled={!allowed}
+                    onClick={() => settings.method === '135' ? setSlotFor(it) : addToPlan(it)}
                     title="Add to this day’s plan">+</button>
                 )}
               />
@@ -243,18 +237,6 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate
           );
         })}
       </div>
-      {settings.method === '135' && (
-        <div className="chips">
-          {Object.keys(SLOTS).map(slot => (
-            <button
-              key={slot}
-              className={'chip' + (picking === slot ? ' on' : '')}
-              disabled={!canPlan(items, planKey, '135', slot)}
-              onClick={() => setPicking(picking === slot ? null : slot)}
-            >{slot} {counts[slot]}/{SLOTS[slot]}</button>
-          ))}
-        </div>
-      )}
       {candidates.length === 0 && (
         <p className="empty">
           {filter === 'all' ? 'No open tasks. Add some in Lists.' : `Nothing in ${filter} right now.`}
@@ -267,12 +249,9 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate
             onToggle={() => toggle(it.id, planKey)}
             onOpen={() => onEdit(it)}
             right={
-              <button className="btn tiny" disabled={!allowed} onClick={() => addToPlan(it)}
-                title={settings.method === '135' && !picking
-                  ? `Add to the ${firstOpenSlot() || ''} slot`
-                  : 'Add to plan'}>
-                {settings.method === '135' && !picking ? `+ ${firstOpenSlot() || ''}` : '+'}
-              </button>
+              <button className="btn tiny" disabled={!allowed}
+                onClick={() => settings.method === '135' ? setSlotFor(it) : addToPlan(it)}
+                title={settings.method === '135' ? 'Choose a slot' : 'Add to plan'}>+</button>
             }
           />
         ))}
@@ -281,6 +260,24 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate
       <button className="btn primary wide" onClick={() => onAdd({ date: planKey })}>
         + New task on {isToday ? 'today' : dayLabel(planKey)}
       </button>
+
+      {slotFor && (
+        <ActionSheet
+          title={slotFor.title}
+          subtitle="Which slot?"
+          onClose={() => setSlotFor(null)}
+          actions={Object.keys(SLOTS).map(slot => {
+            const open = slotOpen(slot);
+            return {
+              id: slot,
+              label: slot.charAt(0).toUpperCase() + slot.slice(1),
+              hint: open ? `${counts[slot]}/${SLOTS[slot]} used` : `full · ${SLOTS[slot]}/${SLOTS[slot]}`,
+              disabled: !open,
+              run: async () => { if (open) await addToPlan(slotFor, slot); }
+            };
+          })}
+        />
+      )}
 
       {menuFor && (
         <ActionSheet
