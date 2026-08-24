@@ -602,6 +602,17 @@ body {
   border-bottom: 2px solid var(--accent); color: var(--muted); white-space: pre; }
 .cloze-gap.filled { color: var(--ink); font-weight: 600; white-space: normal; }
 
+/* Prompt clue — the meaning shown before you answer in Type/Cloze, so a gapped
+   sentence tests which word belongs rather than which sentence you've memorised.
+   Quiet by design: it constrains, it doesn't compete with the sentence above. */
+.prompt-clue { margin: 12px 0 2px; padding: 10px 14px; border: 1px solid var(--line);
+  border-radius: var(--r-sm, 10px); background: color-mix(in srgb, var(--panel) 60%, transparent); }
+.clue-label { display: block; font-family: var(--mono); font-size: 10px; letter-spacing: .14em;
+  text-transform: uppercase; color: var(--muted); margin-bottom: 3px; }
+.clue-def { margin: 0; font-size: 15px; line-height: 1.4; color: var(--ink); }
+.clue-gloss { margin: 5px 0 0; font-size: 13px; color: var(--muted); }
+.clue-lang { font-family: var(--mono); font-size: 10px; color: var(--muted); opacity: .8; }
+
 /* Learn: the teaching mode. Both faces borrow their furniture — the front is
    the flashcard, the back is the cloze prompt — so only the flip affordance
    and the gentler miss are Learn's own. The miss keeps the language's accent

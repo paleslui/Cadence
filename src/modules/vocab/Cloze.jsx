@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ACCENTS, LABELS } from './deck.js';
 import { GAP, buildCloze, judgeTyped } from './games.js';
-import { LevelStep, NotEnough } from './GameSummary.jsx';
+import { LevelStep, NotEnough, PromptClue } from './GameSummary.jsx';
 
 // The sentence with the word cut out of it. A definition tells you what a word
 // means; a sentence tells you where it goes, which is the part that decides
@@ -75,6 +75,8 @@ export function Cloze({ deck, joker, report, onEnd, onExit }) {
           {after}
         </p>
       </div>
+
+      {!verdict && <PromptClue entry={r.entry} answerLang={r.answerLang} />}
 
       <form className="type-form" onSubmit={check}>
         <input
