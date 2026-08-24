@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ACCENTS, LABELS } from './deck.js';
 import { buildTyping, judgeTyped } from './games.js';
-import { LevelStep, NotEnough } from './GameSummary.jsx';
+import { LevelStep, NotEnough, PromptClue } from './GameSummary.jsx';
 
 // Ten words, no options. Recognising the right answer among four is a much
 // smaller thing than producing it, and multiple choice will happily carry a
@@ -72,6 +72,12 @@ export function Type({ deck, joker, report, onEnd, onExit }) {
         <span className={joker ? 'quiz-word' : 'quiz-defprompt'} lang={r.promptLang}>{r.prompt}</span>
         {!joker && <span className="quiz-pos">{r.entry.pos}</span>}
       </div>
+
+      {/* Single-language Type already shows the definition as the prompt, so the
+          word is well constrained. Joker shows a bare word in another language —
+          add the meaning so you're recalling a specific word, not guessing which
+          of several translations was intended. */}
+      {joker && !verdict && <PromptClue entry={r.entry} answerLang={r.answerLang} />}
 
       <form className="type-form" onSubmit={check}>
         <input

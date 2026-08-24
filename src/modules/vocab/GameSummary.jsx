@@ -1,4 +1,4 @@
-import { ACCENTS } from './deck.js';
+import { ACCENTS, glossIn, langsFor, LABELS } from './deck.js';
 import { levelSign, levelTone } from './levels.js';
 import { sessionReport } from './games.js';
 
@@ -67,6 +67,35 @@ export function LevelStep({ step }) {
         </>
       )}
     </span>
+  );
+}
+
+// The clue shown *before* you answer in Type and Cloze. A gapped sentence on its
+// own is under-constrained — many words fit "the ___ was overwhelming" — so
+// without knowing which meaning you're reaching for, the game becomes "remember
+// which word pairs with which sentence" rather than recalling the word. The
+// definition (and, in Joker, the other glosses) is that missing constraint: it
+// pins down the one word that belongs, so the sentence tests placement, not memory.
+export function PromptClue({ entry, answerLang }) {
+  const others = langsFor(entry)
+    .filter(l => l !== entry.lang && l !== answerLang)
+    .map(l => ({ l, g: glossIn(entry, l) }))
+    .filter(x => x.g);
+  return (
+    <div className="prompt-clue">
+      <span className="clue-label">meaning</span>
+      <p className="clue-def" lang={entry.lang}>{entry.def}</p>
+      {others.length > 0 && (
+        <p className="clue-gloss">
+          {others.map((x, k) => (
+            <span key={x.l} lang={x.l}>
+              {k > 0 && ' · '}
+              <span className="clue-lang">{x.l.toUpperCase()}</span> {x.g}
+            </span>
+          ))}
+        </p>
+      )}
+    </div>
   );
 }
 
