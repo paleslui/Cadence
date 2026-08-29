@@ -7,6 +7,7 @@ import { MODULES, getModule } from './modules/index.js';
 import { Dashboard } from './components/Dashboard.jsx';
 import { Settings } from './components/Settings.jsx';
 import { syncNow } from './services/sync.js';
+import { updateWidget } from './services/widget.js';
 import { Icon } from './components/Icons.jsx';
 
 export default function App() {
@@ -60,14 +61,26 @@ export default function App() {
   const runSync = useCallback(async () => {
     const r = await syncNow().catch(() => null);
     if (r?.ok) setDataVersion(v => v + 1);
+    // Even a FAILED sync may have rewritten storage: it merges remote data in
+    // locally before pushing, so an offline/conflicted push still leaves new
+    // ticks behind. dataVersion only moves on success (in-app views reload on
+    // the next natural refresh), but the widget would otherwise show the
+    // pre-merge state until the next open — so it re-reads after every attempt.
+    updateWidget().catch(() => {});
     return r;
   }, []);
 
   // Sync when the app starts and whenever it comes back to the foreground —
-  // the two moments the other device is most likely to have moved on.
+  // the two moments the other device is most likely to have moved on. The
+  // widget snapshot is refreshed at the same moments: on foreground mainly
+  // because the date may have rolled over while the app was backgrounded.
   useEffect(() => {
     runSync();
-    const onVisible = () => { if (document.visibilityState === 'visible') runSync(); };
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      runSync();
+      updateWidget().catch(() => {});
+    };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [runSync]);
@@ -78,6 +91,12 @@ export default function App() {
     const t = setTimeout(() => { runSync(); }, 4000);
     return () => clearTimeout(t);
   }, [refreshKey, runSync]);
+
+  // Home-screen widget: rewrite its plaintext snapshot of today's plan whenever
+  // the data may have moved — on start, right after every edit (refreshKey, no
+  // debounce: a widget lagging behind a tick reads as broken) and after every
+  // sync that rewrote storage (dataVersion). A no-op off Android.
+  useEffect(() => { updateWidget().catch(() => {}); }, [refreshKey, dataVersion]);
 
   // Exact-alarm setting: re-checked whenever the app comes back to the front,
   // since changing it happens in system settings and restarts the app.
