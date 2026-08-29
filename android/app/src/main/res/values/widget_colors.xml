@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget's slice of the Cadence palette (DESIGN.md, dark theme). The
+     widget is deliberately single-theme: it sits on a wallpaper, not in the
+     app, and the warm charcoal card is the identity either way. -->
+<resources>
+    <color name="widget_bg">#16151A</color>      <!-- warm charcoal: the room -->
+    <color name="widget_line">#322F3B</color>    <!-- hairline border -->
+    <color name="widget_ink">#ECE8E1</color>     <!-- primary text -->
+    <color name="widget_muted">#9A94A3</color>   <!-- secondary / done -->
+    <color name="widget_brass">#E0A458</color>   <!-- the identity colour -->
+</resources>
