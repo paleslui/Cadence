@@ -4,4 +4,10 @@
     <string name="title_activity_main">Cadence</string>
     <string name="package_name">ch.novusopus.cadence</string>
     <string name="custom_url_scheme">ch.novusopus.cadence</string>
+
+    <!-- Home-screen widget -->
+    <string name="widget_label">Cadence — Today</string>
+    <string name="widget_description">Today’s plan at a glance — tap to open Cadence</string>
+    <string name="widget_empty">No plan for today</string>
+    <string name="widget_label_fallback">Today</string>
 </resources>

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One plan row: done-glyph · title · badge (Ivy position or 1-3-5 letter).
+     The glyph is a plain drawable on purpose — nothing here is interactive
+     this stage; tapping the row opens the app via the provider's template. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_row"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingTop="5dp"
+    android:paddingBottom="5dp">
+
+    <ImageView
+        android:id="@+id/row_tick"
+        android:layout_width="17dp"
+        android:layout_height="17dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/widget_tick_open" />
+
+    <TextView
+        android:id="@+id/row_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginLeft="10dp"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@color/widget_ink"
+        android:textSize="13sp" />
+
+    <TextView
+        android:id="@+id/row_badge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginLeft="8dp"
+        android:fontFamily="monospace"
+        android:gravity="end"
+        android:minWidth="14dp"
+        android:textColor="@color/widget_brass"
+        android:textSize="11sp" />
+</LinearLayout>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget metadata. Every real update is pushed by the app's reloadWidget()
+     broadcast after a snapshot rewrite; the 30-min updatePeriodMillis (the OS
+     floor) is only a resilience net that re-binds the views after a missed
+     broadcast or a launcher restart. It cannot fix a stale DAY — the widget
+     deliberately renders the snapshot's own date label, so after midnight it
+     honestly shows yesterday's plan until the app next runs. The
+     previewLayout (Android 12+) shows the real widget in the picker; the
+     previewImage covers older launchers. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_description"
+    android:initialLayout="@layout/cadence_widget"
+    android:minWidth="250dp"
+    android:minHeight="140dp"
+    android:minResizeWidth="180dp"
+    android:minResizeHeight="110dp"
+    android:previewImage="@drawable/cadence_widget_preview"
+    android:previewLayout="@layout/cadence_widget"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />
