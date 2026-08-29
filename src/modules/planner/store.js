@@ -146,7 +146,9 @@ export function usePlanner(ctx) {
   }, [raw, persist, syncReminder]);
 
   const plan = useCallback(async (id, key, { slot = null, rank = null } = {}) => {
-    await update(id, { planned: key, slot, rank });
+    // Stamp which method placed it: the label survives unplan/replan and is
+    // what keeps carry-over in-method.
+    await update(id, { planned: key, slot, rank, method: slot ? '135' : 'ivy' });
   }, [update]);
 
   const unplan = useCallback(async (id) => {
@@ -178,12 +180,13 @@ export function usePlanner(ctx) {
     return successorOf(it);
   }, [raw, finish]);
 
-  // Move unfinished picks from earlier days onto this one, up to capacity.
+  // Move unfinished picks from earlier days onto this one, each under its own
+  // method. Skipped ones were unplanned back to Lists, so both counts persist.
   const carryOver = useCallback(async (key = dateKey()) => {
-    const res = applyCarryOver(raw, key, settings.method || 'ivy', deviceIdSync());
-    if (res.moved) await persist(res.items);
+    const res = applyCarryOver(raw, key, deviceIdSync());
+    if (res.moved || res.skipped) await persist(res.items);
     return res;
-  }, [raw, settings.method, persist]);
+  }, [raw, persist]);
 
   const setMethod = useCallback(async (method) => {
     await patchSettings({ method });

@@ -101,9 +101,13 @@ export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme
                 const res = await a.run(ctx);
                 const moved = res?.moved ?? 0;
                 const skipped = res?.skipped ?? 0;
+                // `skipped` means: from the other method, sent back to Lists —
+                // carry-over never drops for capacity any more, it overflows.
                 setFlash(moved
-                  ? `Moved ${moved} to today${skipped ? ` — ${skipped} didn’t fit, they’re still in Lists.` : '.'}`
-                  : 'Nothing could be moved — today’s plan is full.');
+                  ? `Moved ${moved} to today${skipped ? ` — ${skipped} from the other method went back to Lists.` : '.'}`
+                  : skipped
+                    ? `${skipped} from the other method went back to Lists.`
+                    : 'Nothing to carry over.');
                 ctx.refresh();
               } catch {
                 setFlash('That didn’t work.');
