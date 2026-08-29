@@ -174,9 +174,13 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate
             className="btn tiny"
             onClick={async () => {
               const res = await planner.carryOver(planKey);
+              // Skipped = the other method's leftovers, sent back to Lists;
+              // same-method ones always land (overflowing rather than dropping).
               setCarryNote(res.moved
-                ? `Moved ${res.moved}${res.skipped ? ` — ${res.skipped} didn’t fit` : ''}.`
-                : 'Plan is already full.');
+                ? `Moved ${res.moved}${res.skipped ? ` — ${res.skipped} from the other method went back to Lists` : ''}.`
+                : res.skipped
+                  ? `${res.skipped} from the other method went back to Lists.`
+                  : 'Nothing to carry over.');
             }}
           >Carry over</button>
         </div>

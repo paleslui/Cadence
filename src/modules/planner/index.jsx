@@ -231,9 +231,8 @@ async function alerts(ctx) {
     action: 'Carry over',
     run: async (c) => {
       const all = (await c.storage.get('planner.items', [])) || [];
-      const settings = (await c.storage.get('planner.settings', {})) || {};
-      const res = applyCarryOver(all, dateKey(), settings.method || 'ivy');
-      if (res.moved) await c.storage.set('planner.items', res.items);
+      const res = applyCarryOver(all, dateKey());
+      if (res.moved || res.skipped) await c.storage.set('planner.items', res.items);
       return res;
     }
   }];

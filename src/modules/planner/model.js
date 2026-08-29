@@ -123,6 +123,7 @@ export function newItem(partial = {}) {
     planned: null,       // 'YYYY-MM-DD' this item is on the daily plan for
     slot: null,          // '135' slot: big | medium | small
     rank: null,          // Ivy Lee order 1..6
+    method: null,        // 'ivy' | '135' — which method last placed it on a plan
     order: 0,            // manual ordering (fixed dailies)
     completions: {},     // { 'YYYY-MM-DD': true }
     createdAt: now,
@@ -349,7 +350,8 @@ export function plannedFor(items, key) {
 }
 
 export function planCounts(items, key) {
-  const plan = items.filter(it => it.planned === key);
+  // isLive: a tombstoned task must not keep occupying a slot it can't render in.
+  const plan = items.filter(it => isLive(it) && it.planned === key);
   return {
     total: plan.length,
     big: plan.filter(i => i.slot === 'big').length,
@@ -372,6 +374,46 @@ export function planFull(items, key, method) {
   return c.big >= SLOTS.big && c.medium >= SLOTS.medium && c.small >= SLOTS.small;
 }
 
+// --- which method a plan is in ---------------------------------------------
+
+// A task belongs to the method it was planned under. The explicit `method`
+// stamp (written whenever an item is placed on a plan) is authoritative; items
+// from before the stamp existed fall back to whichever positional field they
+// carry. Slot wins over rank for the same reason as in activeMethod.
+export function methodOfItem(item) {
+  if (!item) return null;
+  if (item.method === 'ivy' || item.method === '135') return item.method;
+  if (item.slot) return '135';
+  if (item.rank != null) return 'ivy';
+  return null;
+}
+
+// The method a day's plan is in — derived from the tasks on it, not a setting,
+// so two devices can't disagree about it. Any slotted task makes the day 1-3-5;
+// otherwise any ranked task makes it Ivy. (A task with both fields is data
+// corruption; preferring slot keeps the answer deterministic.) An empty plan
+// has no method yet — either is available.
+export function activeMethod(items, key) {
+  const plan = (items || []).filter(i => isLive(i) && i.planned === key);
+  if (plan.some(i => i.slot)) return '135';
+  if (plan.some(i => i.rank != null)) return 'ivy';
+  const stamped = plan.find(i => i.method === 'ivy' || i.method === '135');
+  return stamped ? stamped.method : null;
+}
+
+// True when the day already holds tasks under the *other* method. The UI turns
+// this into a lock on the segment; the model just answers the question.
+export function methodLocked(items, key, method) {
+  const active = activeMethod(items, key);
+  return active != null && active !== method;
+}
+
+// The letter a 1-3-5 task wears (B / M / S). Never an empty string: a task
+// that somehow has no slot gets a neutral dot rather than a blank badge.
+export function slotLetter(item) {
+  return item && item.slot ? item.slot[0].toUpperCase() : '·';
+}
+
 // --- carry-over ------------------------------------------------------------
 
 // Items that were planned for an earlier day and never finished. The whole point
@@ -385,37 +427,51 @@ export function unfinishedBefore(items, key = dateKey()) {
       || byPriority(a, b));
 }
 
-// Move those leftovers onto `key`, respecting the method's capacity — carrying
-// ten tasks into a six-task plan would defeat the constraint that makes Ivy Lee
-// work. Anything that doesn't fit stays put and is reported, not dropped: it's
-// still in Lists, just not on today's plan.
-export function applyCarryOver(items, key = dateKey(), method = 'ivy', deviceId = null) {
+// Move those leftovers onto `key` — each under its OWN method, not a global
+// one. An Ivy leftover comes back ranked; a 1-3-5 leftover returns to the slot
+// it held. One day holds one method, so if leftovers from both exist (possible
+// across an old method switch), only one side moves: the method the target day
+// is already in wins, or — on an empty day — the most recent leftover day's.
+// The other side goes back to Lists (unplanned) and is reported as skipped:
+// visible and replannable there, never dropped, never silently converted.
+// Same-method leftovers are never dropped either — if they somehow exceed the
+// nominal caps they overflow visibly rather than vanish.
+export function applyCarryOver(items, key = dateKey(), deviceId = null) {
   const pending = unfinishedBefore(items, key);
   if (!pending.length) return { items, moved: 0, skipped: 0 };
 
+  let target = activeMethod(items, key);
+  if (!target) {
+    const lastDay = pending[pending.length - 1].planned;
+    const recent = pending.filter(p => p.planned === lastDay);
+    target = recent.some(p => methodOfItem(p) === '135') ? '135' : 'ivy';
+  }
+
   const counts = planCounts(items, key);
-  let nextRank = Math.max(0, ...items.filter(i => i.planned === key).map(i => i.rank ?? 0)) + 1;
+  let nextRank = Math.max(0, ...items.filter(i => isLive(i) && i.planned === key).map(i => i.rank ?? 0)) + 1;
   const patches = new Map();
+  let skipped = 0;
 
   for (const it of pending) {
-    if (method === 'ivy') {
-      if (counts.total >= 6) break;
-      counts.total++;
-      patches.set(it.id, { planned: key, rank: nextRank++, slot: null });
+    const m = methodOfItem(it) || target; // an unlabelled leftover joins the day
+    if (m !== target) {
+      patches.set(it.id, { planned: null, slot: null, rank: null });
+      skipped++;
+    } else if (target === 'ivy') {
+      patches.set(it.id, { planned: key, rank: nextRank++, slot: null, method: 'ivy' });
     } else {
-      const order = ['big', 'medium', 'small'];
-      // Keep the size it was given before, if that slot still has room.
-      const slot = (it.slot && counts[it.slot] < SLOTS[it.slot])
-        ? it.slot
-        : order.find(sName => counts[sName] < SLOTS[sName]);
-      if (!slot) break;
+      // The slot it held; one somehow without a slot takes the first with
+      // room, or overflows into small — never dropped.
+      const slot = it.slot
+        || Object.keys(SLOTS).find(s => counts[s] < SLOTS[s])
+        || 'small';
       counts[slot]++;
-      patches.set(it.id, { planned: key, slot, rank: null });
+      patches.set(it.id, { planned: key, slot, rank: null, method: '135' });
     }
   }
 
   const next = items.map(i => (patches.has(i.id) ? touch({ ...i, ...patches.get(i.id) }, deviceId) : i));
-  return { items: next, moved: patches.size, skipped: pending.length - patches.size };
+  return { items: next, moved: patches.size - skipped, skipped };
 }
 
 export function sortPlan(items, method) {
@@ -424,5 +480,7 @@ export function sortPlan(items, method) {
     return list.sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || byPriority(a, b));
   }
   const order = { big: 0, medium: 1, small: 2 };
+  // `?? 9`: a task somehow without a slot sorts last but stays on the list —
+  // visible, with a neutral badge from slotLetter, never silently missing.
   return list.sort((a, b) => (order[a.slot] ?? 9) - (order[b.slot] ?? 9) || byPriority(a, b));
 }
