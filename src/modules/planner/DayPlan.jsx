@@ -4,9 +4,10 @@ import { useMemo, useRef, useState } from 'react';
 import { ActionSheet } from '../../components/ActionSheet.jsx';
 import { SwitchFlow } from './SwitchFlow.jsx';
 import {
-  METHODS, SLOTS, accentFor, activeMethod, areaOf, byPriority, byTime, canPlan,
-  dateKey, dayLabel, dueStatus, fixedItems, fromKey, isDone, isFixed, itemsOnDate,
-  planCounts, slotLetter, sortPlan, subLabel, unfinishedBefore
+  AREAS, METHODS, SLOTS, accentFor, activeMethod, areaOf, byPriority, byTime,
+  canPlan, dateKey, dayLabel, dueStatus, filterCandidates, fixedItems, fromKey,
+  isDone, isFixed, itemsOnDate, planCounts, slotLetter, sortPlan, subLabel,
+  unfinishedBefore
 } from './model.js';
 
 function DueBadge({ item, planKey }) {
@@ -47,7 +48,8 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate
   const day = fromKey(planKey);
   const isToday = planKey === dateKey();
   const [slotFor, setSlotFor] = useState(null);   // 1-3-5: task awaiting a slot choice
-  const [filter, setFilter] = useState('all');   // 'all' | 'A'..'E'
+  const [areaFilter, setAreaFilter] = useState('all'); // 'all' | an area id
+  const [query, setQuery] = useState('');         // candidate search
   const [carryNote, setCarryNote] = useState('');
   const [menuFor, setMenuFor] = useState(null);   // item whose ⋯ menu is open
   const [switching, setSwitching] = useState(null); // guided method-switch flow state
@@ -73,20 +75,27 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate
     [items, planKey]
   );
 
-  // Candidates for the plan — nothing that's already shown above. 'all' hides
-  // E (eliminate) since it's meant to be dropped; picking E explicitly shows it.
-  const candidates = useMemo(() => {
+  // The pickable pool — nothing that's already shown above, and E (eliminate)
+  // stays hidden: it's meant to be dropped, and Lists is where it's managed.
+  const pool = useMemo(() => {
     const shown = new Set(scheduled.map(i => i.id));
-    return items
-      .filter(i => !isFixed(i) && i.planned !== planKey && !isDone(i, planKey) && !shown.has(i.id))
-      .filter(i => (filter === 'all' ? i.priority !== 'E' : i.priority === filter))
-      .sort((a, b) => {
-        // Overdue relative to this day floats to the top — it's the most likely pick.
-        const da = dueStatus(a, planKey) === 'overdue' ? 0 : 1;
-        const db = dueStatus(b, planKey) === 'overdue' ? 0 : 1;
-        return da - db || byPriority(a, b);
-      });
-  }, [items, planKey, scheduled, filter]);
+    return items.filter(i =>
+      !isFixed(i) && i.planned !== planKey && !isDone(i, planKey)
+      && !shown.has(i.id) && i.priority !== 'E');
+  }, [items, planKey, scheduled]);
+
+  // Search narrows first, then the area chip; the chips count the searched
+  // pool, so a chip always says how many rows picking it would show.
+  const searched = useMemo(() => filterCandidates(pool, { query }), [pool, query]);
+  const candidates = useMemo(
+    () => filterCandidates(searched, { area: areaFilter }).sort((a, b) => {
+      // Overdue relative to this day floats to the top — it's the most likely pick.
+      const da = dueStatus(a, planKey) === 'overdue' ? 0 : 1;
+      const db = dueStatus(b, planKey) === 'overdue' ? 0 : 1;
+      return da - db || byPriority(a, b);
+    }),
+    [searched, areaFilter, planKey]
+  );
 
   // In 1-3-5 the plan has three slots (big 1 / medium 3 / small 5). Tapping +
   // on a task opens a chooser so you place it in whichever slot you want — no
@@ -314,23 +323,35 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate
       )}
 
       <h3 className="section-h">Add to plan</h3>
+      <input
+        className="search"
+        value={query}
+        onChange={e => setQuery(e.target.value)}
+        placeholder="Search tasks…"
+        autoCapitalize="off"
+      />
       <div className="chips filter-chips">
-        {['all', 'A', 'B', 'C', 'D', 'E'].map(f => {
-          const n = f === 'all'
-            ? items.filter(i => !isFixed(i) && i.planned !== planKey && !isDone(i, planKey) && i.priority !== 'E').length
-            : items.filter(i => !isFixed(i) && i.planned !== planKey && !isDone(i, planKey) && i.priority === f).length;
+        {[{ id: 'all', label: 'All' }, ...AREAS].map(a => {
+          const n = a.id === 'all' ? searched.length : searched.filter(i => i.area === a.id).length;
           return (
             <button
-              key={f}
-              className={'chip' + (filter === f ? ' on' : '')}
-              onClick={() => setFilter(f)}
-            >{f === 'all' ? 'All' : f} <span className="chip-count">{n}</span></button>
+              key={a.id}
+              className={'chip' + (areaFilter === a.id ? ' on' : '')}
+              style={a.accent ? { '--chip': a.accent } : undefined}
+              onClick={() => setAreaFilter(a.id)}
+            >{a.label} <span className="chip-count">{n}</span></button>
           );
         })}
       </div>
       {candidates.length === 0 && (
         <p className="empty">
-          {filter === 'all' ? 'No open tasks. Add some in Lists.' : `Nothing in ${filter} right now.`}
+          {areaFilter !== 'all' && searched.length > 0
+            // The area chip is what emptied the list — the counts above show
+            // other areas still match, so don't blame the search.
+            ? `Nothing in ${areaOf(areaFilter).label}${query.trim() ? ' matches' : ' right now'}.`
+            : query.trim()
+              ? 'Nothing matches your search.'
+              : 'No open tasks. Add some in Lists.'}
         </p>
       )}
       <ul className="list compact">

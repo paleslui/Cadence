@@ -277,6 +277,16 @@ export function dueStatus(item, planKey) {
   return item.date < planKey ? 'overdue' : 'future';
 }
 
+// Candidate filtering for the Today tab's picker: a case-insensitive title
+// search and an area chip. Pure so it's testable; the caller applies its own
+// sort afterwards — search, area filter and sort all compose.
+export function filterCandidates(items, { query = '', area = 'all' } = {}) {
+  const q = (query || '').trim().toLowerCase();
+  return (items || []).filter(i =>
+    (area === 'all' || i.area === area) &&
+    (!q || (i.title || '').toLowerCase().includes(q)));
+}
+
 export function byPriority(a, b) {
   const p = 'ABCDE';
   const d = p.indexOf(a.priority) - p.indexOf(b.priority);
