@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { makeId } from '../../services/scheduler.js';
 import {
-  addDays, applyCarryOver, dateKey, isDone, liveItems, newItem, plannedAlarms,
-  successorOf, toggleDone, tombstone, touch
+  addDays, applyCarryOver, convertPlan, dateKey, isDone, liveItems, newItem,
+  plannedAlarms, successorOf, toggleDone, tombstone, touch
 } from './model.js';
 import { deviceIdSync, warmDeviceId } from '../../services/device.js';
 
@@ -192,5 +192,13 @@ export function usePlanner(ctx) {
     await patchSettings({ method });
   }, [patchSettings]);
 
-  return { ready, items, raw, settings, add, update, remove, toggle, finish, mutate, plan, unplan, carryOver, setMethod, patchSettings };
+  // Convert a whole day's plan to the other method in ONE persisted batch —
+  // the guided switch must never leave a half-converted plan on screen.
+  const convert = useCallback(async (key, toMethod, choices = null) => {
+    const res = convertPlan(raw, key, toMethod, choices, deviceIdSync());
+    if (res.kept || res.unplanned) await persist(res.items);
+    return res;
+  }, [raw, persist]);
+
+  return { ready, items, raw, settings, add, update, remove, toggle, finish, mutate, plan, unplan, carryOver, convert, setMethod, patchSettings };
 }

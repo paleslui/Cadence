@@ -1,11 +1,12 @@
 // modules/planner/DayPlan.jsx — the plan for ONE day. Used for today and, via the
 // calendar, for any other day: the same Ivy Lee / 1-3-5 picker, date-parameterised.
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ActionSheet } from '../../components/ActionSheet.jsx';
+import { SwitchFlow } from './SwitchFlow.jsx';
 import {
-  METHODS, SLOTS, accentFor, areaOf, byPriority, byTime, canPlan, dateKey, dayLabel,
-  dueStatus, fixedItems, fromKey, isDone, isFixed, itemsOnDate, planCounts,
-  sortPlan, subLabel, unfinishedBefore
+  METHODS, SLOTS, accentFor, activeMethod, areaOf, byPriority, byTime, canPlan,
+  dateKey, dayLabel, dueStatus, fixedItems, fromKey, isDone, isFixed, itemsOnDate,
+  planCounts, slotLetter, sortPlan, subLabel, unfinishedBefore
 } from './model.js';
 
 function DueBadge({ item, planKey }) {
@@ -49,12 +50,19 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate
   const [filter, setFilter] = useState('all');   // 'all' | 'A'..'E'
   const [carryNote, setCarryNote] = useState('');
   const [menuFor, setMenuFor] = useState(null);   // item whose ⋯ menu is open
+  const [switching, setSwitching] = useState(null); // guided method-switch flow state
+
+  // The day's method comes from its tasks; the setting only decides what an
+  // EMPTY day starts in. Two devices can therefore never disagree about a
+  // planned day, whatever their local settings say.
+  const active = activeMethod(items, planKey);
+  const method = active ?? (settings.method || 'ivy');
 
   const fixed = useMemo(() => fixedItems(items), [items]);
   const leftovers = useMemo(() => unfinishedBefore(items, planKey), [items, planKey]);
   const planned = useMemo(
-    () => sortPlan(items.filter(i => i.planned === planKey), settings.method),
-    [items, planKey, settings.method]
+    () => sortPlan(items.filter(i => i.planned === planKey), method),
+    [items, planKey, method]
   );
   const counts = planCounts(items, planKey);
 
@@ -87,7 +95,7 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate
   const anySlotOpen = Object.keys(SLOTS).some(slotOpen);
 
   async function addToPlan(item, slot) {
-    if (settings.method === 'ivy') {
+    if (method === 'ivy') {
       await plan(item.id, planKey, { rank: counts.total + 1 });
     } else {
       if (!slot || !slotOpen(slot)) return;
@@ -97,9 +105,85 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate
 
   // Add buttons are live when there's room: any of the six in Ivy, any slot in
   // 1-3-5 (the chooser then handles which).
-  const allowed = settings.method === 'ivy'
+  const allowed = method === 'ivy'
     ? canPlan(items, planKey, 'ivy')
     : anySlotOpen;
+
+  // On a touch app a double-tap is routine, and between two flow steps the
+  // same button position belongs to the NEXT task — one echo tap could slot a
+  // task unseen or even commit the whole conversion. Every step transition
+  // arms this stamp, and taps (or the cancel the sheet fires before an action
+  // runs) inside the window are swallowed.
+  const switchGuard = useRef(0);
+  function armGuard() { switchGuard.current = Date.now(); }
+  function guardTap() {
+    if (Date.now() - switchGuard.current < 300) return false;
+    armGuard();
+    return true;
+  }
+  function cancelSwitch() {
+    if (Date.now() - switchGuard.current < 300) return; // a double-tap's echo
+    setSwitching(null);
+  }
+
+  // Tapping the active method does nothing. Tapping the other one switches
+  // instantly while the plan is empty; with tasks on it, it starts the guided
+  // conversion — every OPEN task re-placed by hand, nothing silent, nothing
+  // lost. Finished tasks convert automatically and stay on the day (the week
+  // review counts them by `planned`), so the flow never asks about them.
+  async function tapMethod(id) {
+    if (id === method) return;
+    if (active == null) { await setMethod(id); return; }
+    const open = planned.filter(t => !isDone(t, planKey));
+    if (id === '135') {
+      if (!open.length) {
+        await planner.convert(planKey, '135');
+        await setMethod('135');
+        return;
+      }
+      armGuard();
+      setSwitching({ to: '135', tasks: sortPlan(open, 'ivy'), idx: 0, choices: {} });
+    } else {
+      const ordered = sortPlan(open, '135');
+      if (ordered.length <= 6) {
+        // Six or fewer convert straight over, slot order becoming the ranking.
+        await planner.convert(planKey, 'ivy', ordered.map(t => t.id));
+        await setMethod('ivy');
+      } else {
+        armGuard();
+        setSwitching({ to: 'ivy', tasks: ordered, keep: ordered.slice(0, 6).map(t => t.id) });
+      }
+    }
+  }
+
+  async function chooseSlot(taskId, slot) {
+    const s = switching;
+    if (!s || !guardTap()) return;
+    const choices = { ...s.choices, [taskId]: slot };
+    if (s.idx + 1 < s.tasks.length) {
+      setSwitching({ ...s, idx: s.idx + 1, choices });
+    } else {
+      setSwitching(null);
+      await planner.convert(planKey, '135', choices);
+      await setMethod('135');
+    }
+  }
+
+  function toggleKeep(taskId) {
+    const s = switching;
+    if (!s) return;
+    const keep = s.keep.includes(taskId) ? s.keep.filter(k => k !== taskId) : [...s.keep, taskId];
+    setSwitching({ ...s, keep });
+  }
+
+  async function confirmKeep() {
+    const s = switching;
+    if (!s || !guardTap()) return;
+    setSwitching(null);
+    // Ranks follow the slot order however the six were tapped together.
+    await planner.convert(planKey, 'ivy', s.tasks.filter(t => s.keep.includes(t.id)).map(t => t.id));
+    await setMethod('ivy');
+  }
 
   return (
     <div className="today">
@@ -107,14 +191,17 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate
         {METHODS.map(m => (
           <button
             key={m.id}
-            className={'seg' + (settings.method === m.id ? ' on' : '')}
-            onClick={() => setMethod(m.id)}
+            className={'seg' + (method === m.id ? ' on' : '') + (active != null && active !== m.id ? ' locked' : '')}
+            onClick={() => tapMethod(m.id)}
           >{m.label}</button>
         ))}
       </div>
-      <p className="hint">{METHODS.find(m => m.id === settings.method)?.hint}</p>
+      <p className="hint">
+        {METHODS.find(m => m.id === method)?.hint}
+        {active != null && ` — tap ${METHODS.find(m => m.id !== method)?.label} to convert the plan`}
+      </p>
 
-      {settings.method === 'ivy' ? (
+      {method === 'ivy' ? (
         <div className="meter">
           {Array.from({ length: 6 }, (_, i) => (
             <span key={i} className={'pip' + (i < counts.total ? ' on' : '')} />
@@ -197,8 +284,8 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate
             onOpen={() => onEdit(it)}
             right={
               <span className="task-right">
-                {settings.method === 'ivy' && <span className="rank">{i + 1}</span>}
-                {settings.method === '135' && <span className="rank slot">{it.slot?.[0]?.toUpperCase()}</span>}
+                {method === 'ivy' && <span className="rank">{i + 1}</span>}
+                {method === '135' && <span className="rank slot">{slotLetter(it)}</span>}
                 <button className="btn tiny menu-btn" onClick={() => setMenuFor(it)} aria-label="More">⋯</button>
               </span>
             }
@@ -217,7 +304,7 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate
                 onOpen={() => onEdit(it)}
                 right={!isDone(it, planKey) && (
                   <button className="btn tiny" disabled={!allowed}
-                    onClick={() => settings.method === '135' ? setSlotFor(it) : addToPlan(it)}
+                    onClick={() => method === '135' ? setSlotFor(it) : addToPlan(it)}
                     title="Add to this day’s plan">+</button>
                 )}
               />
@@ -254,8 +341,8 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate
             onOpen={() => onEdit(it)}
             right={
               <button className="btn tiny" disabled={!allowed}
-                onClick={() => settings.method === '135' ? setSlotFor(it) : addToPlan(it)}
-                title={settings.method === '135' ? 'Choose a slot' : 'Add to plan'}>+</button>
+                onClick={() => method === '135' ? setSlotFor(it) : addToPlan(it)}
+                title={method === '135' ? 'Choose a slot' : 'Add to plan'}>+</button>
             }
           />
         ))}
@@ -264,6 +351,16 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate
       <button className="btn primary wide" onClick={() => onAdd({ date: planKey })}>
         + New task on {isToday ? 'today' : dayLabel(planKey)}
       </button>
+
+      {switching && (
+        <SwitchFlow
+          flow={switching}
+          onChoose={chooseSlot}
+          onKeep={toggleKeep}
+          onConfirm={confirmKeep}
+          onCancel={cancelSwitch}
+        />
+      )}
 
       {slotFor && (
         <ActionSheet

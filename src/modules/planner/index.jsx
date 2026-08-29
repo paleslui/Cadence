@@ -10,9 +10,9 @@ import { CalendarView } from './CalendarView.jsx';
 import { WeekReview } from './WeekReview.jsx';
 import { ItemEditor } from './ItemEditor.jsx';
 import {
-  applyCarryOver, dateKey, dayLabel, fixedItems, isDone, isFixed, itemsOnDate,
-  liveItems, plannedFor, sortPlan, successorOf, toggleDone, tombstone, touch,
-  unfinishedBefore
+  activeMethod, applyCarryOver, dateKey, dayLabel, fixedItems, isDone, isFixed,
+  itemsOnDate, liveItems, plannedFor, slotLetter, sortPlan, successorOf,
+  toggleDone, tombstone, touch, unfinishedBefore
 } from './model.js';
 
 const TABS = [
@@ -195,7 +195,8 @@ async function todayChecks(ctx) {
   const items = liveItems((await ctx.storage.get('planner.items', [])) || []);
   const settings = (await ctx.storage.get('planner.settings', {})) || {};
   const key = dateKey();
-  const method = settings.method || 'ivy';
+  // The day's tasks say which method it's in; the setting only covers an empty day.
+  const method = activeMethod(items, key) || settings.method || 'ivy';
 
   const dailies = fixedItems(items).map(i => ({
     id: i.id,
@@ -209,7 +210,7 @@ async function todayChecks(ctx) {
     label: i.title,
     done: isDone(i, key),
     group: 'plan',
-    meta: method === 'ivy' ? String(idx + 1) : (i.slot ? i.slot[0].toUpperCase() : null),
+    meta: method === 'ivy' ? String(idx + 1) : slotLetter(i),
     ...rowControls(i, key)
   }));
 

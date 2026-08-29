@@ -414,6 +414,56 @@ export function slotLetter(item) {
   return item && item.slot ? item.slot[0].toUpperCase() : '·';
 }
 
+// Convert one day's plan to the other method — the pure core of the guided
+// switch. The component only collects `choices`; every placement decision
+// lives (and is tested) here. Nothing is dropped: a task either stays on the
+// plan under the new method or goes back to Lists unplanned.
+//
+// choices, ivy -> 135: { [id]: 'big' | 'medium' | 'small' | 'lists' } — the
+//   slot picked for each task ('lists' sends it back). A task with no entry
+//   is unplanned too: better back in Lists than in a slot nobody chose.
+// choices, 135 -> ivy: an ordered array of ids to KEEP, ranked 1..n in that
+//   order (at most six). Omitted: the whole plan in slot order, trimmed to six.
+export function convertPlan(items, key, toMethod, choices = null, deviceId = null) {
+  const from = toMethod === 'ivy' ? '135' : 'ivy';
+  const plan = sortPlan((items || []).filter(i => isLive(i) && i.planned === key), from);
+  if (!plan.length) return { items, kept: 0, unplanned: 0 };
+
+  // Finished tasks convert automatically and NEVER leave the day — the week
+  // review counts done work by `planned`, so unplanning one would quietly
+  // rewrite history. They take no capacity either: no slot is guessed at
+  // (they wear the neutral badge and sort last), and their ranks trail the
+  // open tasks'. Only OPEN tasks are placed by `choices`.
+  const open = plan.filter(i => !isDone(i, key));
+  const done = plan.filter(i => isDone(i, key));
+
+  const patches = new Map();
+  if (toMethod === '135') {
+    for (const it of open) {
+      const slot = choices ? choices[it.id] : null;
+      if (slot === 'big' || slot === 'medium' || slot === 'small') {
+        patches.set(it.id, { planned: key, slot, rank: null, method: '135' });
+      } else {
+        patches.set(it.id, { planned: null, slot: null, rank: null });
+      }
+    }
+    for (const it of done) patches.set(it.id, { planned: key, slot: null, rank: null, method: '135' });
+  } else {
+    const ids = open.map(i => i.id);
+    const keep = (Array.isArray(choices) && choices.length ? choices.filter(id => ids.includes(id)) : ids)
+      .slice(0, 6);
+    keep.forEach((id, i) => patches.set(id, { planned: key, rank: i + 1, slot: null, method: 'ivy' }));
+    for (const it of open) {
+      if (!patches.has(it.id)) patches.set(it.id, { planned: null, slot: null, rank: null });
+    }
+    done.forEach((it, i) => patches.set(it.id, { planned: key, rank: keep.length + i + 1, slot: null, method: 'ivy' }));
+  }
+
+  const kept = [...patches.values()].filter(p => p.planned === key).length;
+  const next = items.map(i => (patches.has(i.id) ? touch({ ...i, ...patches.get(i.id) }, deviceId) : i));
+  return { items: next, kept, unplanned: patches.size - kept };
+}
+
 // --- carry-over ------------------------------------------------------------
 
 // Items that were planned for an earlier day and never finished. The whole point
