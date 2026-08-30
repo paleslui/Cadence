@@ -19,7 +19,13 @@ function check(name, actual, expected) {
 }
 
 const KEY = '2026-03-04'; // a Wednesday
+// The pre-timestamp completion shape. Still written by no one, still readable:
+// this builder reads planner.items straight out of storage, with no normalize
+// step in between, so old data reaches it unmigrated. The suite below covers
+// both shapes deliberately — see "Completion shapes".
 const doneOn = key => ({ [key]: true });
+const doneAt = (key, at) => ({ [key]: { done: true, at } });
+const notDoneAt = (key, at) => ({ [key]: { done: false, at } });
 
 // --- Ivy day ---------------------------------------------------------------
 {
@@ -107,6 +113,29 @@ const doneOn = key => ({ [key]: true });
   console.log('Legacy day');
   check('setting decides the method', snap.method, '135');
   check('slotless badge is the neutral dot', snap.tasks[0].badge, '·');
+}
+
+// --- completion shapes -----------------------------------------------------
+//
+// The widget path is the one that never passes through a normalize boundary,
+// so the builder has to read both shapes correctly — and in particular must
+// not fall for the trap that `{ done: false }` is a truthy object. A row the
+// user un-ticked showing as done on the home screen would be the old
+// resurrection bug wearing a different hat.
+{
+  const T = '2026-03-04T08:15:00.000Z';
+  const items = [
+    newItem({ id: 's-legacy', title: 'Legacy tick', planned: KEY, rank: 1, method: 'ivy', repeat: 'daily', completions: doneOn(KEY) }),
+    newItem({ id: 's-done', title: 'New-shape tick', planned: KEY, rank: 2, method: 'ivy', repeat: 'daily', completions: doneAt(KEY, T) }),
+    newItem({ id: 's-undone', title: 'Explicitly un-ticked', planned: KEY, rank: 3, method: 'ivy', repeat: 'daily', completions: notDoneAt(KEY, T) }),
+    newItem({ id: 's-oneoff', title: 'One-off un-ticked', planned: KEY, rank: 4, method: 'ivy', completions: notDoneAt('2026-03-01', T) }),
+    newItem({ id: 's-empty', title: 'Never touched', planned: KEY, rank: 5, method: 'ivy', repeat: 'daily', completions: {} })
+  ];
+  const snap = buildWidgetSnapshot(items, { method: 'ivy' }, KEY);
+  console.log('Completion shapes');
+  check('both shapes read as done, and neither un-tick does',
+    snap.tasks.map(t => t.done), [true, true, false, false, false]);
+  check('the count follows', [snap.done, snap.total], [2, 5]);
 }
 
 // --- date label ------------------------------------------------------------

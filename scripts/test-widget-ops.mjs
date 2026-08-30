@@ -73,7 +73,10 @@ const op = (id, done, tsMins, date = KEY) => ({ id, done, date, ts: ts(tsMins) }
   const res = applyWidgetOps(items, [op('i-1', true, 15)], DEVICE);
   const it = res.items[0];
   console.log('Stamping');
-  check('completion recorded for the op\'s day', it.completions, { [KEY]: true });
+  // The completion carries the tap's own time, so a later sync settles it on
+  // its merits rather than on when the app happened to wake up.
+  check('completion recorded for the op\'s day, at the TAP time',
+    it.completions, { [KEY]: { done: true, at: '2026-03-04T08:15:00.000Z' } });
   check('updatedAt is the TAP time, not drain time', it.updatedAt, '2026-03-04T08:15:00.000Z');
   check('updatedBy is this device', it.updatedBy, DEVICE);
 }
@@ -87,7 +90,18 @@ const op = (id, done, tsMins, date = KEY) => ({ id, done, date, ts: ts(tsMins) }
   ];
   const res = applyWidgetOps(items, [op('r-daily', false, 5), op('i-done', true, 5)], DEVICE);
   console.log('Repeats and unticks');
-  check('untick clears only the op\'s day', res.items[0].completions, { '2026-03-03': true });
+  // The un-tick RECORDS not-done for the op's day rather than deleting it (a
+  // deleted day loses a merge to a device still holding the tick — see
+  // model.js), and leaves the other day alone. The legacy `true` it was stored
+  // with is upgraded on the way through, dated to the day it marks.
+  // The surviving day is dated to LOCAL midnight — computed, not hardcoded, so
+  // this reads the same in every timezone.
+  check('untick records not-done for the op\'s day only', res.items[0].completions, {
+    '2026-03-03': { done: true, at: new Date(2026, 2, 3).toISOString() },
+    '2026-03-04': { done: false, at: '2026-03-04T08:05:00.000Z' }
+  });
+  check('the un-ticked day reads not done', isDone(res.items[0], KEY), false);
+  check('the other day is still done', isDone({ ...res.items[0], repeat: 'daily' }, '2026-03-03'), true);
   check('replayed op (already done) is a no-op', [res.applied, res.items[1].updatedAt], [1, T0]);
 }
 

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { makeId } from '../../services/scheduler.js';
 import {
   addDays, applyCarryOver, convertPlan, dateKey, isDone, liveItems, newItem,
-  plannedAlarms, successorOf, toggleDone, tombstone, touch
+  normalizeItems, plannedAlarms, successorOf, toggleDone, tombstone, touch
 } from './model.js';
 import { deviceIdSync, warmDeviceId } from '../../services/device.js';
 
@@ -28,7 +28,12 @@ export function usePlanner(ctx) {
       ]);
       if (!alive) return;
       warmDeviceId();
-      setItems(i || []);
+      // Completions are upgraded to the timestamped shape as they are read —
+      // this and mergeItems are the two doors old data comes through. Nothing
+      // is rewritten here on purpose: the normalized array persists on the next
+      // write the user makes, so a read never costs a storage round-trip and a
+      // half-finished migration can never be left behind.
+      setItems(normalizeItems(i || []));
       setSettings({ ...DEFAULT_SETTINGS, ...(s || {}) });
       setReady(true);
     })();
