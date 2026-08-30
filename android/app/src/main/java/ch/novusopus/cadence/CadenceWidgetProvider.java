@@ -3,6 +3,7 @@ package ch.novusopus.cadence;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -13,18 +14,21 @@ import org.json.JSONObject;
 import java.util.Locale;
 
 /**
- * The Cadence home-screen widget: today's plan, read-only (stage 1).
+ * The Cadence home-screen widget: today's plan, tickable (stage 2).
  *
  * It never touches real app data — Cadence's store is end-to-end encrypted and
  * this runs outside the app process, so it reads only the plaintext snapshot
  * the app writes into the {@link WidgetBridgePlugin#PREFS} SharedPreferences
  * (key "today"). The header (date label, done/total) is bound here; the task
- * rows come from {@link CadenceWidgetService}'s RemoteViewsFactory.
+ * rows come from {@link CadenceWidgetService}'s RemoteViewsFactory. Row taps
+ * (both regions: the check glyph and the rest of the row) fire the broadcast
+ * template bound here and land in {@link CadenceWidgetTapReceiver}.
  *
- * Updates arrive from three places: the OS's updatePeriodMillis tick (floored
+ * Updates arrive from four places: the OS's updatePeriodMillis tick (floored
  * at 30 min), the app's reloadWidget() broadcast after it rewrites the
- * snapshot, and the usual add-to-home-screen lifecycle. All of them land in
- * onUpdate, which repaints the header and pokes the row factory.
+ * snapshot, the tap receiver after it queues a toggle, and the usual
+ * add-to-home-screen lifecycle. All of them repaint the header and poke the
+ * row factory.
  */
 public class CadenceWidgetProvider extends AppWidgetProvider {
 
@@ -41,10 +45,27 @@ public class CadenceWidgetProvider extends AppWidgetProvider {
     @Override
     public void onDisabled(Context context) {
         // Last widget removed → nothing may read the snapshot any more, so
-        // the plaintext copy is erased immediately. (setItem also refuses to
-        // write while no widget exists, so it stays gone.)
+        // the plaintext copy is erased immediately — the pending-ops queue
+        // with it (clear() drops both keys; an undrained tick dies with the
+        // widget that made it). setItem also refuses to write while no widget
+        // exists, so the file stays empty.
         context.getSharedPreferences(WidgetBridgePlugin.PREFS, Context.MODE_PRIVATE)
             .edit().clear().apply();
+    }
+
+    /**
+     * Repaint every placed Cadence widget from the current snapshot — header
+     * and rows. Used by the tap receiver after its optimistic patch; the same
+     * work onUpdate does, minus needing a broadcast round-trip.
+     */
+    static void refreshAll(Context context) {
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        int[] ids = manager.getAppWidgetIds(new ComponentName(context, CadenceWidgetProvider.class));
+        if (ids == null || ids.length == 0) return;
+        for (int id : ids) {
+            manager.updateAppWidget(id, buildViews(context, id));
+        }
+        manager.notifyAppWidgetViewDataChanged(ids, R.id.widget_list);
     }
 
     private static RemoteViews buildViews(Context context, int widgetId) {
@@ -87,17 +108,27 @@ public class CadenceWidgetProvider extends AppWidgetProvider {
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         views.setOnClickPendingIntent(R.id.widget_root, open);
 
-        // ListView rows swallow taps on the root, so they get the same intent
-        // as a template. It is IMMUTABLE on purpose this stage: the rows'
-        // empty fill-in intents are ignored and every tap simply opens the
-        // app. Stage 2 (tick-from-widget) makes it mutable and puts the item
-        // id in the fill-in.
+        // Rows get their own template (stage 2): a collection allows exactly
+        // ONE PendingIntent template, and a template's target can't be changed
+        // by a fill-in — so it can't be the activity intent above, or the
+        // check glyph would open the app too. Instead every row tap broadcasts
+        // to CadenceWidgetTapReceiver and the fill-in extras say which region
+        // was hit: the glyph queues a toggle, anywhere else launches the app
+        // from the receiver. MUTABLE is required or the launcher may not merge
+        // the fill-in extras at all (pre-S mutability is the default and the
+        // flag bit is ignored). The fill-ins carry only extras — action, data
+        // and component stay the template's own.
         //
-        // Platform limit, accepted for stage 1: blank space BELOW the last
+        // Platform limit, accepted since stage 1: blank space BELOW the last
         // row still belongs to the ListView, which consumes those taps
         // without firing anything — AdapterView behavior every collection
-        // widget shares. Header, rows and the empty state all open the app.
-        views.setPendingIntentTemplate(R.id.widget_list, open);
+        // widget shares. Header and the empty state open the app directly.
+        Intent tap = new Intent(context, CadenceWidgetTapReceiver.class)
+            .setAction(CadenceWidgetTapReceiver.ACTION_ROW_TAP);
+        PendingIntent rowTap = PendingIntent.getBroadcast(
+            context, 1, tap,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
+        views.setPendingIntentTemplate(R.id.widget_list, rowTap);
 
         Intent adapter = new Intent(context, CadenceWidgetService.class);
         adapter.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
