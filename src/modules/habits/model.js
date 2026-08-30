@@ -1,9 +1,11 @@
 // modules/habits/model.js — pure habit logic.
 // A habit is a title and a map of days it was done. Records sync, so they
 // carry the same metadata the planner's and notes' do: updatedAt for
-// last-write-wins, tombstones so a delete isn't resurrected — plus the same
-// exception the planner carved out: check-ins union on merge, because ticking
-// Monday on the phone and Tuesday on the Mac are not competing edits.
+// last-write-wins, tombstones so a delete isn't resurrected — plus one
+// exception: check-ins union on merge, because ticking Monday on the phone and
+// Tuesday on the Mac are not competing edits. The planner made the same
+// exception for completions and has since replaced it with a timestamp per day
+// (see mergeHabit below, and docs/ADR-008).
 import { lwwRecord } from '../../services/merge.js';
 
 export function newHabit(partial = {}) {
@@ -35,9 +37,12 @@ export function tombstone(habit, deviceId = null) {
 }
 
 // One habit from two devices: the row follows the later write, the check-ins
-// keep both sides. Same trade as planner completions — un-ticking a day can be
-// undone by the other device still holding the tick, and that's the cheaper
-// mistake.
+// keep both sides. The price of a union is that un-ticking a day can be undone
+// by the other device still holding the tick — the planner's completions used
+// to make the same trade and no longer do (they timestamp each day and merge
+// per day, planner/model.js). Habits keep it for now: one tick a day, ticked
+// on the device you're holding, is a far quieter conflict than a task plan
+// shared across two.
 export function mergeHabit(mine, theirs) {
   if (!mine) return theirs;
   if (!theirs) return mine;

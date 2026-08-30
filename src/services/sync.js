@@ -32,7 +32,9 @@ export const COLLECTIONS = [
   {
     key: 'planner.items',
     empty: [],
-    // Per-item last-write-wins, except completions, which are unioned.
+    // Per-item last-write-wins, except completions, which merge per day on
+    // their own timestamps — so two devices ticking different days both keep
+    // theirs, and un-ticking a day actually sticks.
     merge: (mine, theirs) => purgeTombstones(mergeItems(mine, theirs))
   },
   {
@@ -43,8 +45,11 @@ export const COLLECTIONS = [
   {
     key: 'habits.items',
     empty: [],
-    // Per-habit last-write-wins, except check-ins, which are unioned — the
-    // same trade the planner makes for completions.
+    // Per-habit last-write-wins, except check-ins, which are unioned. The
+    // planner's completions used to work this way and no longer do (they carry
+    // a timestamp per day); habits keep the union until the same treatment is
+    // worth it there, and pay the same price for it — an un-ticked day can be
+    // restored by the other device still holding the tick.
     merge: (mine, theirs) => purgeTombstones(mergeById(mine, theirs, mergeHabit))
   },
   {

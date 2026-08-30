@@ -9,10 +9,12 @@
 //
 // The rules are the planner's own, not new ones. A toggle goes through the
 // model's toggleDone/touch — the exact path an in-app tick takes — and is
-// then re-stamped with the op's `ts`, so the item's updatedAt says when the
-// USER acted, not when the app woke. That timestamp is what lets the existing
-// per-item last-write-wins merge settle a widget tick against a concurrent
-// change from this or another device, with no second conflict rule anywhere.
+// then re-stamped with the op's `ts`, both on the item's updatedAt and on the
+// completion itself, so each says when the USER acted rather than when the app
+// woke. Those timestamps are what let the existing per-item last-write-wins
+// merge (and the per-day merge inside it) settle a widget tick against a
+// concurrent change from this or another device, with no second conflict rule
+// anywhere.
 import { dateKey, isDone, toggleDone, touch } from '../modules/planner/model.js';
 
 // Is this a pending op the reconcile can act on? Anything else — junk in the
@@ -38,12 +40,16 @@ function isSaneOp(op) {
 // coalesces, but a malformed queue must not double-toggle), and one bad op
 // never blocks the rest.
 //
-// Known trade-off of the "older write loses" drop: the merge itself unions
-// completions, so a tick would survive a *sync* against, say, a title edit
-// stamped minutes ahead by another device's fast clock — here it's dropped.
-// The row-level rule is kept anyway because the union can't honour unticks
-// (an untick merged against ANY completion-holding version is resurrected —
-// model.js documents that trade), and a tap must toggle both ways. The cost
+// Known trade-off of the "older write loses" drop: it is a ROW-level rule
+// applied to a per-day fact. Completions now merge per day on their own
+// timestamps (model.js, mergeCompletions), so a sync would settle this tap
+// against, say, a title edit stamped minutes ahead by another device's fast
+// clock — and keep both. Dropped here, the tap is gone for good. The guard is
+// kept as the local statement of the same "older write loses" the row-level
+// merge applies, so the drain can't produce an item the next sync would
+// immediately overrule; narrowing it to the day's own entry
+// (`completions[key].at`) is the honest follow-up, and a behaviour change
+// rather than the shape change this file is being carried along by. The cost
 // is a tick lost to cross-device clock skew in a same-minute window; the
 // widget row then honestly reverts on the next snapshot write.
 //
@@ -78,7 +84,10 @@ export function applyWidgetOps(items, ops, deviceId = null) {
     if (!(stamp > seen)) continue;          // a newer change outranks the tap
     if (isDone(item, key) === op.done) continue;  // replayed op — already true
 
-    const flipped = { ...touch(toggleDone(item, key), deviceId), updatedAt: stamp };
+    // The completion is stamped with the TAP's time too, not just the row —
+    // so a widget untick at 10:05 beats a synced tick at 10:00 on its own
+    // merits, whichever order the two reach a device.
+    const flipped = { ...touch(toggleDone(item, key, stamp), deviceId), updatedAt: stamp };
     next = next.map(i => (i && i.id === op.id ? flipped : i));
     changed.push(flipped);
     applied++;
