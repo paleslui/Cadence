@@ -1,28 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- One plan row: done-glyph · title · badge (Ivy position or 1-3-5 letter).
-     The glyph is a plain drawable on purpose — nothing here is interactive
-     this stage; tapping the row opens the app via the provider's template. -->
+     Stage 2: the glyph sits in its own clickable zone (row_tick_zone) whose
+     fill-in toggles the task; the rest of the row keeps the stage-1 open-app
+     tap. The zone absorbs the row's old vertical padding and the title's old
+     left margin, so the row renders pixel-identical to stage 1 while the tick
+     gets a 27x27dp target (glyph + breathing room, the full row height). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_row"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:paddingTop="5dp"
-    android:paddingBottom="5dp">
+    android:orientation="horizontal">
 
-    <ImageView
-        android:id="@+id/row_tick"
-        android:layout_width="17dp"
-        android:layout_height="17dp"
-        android:importantForAccessibility="no"
-        android:src="@drawable/widget_tick_open" />
+    <FrameLayout
+        android:id="@+id/row_tick_zone"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:paddingTop="5dp"
+        android:paddingBottom="5dp"
+        android:paddingRight="10dp">
+
+        <ImageView
+            android:id="@+id/row_tick"
+            android:layout_width="17dp"
+            android:layout_height="17dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/widget_tick_open" />
+    </FrameLayout>
 
     <TextView
         android:id="@+id/row_title"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginLeft="10dp"
         android:layout_weight="1"
         android:ellipsize="end"
         android:maxLines="1"

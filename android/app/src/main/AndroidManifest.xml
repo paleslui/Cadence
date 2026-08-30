@@ -25,11 +25,11 @@
         </activity>
 
         <!--
-            The home-screen widget (read-only, stage 1). It renders only the
-            plaintext snapshot the app writes via WidgetBridgePlugin — never
-            the encrypted store — and adds no permissions of its own: the
-            receiver is exported because widget hosts must be able to reach
-            it (the intent filter limits it to APPWIDGET_UPDATE), and
+            The home-screen widget (stage 2: rows tickable). It renders only
+            the plaintext snapshot the app writes via WidgetBridgePlugin —
+            never the encrypted store — and adds no permissions of its own:
+            the provider is exported because widget hosts must be able to
+            reach it (the intent filter limits it to APPWIDGET_UPDATE), and
             BIND_REMOTEVIEWS on the service means only the system may bind
             the row factory. No network, no new app permissions.
         -->
@@ -44,6 +44,16 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/cadence_widget_info" />
         </receiver>
+
+        <!--
+            Row taps (stage 2). Deliberately NOT exported: the pending-intent
+            template that targets it is created inside this app and delivered
+            same-package, so the launcher can still fire it — but no other app
+            can forge toggle broadcasts into the widget's pending-ops queue.
+        -->
+        <receiver
+            android:name=".CadenceWidgetTapReceiver"
+            android:exported="false" />
 
         <service
             android:name=".CadenceWidgetService"

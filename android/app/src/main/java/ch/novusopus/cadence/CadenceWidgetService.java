@@ -30,11 +30,13 @@ public class CadenceWidgetService extends RemoteViewsService {
     }
 
     private static class Row {
+        final String id;
         final String title;
         final boolean done;
         final String badge;
 
-        Row(String title, boolean done, String badge) {
+        Row(String id, String title, boolean done, String badge) {
+            this.id = id;
             this.title = title;
             this.done = done;
             this.badge = badge;
@@ -68,6 +70,7 @@ public class CadenceWidgetService extends RemoteViewsService {
                 for (int i = 0; i < tasks.length(); i++) {
                     JSONObject task = tasks.getJSONObject(i);
                     rows.add(new Row(
+                        task.optString("id", ""),
                         task.optString("title", ""),
                         task.optBoolean("done", false),
                         task.optString("badge", "")));
@@ -102,9 +105,18 @@ public class CadenceWidgetService extends RemoteViewsService {
             views.setTextColor(R.id.row_badge, ContextCompat.getColor(context,
                 row.done ? R.color.widget_muted : R.color.widget_brass));
 
-            // Fires the provider's pending-intent template (open the app).
-            // Deliberately empty this stage; stage 2 puts the item id here.
-            views.setOnClickFillInIntent(R.id.widget_row, new Intent());
+            // Both regions fire the provider's ONE broadcast template; the
+            // extras say what a tap means. The check glyph's zone toggles —
+            // it sits on top of the row, so its fill-in wins inside its
+            // bounds and a tick does NOT also open the app. Everywhere else
+            // on the row keeps the stage-1 meaning: open the app. Extras
+            // only — a fill-in must leave action/data/component to the
+            // template.
+            views.setOnClickFillInIntent(R.id.widget_row, new Intent()
+                .putExtra(CadenceWidgetTapReceiver.EXTRA_KIND, CadenceWidgetTapReceiver.KIND_OPEN));
+            views.setOnClickFillInIntent(R.id.row_tick_zone, new Intent()
+                .putExtra(CadenceWidgetTapReceiver.EXTRA_KIND, CadenceWidgetTapReceiver.KIND_TOGGLE)
+                .putExtra(CadenceWidgetTapReceiver.EXTRA_TASK_ID, row.id));
             return views;
         }
 
