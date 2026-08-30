@@ -11,8 +11,10 @@ questions followed: one module or two, and does this belong in the skeleton core
 **One module** (`src/modules/planner`), with three views over one data model:
 Lists (areas × ABCDE), Calendar (month grid + day agenda), Today (the daily plan,
 Ivy Lee or 1-3-5). A task with a date *is* a calendar entry — the same record,
-viewed differently. Completion is unified via a `completions: { 'YYYY-MM-DD': true }`
-map so one-off and repeating items share one code path.
+viewed differently. Completion is unified via a `completions` map keyed by day so
+one-off and repeating items share one code path. (The value was a bare `true`
+until the day's state had to survive a merge; it is now `{ done, at }` — see
+ADR-008.)
 
 **It stays a module, not core.** Instead, the core contract gains two *optional,
 read-only* hooks any module may implement:

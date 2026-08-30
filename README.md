@@ -290,8 +290,8 @@ as it stores through `ctx.storage`.
 
 `src/services/sync.js` holds the `COLLECTIONS` registry. Add the module's
 storage key with a merge rule — see the `habits.items` line for the pattern
-(by id, tombstones, last-write-wins, check-ins unioned), or the completions
-union in `src/modules/planner/model.js` for field-level rules.
+(by id, tombstones, last-write-wins, check-ins unioned), or the per-day
+completions merge in `src/modules/planner/model.js` for field-level rules.
 
 ## Updating the app
 
@@ -357,7 +357,12 @@ week grid where yesterday can still be ticked but the future can't. Habits
 surface on the dashboard as tickable rows via `todayChecks`, and a one-line
 alert appears when a streak of two or more is one miss from breaking.
 `habits.items` syncs like notes — per-habit last-write-wins with tombstones —
-except check-ins, which union on merge (the planner's completions trade).
+except check-ins, which union on merge — so un-ticking a day can still be undone
+by the other device holding the tick. The planner's completions made the same
+trade until it turned out un-ticking a task was permanently impossible, and now
+carry a timestamp per day (see `docs/ADR-008-completions.md`); habits and
+`vocab.learned` keep the union, with the same limitation on a much smaller
+surface.
 
 ## Next increments (rough order)
 
