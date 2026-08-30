@@ -7,7 +7,7 @@ import { MODULES, getModule } from './modules/index.js';
 import { Dashboard } from './components/Dashboard.jsx';
 import { Settings } from './components/Settings.jsx';
 import { syncNow } from './services/sync.js';
-import { updateWidget } from './services/widget.js';
+import { drainWidgetOps, updateWidget } from './services/widget.js';
 import { Icon } from './components/Icons.jsx';
 
 export default function App() {
@@ -58,7 +58,25 @@ export default function App() {
     [navigate, refresh, dataVersion]
   );
 
+  // Widget ticks first, always (stage 2): taps on the home-screen widget wait
+  // as plaintext pending ops — the widget can't decrypt the store — so every
+  // snapshot rewrite is preceded by a drain, or a queued tick would be painted
+  // over by pre-reconcile data and the row would visibly revert. Folding them
+  // in goes through the planner's own toggle path, silently; when it changed
+  // data, dataVersion tells the in-app views to reload. Off Android both
+  // halves are no-ops.
+  const drainThenPaintWidget = useCallback(async () => {
+    const drained = await drainWidgetOps().catch(() => 0);
+    if (drained) setDataVersion(v => v + 1);
+    await updateWidget().catch(() => {});
+  }, []);
+
   const runSync = useCallback(async () => {
+    // Drain + repaint before the network round-trip: the date may have rolled
+    // over while backgrounded, and a drained tick should read back from a
+    // fresh authoritative snapshot immediately, however slow sync is. Sync
+    // then carries the reconciled items up.
+    await drainThenPaintWidget();
     const r = await syncNow().catch(() => null);
     if (r?.ok) setDataVersion(v => v + 1);
     // Even a FAILED sync may have rewritten storage: it merges remote data in
@@ -68,18 +86,17 @@ export default function App() {
     // pre-merge state until the next open — so it re-reads after every attempt.
     updateWidget().catch(() => {});
     return r;
-  }, []);
+  }, [drainThenPaintWidget]);
 
   // Sync when the app starts and whenever it comes back to the foreground —
-  // the two moments the other device is most likely to have moved on. The
-  // widget snapshot is refreshed at the same moments: on foreground mainly
-  // because the date may have rolled over while the app was backgrounded.
+  // the two moments the other device is most likely to have moved on, and
+  // (stage 2) the two moments widget ticks are waiting to be reconciled.
+  // runSync also refreshes the widget snapshot at both, post-drain.
   useEffect(() => {
     runSync();
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return;
       runSync();
-      updateWidget().catch(() => {});
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
@@ -93,10 +110,18 @@ export default function App() {
   }, [refreshKey, runSync]);
 
   // Home-screen widget: rewrite its plaintext snapshot of today's plan whenever
-  // the data may have moved — on start, right after every edit (refreshKey, no
-  // debounce: a widget lagging behind a tick reads as broken) and after every
-  // sync that rewrote storage (dataVersion). A no-op off Android.
-  useEffect(() => { updateWidget().catch(() => {}); }, [refreshKey, dataVersion]);
+  // the data may have moved — right after every edit (refreshKey, no debounce:
+  // a widget lagging behind a tick reads as broken) and after every sync that
+  // rewrote storage (dataVersion). Draining first also picks up ticks made
+  // while the app never left the foreground (split-screen): the next edit
+  // folds them in instead of painting over them. NOT on mount: the start-up
+  // pass happens in runSync — running both would race the same queue for no
+  // gain. (A drain that applies something bumps dataVersion, re-running this
+  // effect once more as a cheap no-op drain.) A no-op off Android.
+  useEffect(() => {
+    if (!refreshKey && !dataVersion) return;
+    drainThenPaintWidget();
+  }, [refreshKey, dataVersion, drainThenPaintWidget]);
 
   // Exact-alarm setting: re-checked whenever the app comes back to the front,
   // since changing it happens in system settings and restarts the app.
