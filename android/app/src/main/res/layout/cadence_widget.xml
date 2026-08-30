@@ -48,8 +48,12 @@
             android:textSize="12sp" />
     </LinearLayout>
 
-    <!-- Hairline under the header — the app's card divider, in miniature. -->
-    <View
+    <!-- Hairline under the header — the app's card divider, in miniature.
+         A TextView (empty), NOT a bare <View>: RemoteViews only inflates a
+         fixed whitelist of view classes and plain View isn't on it — using one
+         is what threw "Can't load widget". TextView is whitelisted and renders
+         a 1dp background bar fine. -->
+    <TextView
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:layout_marginTop="11dp"
