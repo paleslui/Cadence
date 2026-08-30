@@ -14,7 +14,8 @@ export function lwwRecord(mine, theirs, stamp = 'updatedAt') {
 }
 
 // Merge two id-keyed collections. `resolve` decides a single record's fate,
-// letting a collection keep field-level rules (see the planner's completions).
+// letting a collection keep field-level rules (see the planner's completions,
+// which merge per day inside an otherwise last-write-wins row).
 export function mergeById(mine, theirs, resolve = lwwRecord) {
   const byId = new Map();
   for (const it of mine || []) if (it && it.id) byId.set(it.id, it);
@@ -26,8 +27,18 @@ export function mergeById(mine, theirs, resolve = lwwRecord) {
   return [...byId.values()];
 }
 
-// Union of two plain maps: for data that only ever accumulates, like "days on
-// which something was done". Two devices adding different keys both survive.
+// Union of two plain maps: for data that accumulates, like "days on which you
+// studied". Two devices adding different keys both survive.
+//
+// Its one limitation, which is not small: a union cannot express a REMOVAL.
+// Deleting a key on one device is simply undone by the other still holding it.
+// The planner's completions learned that the hard way — un-ticking a task was
+// permanently impossible — and now carry a timestamp per day instead
+// (planner/model.js, mergeCompletions). The two maps still unioned here,
+// `vocab.learned` and habits' check-ins, are both un-tickable in the UI and so
+// carry the same latent bug; it just bites far more rarely, one tick a day on
+// the device in your hand. Anything new that a user can un-set wants the
+// planner's treatment, not this.
 export function unionMap(a, b) {
   return { ...(a || {}), ...(b || {}) };
 }
