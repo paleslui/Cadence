@@ -29,7 +29,7 @@ function DayRow({ day, todayKey, onOpen }) {
         title={isFuture ? 'Plan this day' : 'Open this day'}
       >
         <span className="prog-dow">
-          <span className="prog-dow-name">{d.toLocaleDateString([], { weekday: 'short' })}</span>
+          <span>{d.toLocaleDateString([], { weekday: 'short' })}</span>
           <b>{d.getDate()}</b>
         </span>
 

@@ -34,7 +34,7 @@ function Toggles({ lang, count, busy, onSettings }) {
     <div className="lex-toggles" style={{ '--lang': ACCENTS[lang] }}>
       <div className="lex-toggle">
         <span className="lex-toggle-label">Language</span>
-        <div className="chips lex-langs">
+        <div className="chips">
           {LANGS.map(l => (
             <button
               key={l}

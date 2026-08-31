@@ -178,7 +178,7 @@ export function CalendarView({ items, day = null, todayKey = dateKey(), initialV
               className={'cal-wrow' + (d.key === selected ? ' sel' : '') + (d.today ? ' today' : '')}>
               <button className="cal-wday" onClick={() => choose(d.key)}
                 aria-label={`${d.key}: ${d.entries.length} entries`}>
-                <span className="cal-wdow">{d.date.toLocaleDateString([], { weekday: 'short' })}</span>
+                <span>{d.date.toLocaleDateString([], { weekday: 'short' })}</span>
                 <b>{d.day}</b>
               </button>
               {d.entries.length === 0 ? (

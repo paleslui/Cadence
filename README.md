@@ -4,7 +4,7 @@ A personal all-in-one: a **scheduling / trigger core** with **pluggable modules*
 Not built to ship — built for you. The core does one thing well (fire a reliable,
 exact-time native notification), and every feature is a module pointed at that core.
 
-This is increment 1: the **skeleton + dashboard**, with the native notification
+This is increment 1: the **skeleton + home screen**, with the native notification
 pipeline wired end-to-end (a working Reminders module proves it), plus a Lexicon
 tile stubbed for the next increment.
 
@@ -16,14 +16,15 @@ skeleton (this app)
 │   ├── scheduler.js   native LocalNotifications — the trigger core
 │   ├── storage.js     Capacitor Preferences — shared persistence
 │   └── time.js        formatting helpers
-├── components/        dashboard, day-spine, icons  (skeleton-owned UI)
+├── components/        home screen, day-spine, icons  (skeleton-owned UI)
 ├── modules/
 │   ├── index.js       the REGISTRY + the module contract (read this first)
-│   ├── planner/       checklist + calendar + daily plan (the central module)
+│   ├── planner/       lists, priorities, the daily plan and the week's progress
+│   ├── calendar/      the same records seen by date — month, week, the day's agenda
 │   ├── notes/         Keep-style notes, text or checklist
 │   ├── habits/        daily habits: streaks, check-ins, the week grid
 │   ├── reminders/     the seed module (functional)
-│   └── vocab/         Lexicon — four words a day, plus the Arcade
+│   └── vocab/         Lexicon — your daily words in one language, plus the Arcade
 └── App.jsx            navigation + shared ModuleContext (dependency injection)
 
 Design tokens and primitives are documented in `DESIGN.md`; everything visual
@@ -35,40 +36,96 @@ tile per module, and hands each one a `ModuleContext` (`storage`, `scheduler`,
 `navigate`, `refresh`, `modules`). The contract in `src/modules/index.js` is the
 boundary — see `docs/ADR-004`.
 
-### The Planner (checklist + calendar)
+### The home screen
 
-One module, one data model, three views:
+Two things and no more: the **day spine** — the clock, and what the core will
+fire next — and one **tile per module**. The daily checklist used to live here
+too; it doesn't any more. The place you decide what today holds is the planner,
+and the home screen is the clock above the doors.
 
-- **Lists** — PARA-style areas (Businesses · School · Private), and inside each,
-  ABCDE priorities (A must-do → E eliminate).
-- **Calendar** — month grid with per-area density dots, plus the selected day's agenda.
+The spine shows appointments: the OS triggers queued for today plus whatever
+modules contribute through `timeline`. A module whose alarms are prompts rather
+than appointments opts out with `offSpine: true` — Lexicon does, because a word
+that arrives whenever is not an answer to "what happens next". It still
+schedules and still fires; it just doesn't claim a slot on the clock.
+
+### The Planner
+
+What you are going to do, and what today gets of it. Four tabs over one data model:
+
 - **Today** — the daily plan, using either **Ivy Lee** (six tasks, ranked, done in
   order) or **1-3-5** (one big, three medium, five small). A capacity meter stops
-  you overcommitting.
-- **Week** — the weekly review: seven days at a glance, a pip per planned task
-  lit when done, fixed-daily ticks, and a completion figure for the week.
-  Read-only aggregation (`week.js`) over the same items — carrying a task over
-  rewrites its day, and the review honestly shows the data as stored.
+  you overcommitting. Every module's daily checks live here too, under
+  *Every day* — this is the checklist's home.
+- **Daily** — the fixed dailies: things that appear on every day's plan and take
+  no slot.
+- **Lists** — PARA-style areas (Businesses · School · Private), and inside each,
+  ABCDE priorities (A must-do → E eliminate).
+- **Progress** — the week: PLANNED / DONE / WEEK % up top with the rate drawn as
+  well as printed, then one row per day where a pip per planned task lights when
+  it's done. Read-only aggregation (`week.js`) over the same items — carrying a
+  task over rewrites its day, and the review honestly shows the data as stored.
+  Tap any day to open its plan.
 
-A task with a date *is* a calendar entry — same record, different view. Items with
-a date + time can set a reminder, which schedules a real OS trigger through the core.
+Items with a date + time can set a reminder, which schedules a real OS trigger
+through the core.
+
+### The Calendar
+
+The *when* of the same records, given its own front door. A task with a date **is**
+a calendar entry — same record, different view — so this module owns no storage:
+it reads `planner.items` and never writes them. Deciding what a day holds is still
+the planner's job, and every "plan this day" hands over there.
+
+- **Month** — the shape of the weeks: one dot per still-open entry in its area's
+  colour, so where the work sits reads before a single word does. Days holding
+  nothing stay genuinely empty; today wears the brass ring, and a day you have
+  already picked tasks for gets its own small mark.
+- **Week** — the same seven days spelled out, each with its entries.
+- Under both, the selected day's **agenda** — the question a calendar is actually
+  opened to answer.
+
+It also feeds the home spine with today's timed entries (`timeline`), which is why
+the planner no longer does: one appointment listed twice on the clock would be
+worse than one listed under the wrong name.
+
+Real event features — times of their own, recurrence beyond the planner's repeat
+rules — are deliberately later work. This is a view, not a second store.
 
 ### Lexicon (vocab)
 
-Four advanced words a day — Italian, German, English, French — each glossed in
-the other three. Five tabs: **Today** (the day's words and the daily
-notification), **Cards** (flashcards), **Arcade**, **Browse** (the whole bank,
-searchable), and **Progress** (the level distribution, a studied-days grid,
-and a per-language breakdown — pure aggregation in `progress.js`).
+Advanced words a day in **one** language, each glossed in the other three. Five
+tabs: **Today** (the day's words and the daily notification), **Cards**
+(flashcards), **Arcade**, **Browse** (the whole bank, searchable), and
+**Progress** (the level distribution, a studied-days grid, and a per-language
+breakdown — pure aggregation in `progress.js`).
+
+**Two toggles** at the top of Today decide what "a day" means: which language
+(exactly one — it/de/en/fr) and how many words of it (1–4). They live in
+`vocab.settings`, device-local, defaulting to German and four.
+
+They decide it for the **notification** too, not just the screen: the alarm
+carries exactly the words the tab is showing, and turning either knob rebuilds
+the queued window — an alarm carries its text with it, so leaving it alone would
+deliver last week's answer to this week's question.
+
+The selection is pure and additive (`engine.js`, `pickWordsForDay`). The first
+word of a day is exactly the one the bank has always given for that day and
+language, so `count: 1` is the old reading and turning the count up adds words
+rather than replacing the one you had. The extras are spread evenly around the
+same cycle's permutation, so consecutive days never overlap — except across a
+cycle boundary, where the bank reshuffles and knows nothing of the last pass's
+tail. That is the original one-a-day picker's own behaviour; closing it would
+mean giving every existing day a different word.
 
 **Review (spaced repetition).** `srs.js` derives review intervals *from* the
 level (it never moves one): struggling and level-0 words come back daily, +1
 rests two days, +2 four, +3 eight. Due-ness reads each stat record's `last`
 timestamp — which already syncs — so there is deliberately no extra storage
-key, and answering a word anywhere clears it from the queue. The dashboard
-shows a "Review N words due" row through the module's own hooks, and the Today
-tab leads into a session: the Test game dealt the due deck, ten at a time,
-most-overdue first.
+key, and answering a word anywhere clears it from the queue. The planner's Today
+tab shows a "Review N words due" row through the module's own hooks, and
+Lexicon's own Today tab leads into a session: the Test game dealt the due deck,
+ten at a time, most-overdue first.
 
 **Levels.** Every word carries one number, −3…+3, moved a single step per
 answer: right pushes it up, wrong pulls it down. It's not a spaced-repetition
@@ -119,9 +176,13 @@ async function dailyChecks(ctx) {
 export default { id: 'mymodule', /* … */, dailyChecks };
 ```
 
-It then appears under **Planner → Today → Daily checks**, and tapping it opens that
-module. Lexicon already does this. A module can also implement `timeline(ctx)` to
-put timed entries on the dashboard's day-spine. Both hooks are optional and
+It then appears under **Planner → Today → Every day**, and tapping it opens that
+module. Lexicon and Habits already do this — and since the home screen stopped
+showing the checklist, the planner is the only place these rows appear.
+
+A module can also implement `timeline(ctx)` to put timed entries on the home
+day-spine, or set `offSpine: true` to stay off it entirely — its `timeline`
+entries *and* the OS triggers it schedules. All of these are optional and
 read-only — see `docs/ADR-007`.
 
 ## Run it in the browser (fast dev loop)
@@ -210,7 +271,7 @@ Regenerating the native project would silently drop these, which is why it's tra
 
 Even when granted, exact notifications can be switched off per-app — and doing so
 **deletes every alarm already scheduled**. Cadence checks that setting on launch and
-whenever it returns to the foreground, and shows a warning on the dashboard rather
+whenever it returns to the foreground, and shows a warning on the home screen rather
 than going quiet.
 
 The local-notifications plugin contributes `POST_NOTIFICATIONS`, `WAKE_LOCK`,
@@ -227,7 +288,7 @@ without a device.
 
 ## Backup
 
-Settings (gear icon on the dashboard) → **Backup**. Export writes a JSON snapshot of
+Settings (gear icon on the home screen) → **Backup**. Export writes a JSON snapshot of
 everything stored; on the phone it goes through the share sheet, in a browser it
 downloads. Restore validates the file, shows what it contains, and asks before
 overwriting.
@@ -256,7 +317,7 @@ requires an uninstall.
      tagline: 'Streaks and daily check-ins',
      accent: '#7E9B6A',
      glyph: 'check',
-     summary,      // optional: lines for the dashboard tile
+     summary,      // optional: lines for the home-screen tile
      todayChecks,  // optional: rows in the shared "Every day" feed
      timeline,     // optional: timed entries on the day-spine
      Screen
@@ -267,7 +328,7 @@ requires an uninstall.
 
    ```js
    import habits from './habits/index.jsx';
-   export const MODULES = [planner, reminders, vocab, habits];
+   export const MODULES = [planner, calendar, vocab, notes, habits, reminders];
    ```
 
 3. Ship it:
@@ -282,7 +343,7 @@ requires an uninstall.
 4. **Phone:** open the APK and install over the existing app. No uninstall, no data
    loss — same signing key. **Mac:** upload the single `index.html` to the site root.
 
-Nothing else changes: the dashboard picks up the new tile, the planner surfaces any
+Nothing else changes: the home screen picks up the new tile, the planner surfaces any
 `todayChecks` it declares, and the sync layer carries its data automatically as long
 as it stores through `ctx.storage`.
 
@@ -344,7 +405,7 @@ deploy, it can be deleted.
 ## Definition of Done (increment 1)
 
 
-Skeleton with a real module registry and injected context · dashboard with the
+Skeleton with a real module registry and injected context · home screen with the
 day-spine fed by actual pending OS triggers · one functional module (Reminders)
 exercising permission → schedule → cancel · one stub module proving a second tile
 drops in cleanly · native build documented · decisions recorded in `docs/`.
@@ -354,8 +415,9 @@ drops in cleanly · native build documented · decisions recorded in `docs/`.
 Daily habits with one tick a day. Each habit keeps a `days` map of check-ins:
 the screen shows a streak (today is forgiven while unticked) and a Monday-first
 week grid where yesterday can still be ticked but the future can't. Habits
-surface on the dashboard as tickable rows via `todayChecks`, and a one-line
-alert appears when a streak of two or more is one miss from breaking.
+surface in the planner's Today tab as tickable rows via `todayChecks`, and a
+one-line alert appears on the home screen when a streak of two or more is one
+miss from breaking.
 `habits.items` syncs like notes — per-habit last-write-wins with tombstones —
 except check-ins, which union on merge — so un-ticking a day can still be undone
 by the other device holding the tick. The planner's completions made the same
@@ -371,8 +433,15 @@ surface.
 2. ~~Port **Lexicon** into the vocab module~~ — done, and grown a level system,
    the Arcade, a Progress tab and spaced-repetition review since.
 3. ~~**Habit tracker** module~~ — done: streaks, daily check-ins, the week grid.
-4. A proper status-bar notification icon, and app launcher icons.
-5. Consider SQLite (`@capacitor-community/sqlite`) if a module outgrows key-value
+4. ~~**Calendar** as its own module~~ — done: month, week and the day's agenda,
+   over the planner's own dated records.
+5. **Real calendar events** — times of their own and recurrence beyond the
+   planner's repeat rules. The calendar is a view today, deliberately; giving it
+   events means giving it storage and a merge rule.
+6. **Notes: folders and tags** — the board earns them once there are enough
+   notes to lose one.
+7. A proper status-bar notification icon, and app launcher icons.
+8. Consider SQLite (`@capacitor-community/sqlite`) if a module outgrows key-value
    storage (see `docs/ADR-004` note on storage).
 
 ## Open question — laptop + phone sync
