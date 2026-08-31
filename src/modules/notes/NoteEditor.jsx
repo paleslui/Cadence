@@ -1,12 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
-import { COLORS, colorHex, newListItem } from './model.js';
+import { useEffect, useState } from 'react';
+import { ActionSheet } from '../../components/ActionSheet.jsx';
+import { Icon } from '../../components/Icons.jsx';
+import { COLORS, colorHex, listProgress, newListItem } from './model.js';
 
 // Full-screen editor. Everything is applied as you type and saved when you
 // leave — Keep's model, and the right one for notes: an explicit save button is
 // one more thing to forget before switching apps.
+//
+// The writing surface is a card in the note's own colour, so the thing you are
+// editing looks like the thing you tapped. Deleting sits behind the ⋯ sheet
+// rather than a bare icon: it is the one irreversible act here, it removes the
+// note on both devices, and it used to be one mis-tap away.
 export function NoteEditor({ note, onChange, onClose, onDelete }) {
   const [n, setN] = useState(note);
-  const bodyRef = useRef(null);
+  const [menu, setMenu] = useState(false);
 
   useEffect(() => { setN(note); }, [note.id]);
 
@@ -47,78 +54,121 @@ export function NoteEditor({ note, onChange, onClose, onDelete }) {
   }
 
   const tint = colorHex(n.color);
+  const isList = n.kind === 'list';
+  const { done, total } = listProgress(n);
 
   return (
     <div className="note-editor" style={tint ? { '--accent': tint } : undefined}>
       <div className="note-editor-bar">
-        <button className="iconbtn" onClick={onClose} aria-label="Back">‹</button>
+        <button className="iconbtn" onClick={onClose} aria-label="Back">
+          <Icon name="back" size={18} />
+        </button>
+        <span className="note-kind">
+          {isList ? `Checklist${total ? ` · ${done}/${total}` : ''}` : 'Note'}
+        </span>
         <div className="spacer" />
         <button
           className={'iconbtn' + (n.pinned ? ' on' : '')}
           onClick={() => patch({ pinned: !n.pinned })}
+          aria-pressed={!!n.pinned}
           title={n.pinned ? 'Unpin' : 'Pin to top'}
         >{n.pinned ? '★' : '☆'}</button>
-        <button className="iconbtn" onClick={toggleKind} title={n.kind === 'text' ? 'Make a checklist' : 'Make plain text'}>
-          {n.kind === 'text' ? '☑' : '¶'}
+        <button className="iconbtn" onClick={toggleKind}
+          title={isList ? 'Make plain text' : 'Make a checklist'}>
+          {isList ? '¶' : '☑'}
         </button>
-        <button className="iconbtn danger" onClick={onDelete} title="Delete">🗑</button>
+        <button className="iconbtn" onClick={() => setMenu(true)} aria-label="More">⋯</button>
       </div>
 
-      <input
-        className="note-title-input"
-        value={n.title}
-        onChange={e => patch({ title: e.target.value })}
-        placeholder="Title"
-      />
-
-      {n.kind === 'text' ? (
-        <textarea
-          ref={bodyRef}
-          className="note-body-input"
-          value={n.body}
-          onChange={e => patch({ body: e.target.value })}
-          placeholder="Write something…"
+      <div className={'note-sheet' + (tint ? ' tinted' : '')}>
+        <input
+          className="note-title-input"
+          value={n.title}
+          onChange={e => patch({ title: e.target.value })}
+          placeholder="Title"
+          aria-label="Title"
         />
-      ) : (
-        <div className="note-list">
-          {(n.items || []).map(item => (
-            <div key={item.id} className={'note-li' + (item.done ? ' done' : '')}>
-              <button
-                className="tick"
-                onClick={() => setItem(item.id, { done: !item.done })}
-                aria-label={item.done ? 'Mark undone' : 'Mark done'}
-              >{item.done ? '✓' : ''}</button>
-              <input
-                id={'li-' + item.id}
-                value={item.text}
-                onChange={e => setItem(item.id, { text: e.target.value })}
-                onKeyDown={e => {
-                  if (e.key === 'Enter') { e.preventDefault(); addItem(item.id); }
-                  if (e.key === 'Backspace' && !item.text && (n.items || []).length > 1) {
-                    e.preventDefault(); removeItem(item.id);
-                  }
-                }}
-                placeholder="List item"
-              />
-              <button className="btn tiny" onClick={() => removeItem(item.id)} aria-label="Remove">×</button>
-            </div>
-          ))}
-          <button className="btn ghost wide" onClick={() => addItem()}>+ Add item</button>
-        </div>
-      )}
 
-      <div className="note-colors">
-        {COLORS.map(c => (
-          <button
-            key={c.id}
-            className={'swatch' + (n.color === c.id ? ' on' : '') + (c.hex ? '' : ' plain')}
-            style={c.hex ? { background: c.hex } : undefined}
-            onClick={() => patch({ color: c.id })}
-            title={c.label}
-            aria-label={c.label}
+        {isList ? (
+          <div className="note-list">
+            {(n.items || []).map(item => (
+              <div key={item.id} className={'note-li' + (item.done ? ' done' : '')}>
+                <button
+                  className="tick"
+                  onClick={() => setItem(item.id, { done: !item.done })}
+                  aria-label={item.done ? 'Mark undone' : 'Mark done'}
+                >{item.done ? '✓' : ''}</button>
+                <input
+                  id={'li-' + item.id}
+                  value={item.text}
+                  onChange={e => setItem(item.id, { text: e.target.value })}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') { e.preventDefault(); addItem(item.id); }
+                    if (e.key === 'Backspace' && !item.text && (n.items || []).length > 1) {
+                      e.preventDefault(); removeItem(item.id);
+                    }
+                  }}
+                  placeholder="List item"
+                  aria-label="List item"
+                />
+                <button className="btn tiny" onClick={() => removeItem(item.id)}
+                  aria-label="Remove line">×</button>
+              </div>
+            ))}
+            <button className="btn ghost wide note-add-item" onClick={() => addItem()}>
+              + Add item
+            </button>
+          </div>
+        ) : (
+          <textarea
+            className="note-body-input"
+            value={n.body}
+            onChange={e => patch({ body: e.target.value })}
+            placeholder="Write something…"
+            aria-label="Note body"
           />
-        ))}
+        )}
       </div>
+
+      <section className="note-colours">
+        <div className="eyebrow">Colour</div>
+        <div className="note-swatches">
+          {COLORS.map(c => (
+            <button
+              key={c.id}
+              className={'swatch' + (n.color === c.id ? ' on' : '') + (c.hex ? '' : ' plain')}
+              style={c.hex ? { background: c.hex } : undefined}
+              onClick={() => patch({ color: c.id })}
+              title={c.label}
+              aria-label={c.label}
+              aria-pressed={n.color === c.id}
+            >{n.color === c.id ? '✓' : ''}</button>
+          ))}
+        </div>
+      </section>
+
+      <p className="hint note-saved">Saved as you type.</p>
+
+      {menu && (
+        <ActionSheet
+          title={n.title || (isList ? 'Untitled checklist' : 'Untitled note')}
+          subtitle={isList ? `${total} line${total === 1 ? '' : 's'}` : 'Note'}
+          onClose={() => setMenu(false)}
+          actions={[
+            {
+              id: 'kind',
+              label: isList ? 'Turn into plain text' : 'Turn into a checklist',
+              hint: 'Your words come with it, either way',
+              run: async () => toggleKind()
+            },
+            {
+              id: 'delete', label: 'Delete', danger: true,
+              hint: 'Removes it everywhere, on both devices',
+              run: async () => onDelete()
+            }
+          ]}
+        />
+      )}
     </div>
   );
 }
