@@ -6,11 +6,10 @@ import { usePlanner } from './store.js';
 import { DayPlan } from './DayPlan.jsx';
 import { Daily } from './Daily.jsx';
 import { Lists } from './Lists.jsx';
-import { CalendarView } from './CalendarView.jsx';
 import { WeekReview } from './WeekReview.jsx';
 import { ItemEditor } from './ItemEditor.jsx';
 import {
-  activeMethod, applyCarryOver, dateKey, dayLabel, fixedItems, isDone, isFixed,
+  activeMethod, applyCarryOver, dateKey, dayLabel, fixedItems, isDone,
   itemsOnDate, liveItems, plannedFor, slotLetter, sortPlan, successorOf,
   toggleDone, tombstone, touch, unfinishedBefore
 } from './model.js';
@@ -19,7 +18,6 @@ const TABS = [
   { id: 'today', label: 'Today' },
   { id: 'daily', label: 'Daily' },
   { id: 'lists', label: 'Lists' },
-  { id: 'calendar', label: 'Calendar' },
   { id: 'week', label: 'Week' }
 ];
 
@@ -48,11 +46,17 @@ function Screen({ ctx, params, onParamsUsed }) {
 
   useEffect(() => { loadChecks(); }, [loadChecks]);
 
-  // Opened from elsewhere with a draft in hand — the dashboard's "finish and
-  // carry on" finishes the item there, then sends the successor here to edit.
+  // Opened from elsewhere with something in hand: a draft to edit ("finish and
+  // carry on" finishes an item where you were, then sends its successor here),
+  // or a day to plan — which is how the calendar hands a day over, now that
+  // choosing what a day holds is the only half of it the planner still owns.
   useEffect(() => {
-    if (params && params.draft) {
+    if (!params) return;
+    if (params.draft) {
       setEditing({ draft: params.draft });
+      onParamsUsed?.();
+    } else if (params.day) {
+      openDay(params.day);
       onParamsUsed?.();
     }
   }, [params, onParamsUsed]);
@@ -129,7 +133,6 @@ function Screen({ ctx, params, onParamsUsed }) {
           onAdd={draft => setEditing({ draft })}
         />
       )}
-      {tab === 'calendar' && <CalendarView planner={planner} onOpenDay={openDay} />}
       {tab === 'week' && <WeekReview planner={planner} onOpenDay={openDay} />}
     </div>
   );
@@ -240,30 +243,20 @@ async function alerts(ctx) {
   }];
 }
 
-// Feeds the dashboard day-spine with today's timed items (fixed dailies included).
-async function timeline(ctx) {
-  const items = liveItems((await ctx.storage.get('planner.items', [])) || []);
-  const key = dateKey();
-  const dated = itemsOnDate(items, new Date());
-  const fixed = fixedItems(items);
-  return [...dated, ...fixed]
-    .filter(i => i.start && !isDone(i, key))
-    .map(i => ({
-      id: i.id,
-      at: new Date(`${key}T${i.start}:00`),
-      label: i.title + (isFixed(i) ? ' · daily' : '')
-    }));
-}
+// The day-spine hook used to live here, feeding the dashboard today's timed
+// items. It moved wholesale to the calendar module (see calendar/month.js,
+// todayTimeline) when the calendar was pulled out: the records are the same
+// planner.items, but "when" is now the calendar's half of them, and two modules
+// offering the same appointment would put it on the spine twice.
 
 export default {
   id: 'planner',
   title: 'Planner',
-  tagline: 'Checklist, priorities and calendar in one',
+  tagline: 'Lists, priorities and the day’s plan',
   accent: '#C4785C',
   glyph: 'check',
   summary,
   alerts,
   todayChecks,
-  timeline,
   Screen
 };
