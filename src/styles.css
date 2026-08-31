@@ -396,27 +396,49 @@ body {
 .filter-chips .chip { padding: 6px 11px; font-size: 12px; }
 .note-dot { color: var(--muted); font-size: 11px; margin-left: 1px; }
 
-/* the month/week header — shared with the weekly review */
+/* The month/week header, shared by the Calendar module and Progress: two
+   arrows around a centred two-line title, with a jump strip under it when you
+   are looking at a month or week that isn't the one you're in. It lives here,
+   unscoped, because both surfaces spend it — scoping it to either would leave
+   the other's title uncentred. */
 .cal-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-3); }
+.cal-title { flex: 1; min-width: 0; text-align: center; }
 .cal-month { font-size: var(--fs-title); font-weight: 600; }
+.cal-sub { font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-top: 3px; }
+.cal-jump { margin-top: -2px; }
 
-/* weekly review — the same pips the capacity meter speaks */
+/* the figure card — Lexicon's Progress tab spends it too, so it stays general */
 .week-stats { display: flex; gap: 20px; padding: 12px var(--sp-4); margin-bottom: var(--sp-3); }
-.week-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.week-row { width: 100%; display: flex; align-items: center; gap: var(--sp-3); cursor: pointer; text-align: left;
-  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 13px; color: var(--ink); }
-.week-row:active { transform: translateY(1px); }
-.week-row.today { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brass) 45%, transparent); }
-.week-row.future { opacity: 0.6; }
-.week-dow { flex: none; width: 46px; font-family: var(--mono); font-size: var(--fs-label); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); display: flex; align-items: baseline; gap: 5px; }
-.week-dow b { font-weight: 500; color: var(--ink); }
-.week-row.today .week-dow, .week-row.today .week-dow b { color: var(--brass); }
-.week-pips { flex: 1; display: flex; align-items: center; gap: 4px; min-width: 0; }
-.week-none { color: var(--line); font-size: 12px; line-height: 1; }
-.week-nums { flex: none; display: flex; align-items: baseline; gap: 10px; }
-.week-count { font-family: var(--mono); font-size: 12px; color: var(--ink); }
-.week-fixed { font-family: var(--mono); font-size: 10px; letter-spacing: 0.04em; color: var(--muted); }
-.week-note { margin: var(--sp-3) 2px 0; }
+
+/* PROGRESS — the week as three figures and seven tracks.
+   Every number comes from week.js; nothing here computes one. The three the
+   week amounts to lead, with the rate drawn as well as printed; underneath,
+   one row per day where the pips ARE the day — a pip per planned task, lit
+   when done, in the same language the capacity meter speaks on Today. */
+.prog-hero { margin-bottom: var(--sp-4); }
+.prog-stats { justify-content: space-between; margin-bottom: 14px; }
+/* the one local display size on this surface: these are the headline */
+.prog-stats .stat .v { font-size: 26px; }
+/* scoped past .progress, which sets a bottom gutter later in the file and
+   would otherwise win on source order at equal specificity */
+.prog-hero .prog-bar { margin-bottom: 0; }
+
+.prog-days { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.prog-day { width: 100%; display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: var(--sp-3);
+  cursor: pointer; text-align: left; background: var(--panel); border: 1px solid var(--line);
+  border-radius: var(--r-md); padding: 11px 13px; color: var(--ink); }
+.prog-day:active { transform: translateY(1px); }
+.prog-day.today { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brass) 45%, transparent); }
+.prog-day.future { opacity: 0.6; }
+.prog-dow { display: flex; align-items: baseline; gap: 6px; font-family: var(--mono); font-size: var(--fs-label); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.prog-dow b { font-family: var(--mono); font-size: 15px; font-weight: 500; letter-spacing: 0; color: var(--ink); }
+.prog-day.today .prog-dow, .prog-day.today .prog-dow b { color: var(--brass); }
+.prog-body { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.prog-pips { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.prog-none { color: var(--line); font-size: 12px; line-height: 1; }
+.prog-daily { font-family: var(--mono); font-size: 10px; letter-spacing: 0.04em; color: var(--muted); }
+.prog-count { font-family: var(--mono); font-size: 12px; color: var(--ink); }
+.prog-note { margin: var(--sp-3) 2px 0; }
 
 /* ==========================================================================
    CALENDAR
@@ -427,10 +449,6 @@ body {
    cells that lift off the page. Everything below spends the same tokens the
    planner's rows do; the entry row IS the task row with a clock in front.
    ========================================================================== */
-
-.calendar .cal-title { flex: 1; min-width: 0; text-align: center; }
-.cal-sub { font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-top: 3px; }
-.cal-jump { margin-top: -2px; }
 
 .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
 .cal-wd { text-align: center; font-family: var(--mono); font-size: 10px; letter-spacing: 0.1em; color: var(--muted); padding-bottom: 8px; }
@@ -893,7 +911,7 @@ body {
 [data-theme="light"] .task,
 [data-theme="light"] .card,
 [data-theme="light"] .settings,
-[data-theme="light"] .week-row,
+[data-theme="light"] .prog-day,
 [data-theme="light"] .plang-row,
 [data-theme="light"] .habit-row,
 [data-theme="light"] .cal-entry {
@@ -904,6 +922,13 @@ body {
    gradient the lift compensates for, its --panel/--line already flip with the
    theme — and a box-shadow here would outrank .cal-day.today's inset ring, so
    today would quietly lose its brass on paper on any day that holds something. */
+/* Today's ring is a box-shadow too, and the lift above ties it on specificity
+   while sitting later in the file — so on paper it would win and today would
+   lose its brass. Restated here carrying both. (The old Week rows had exactly
+   this hole; the Progress rows that replaced them don't.) */
+[data-theme="light"] .prog-day.today {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brass) 45%, transparent), var(--elev-1);
+}
 [data-theme="light"] .tile { background: linear-gradient(180deg, #fffdfa, #f7f3ec); }
 [data-theme="light"] .task.pickable { background: transparent; box-shadow: none; }
 [data-theme="light"] .tabs { background: var(--panel-2); }

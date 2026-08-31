@@ -1,12 +1,14 @@
-// modules/planner/index.jsx — the Planner module: checklist + calendar in one.
-// Tasks (PARA areas + ABCDE) are the *what*, the calendar is the *when*, and the
-// daily plan (Ivy Lee / 1-3-5) is the bridge — one data model, several views.
+// modules/planner/index.jsx — the Planner module: what you are going to do, and
+// when in the day you are going to do it. Tasks (PARA areas + ABCDE) are the
+// *what*, the daily plan (Ivy Lee / 1-3-5) is what today gets of it, and
+// Progress is the week that came of it. The *when* in the calendar sense — which
+// day a dated task lands on — is the calendar module's half of the same records.
 import { useCallback, useEffect, useState } from 'react';
 import { usePlanner } from './store.js';
 import { DayPlan } from './DayPlan.jsx';
 import { Daily } from './Daily.jsx';
 import { Lists } from './Lists.jsx';
-import { WeekReview } from './WeekReview.jsx';
+import { Progress } from './Progress.jsx';
 import { ItemEditor } from './ItemEditor.jsx';
 import {
   activeMethod, applyCarryOver, dateKey, dayLabel, fixedItems, isDone,
@@ -18,7 +20,7 @@ const TABS = [
   { id: 'today', label: 'Today' },
   { id: 'daily', label: 'Daily' },
   { id: 'lists', label: 'Lists' },
-  { id: 'week', label: 'Week' }
+  { id: 'progress', label: 'Progress' }
 ];
 
 function Screen({ ctx, params, onParamsUsed }) {
@@ -133,7 +135,7 @@ function Screen({ ctx, params, onParamsUsed }) {
           onAdd={draft => setEditing({ draft })}
         />
       )}
-      {tab === 'week' && <WeekReview planner={planner} onOpenDay={openDay} />}
+      {tab === 'progress' && <Progress planner={planner} onOpenDay={openDay} />}
     </div>
   );
 }
