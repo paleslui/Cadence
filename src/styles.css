@@ -435,7 +435,7 @@ body {
 .prog-day.today .prog-dow, .prog-day.today .prog-dow b { color: var(--brass); }
 .prog-body { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .prog-pips { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.prog-none { color: var(--line); font-size: 12px; line-height: 1; }
+.prog-none { font-family: var(--mono); color: var(--line); font-size: 12px; line-height: 1; }
 .prog-daily { font-family: var(--mono); font-size: 10px; letter-spacing: 0.04em; color: var(--muted); }
 .prog-count { font-family: var(--mono); font-size: 12px; color: var(--ink); }
 .prog-note { margin: var(--sp-3) 2px 0; }
@@ -498,6 +498,8 @@ body {
 .cal-entries { margin-bottom: var(--sp-2); }
 .cal-entry {
   width: 100%; display: flex; align-items: center; gap: var(--sp-3); text-align: left; cursor: pointer;
+  /* a <button> inherits nothing but the UA's font — the row's title is prose */
+  font-family: var(--sans);
   background: var(--panel); color: var(--ink);
   border: 1px solid var(--line); border-left: 3px solid var(--accent, var(--brass));
   border-radius: var(--r-md); padding: 11px 13px;
@@ -958,7 +960,9 @@ body {
    the app has no other hover-to-reveal, and the build that matters is an
    Android WebView where :hover never fires, so the control was a ghost until
    you happened to tap into the line. Quiet is a colour, not an opacity. */
-.note-add-item { margin-top: var(--sp-2); }
+/* .wide is load-bearing: .btn.wide sets an 18px gutter at (0,2,0), which a
+   bare .note-add-item cannot outrank — the button would detach from its list */
+.note-add-item.wide { margin-top: var(--sp-2); }
 
 .note-colours { margin-top: var(--sp-1); }
 .note-swatches { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -1036,6 +1040,11 @@ body {
 }
 [data-theme="light"] .plan-banner { background: rgba(168, 114, 31, 0.09); }
 [data-theme="light"] .btn.primary { color: #fffdf8; }
+/* …but the done state is a transparent button with a green label, and the rule
+   above ties it on specificity and beats it on source order — which painted
+   "Learned today" in near-white on paper. --lv-good needs no darkening: it is
+   already the dark end of the scale in this theme. */
+[data-theme="light"] .btn.primary.is-done { color: var(--lv-good); }
 [data-theme="light"] .tick { background: var(--panel-2); }
 [data-theme="light"] .mark { box-shadow: inset 0 0 0 1px rgba(35, 32, 28, 0.08); }
 

@@ -33,6 +33,22 @@ darkened with `color-mix(in srgb, <accent> ~70%, #241f18)` to hold contrast on
 paper. The end of `styles.css` collects every such restatement — add new ones
 there, not inline.
 
+Two traps in that block, both of which have bitten:
+
+- Those restatements sit **last in the file**, so they beat an earlier rule of
+  *equal* specificity. A surface with a `box-shadow` ring defined earlier (a
+  "today" marker, say) loses it to the paper lift unless the light rule restates
+  both. Check any new surface that carries an inset shadow.
+- The lift group sets `background` as well as `box-shadow`. A surface tinted with
+  a `color-mix` of its own accent must be given the shadow **separately**, or the
+  group paints the tint away.
+
+**Accent as a wash.** A colour that belongs to the record rather than to the
+module — a note's colour — reads better as `color-mix(in srgb, <accent> ~10%,
+var(--panel))` across the whole surface than as a stripe on its edge. Keep the
+mix at or below ~11%: above that, `--muted` text on top of it stops clearing
+4.5:1.
+
 ## Type
 
 `--sans` (Space Grotesk) for prose and titles; `--mono` (IBM Plex Mono) for
@@ -88,6 +104,10 @@ Rules, non-negotiable:
 4. Two sanctioned exceptions to the scale: press feedback (`:active`
    `translateY(1px)`, ~50–60ms transition) which is touch response, not
    motion; and the Speed timer's `.1s linear` tick — a clock must not ease.
+5. **Never hide a control until `:hover`.** The build that matters is an Android
+   WebView, where `:hover` does not fire before the tap — a dimmed-at-rest
+   affordance is simply invisible there. Quiet is a colour (`.btn.tiny` is
+   already the quietest button here), not an opacity.
 
 ## Primitives
 
@@ -111,6 +131,9 @@ All in `styles.css` under PRIMITIVES; every screen builds from these.
 | `.empty-state` | the considered nothing: dashed card for feeds with no rows |
 | `.stack` | vertical card rhythm (Settings and friends), 14px gap |
 | `.stats` / `.stat` | a row of headline figures — mono label over mono number |
+| `.cal-head` + `.cal-title`/`.cal-month`/`.cal-sub` | the paging header: two arrows around a centred two-line title. Shared by the Calendar and the planner's Progress — keep it unscoped |
+| `.plan-banner` (+ `.cal-jump`) | "you are looking at somewhere other than today", with the one button that takes you back |
+| `.pip` (+ `.on`) | one unit of planned work, lit when done — the capacity meter, the Progress rows |
 | `.screen-enter` | screen entrance (settle-in, `--t-med`; nothing under reduced motion) |
 | `.lvl lvl-*` | the seven-tone word-level badge (colour from `currentColor`) |
 
