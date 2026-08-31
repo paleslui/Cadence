@@ -878,38 +878,97 @@ body {
 
 /* ==========================================================================
    NOTES
+   A board of coloured cards. The colour is a wash of the card rather than a
+   stripe down its edge — it is the note's own identity, chosen for that, and
+   a board reads as a board when the colours are the surfaces. Everything else
+   is the app's ordinary furniture: eyebrows over bands, the search input, the
+   tick, the considered nothing.
    ========================================================================== */
 
+.note-search { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-4); }
+.note-search .search { margin-bottom: 0; }
+.note-clear { flex: none; color: var(--muted); font-size: 16px; line-height: 1; padding: 8px 11px; }
+.note-clear:hover { color: var(--ink); border-color: var(--muted); }
+
+.note-section { margin-bottom: var(--sp-5); }
 .note-board { column-count: 2; column-gap: 10px; margin-top: 4px; }
 @media (max-width: 380px) { .note-board { column-count: 1; } }
-.note-card { display: block; width: 100%; break-inside: avoid; margin: 0 0 10px; text-align: left; cursor: pointer; position: relative;
-  background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-left: 3px solid var(--accent, var(--line)); border-radius: var(--r-md); padding: 12px 13px; }
+
+.note-card {
+  display: block; width: 100%; break-inside: avoid; margin: 0 0 10px;
+  text-align: left; cursor: pointer; position: relative;
+  /* a <button> inherits nothing but the UA's font — say it here, or the whole
+     board comes out in the system face while the rest of the app doesn't */
+  font-family: var(--sans);
+  background: var(--panel); color: var(--ink);
+  border: 1px solid var(--line); border-radius: var(--r-lg); padding: 13px 14px;
+  transition: border-color var(--t-med) var(--ease-out), background var(--t-med) var(--ease-out);
+}
 .note-card:active { transform: translateY(1px); }
-.note-pin { position: absolute; top: 8px; right: 10px; font-size: 11px; color: var(--brass); }
-.note-card-title { display: block; font-weight: 600; font-size: var(--fs-body); margin-bottom: 6px; padding-right: 14px; }
-.note-card-body { display: flex; flex-direction: column; font-size: 13.5px; color: var(--muted); line-height: 1.45; }
-.note-card-list { display: flex; flex-direction: column; gap: 3px; font-size: 13.5px; color: var(--muted); }
-.note-card-list .done { text-decoration: line-through; opacity: 0.6; }
-.note-more, .note-progress { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 4px; }
-.note-add { margin-top: 16px; }
+.note-card.tinted {
+  background: color-mix(in srgb, var(--accent) 11%, var(--panel));
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--line));
+}
+.note-pin { position: absolute; top: 9px; right: 11px; font-size: 11px; line-height: 1; color: var(--brass); }
+.note-card-title { display: block; font-weight: 600; font-size: var(--fs-body); line-height: 1.3; margin-bottom: 6px; padding-right: 14px; }
+.note-card-body { display: flex; flex-direction: column; font-size: 13.5px; color: var(--muted); line-height: 1.5; }
+.note-card-list { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; color: var(--muted); line-height: 1.35; }
+.note-card-list .done { text-decoration: line-through; opacity: 0.55; }
+.note-more { display: block; font-family: var(--mono); font-size: 10px; letter-spacing: 0.06em; color: var(--muted); margin-top: 6px; }
+
+/* how far through a checklist is — the pip language's quieter cousin, because
+   a card is glanced at rather than read */
+.note-meter { display: flex; align-items: center; gap: var(--sp-2); margin-top: 10px; }
+.note-meter-bar { flex: 1; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.note-meter-bar span { display: block; height: 100%; background: var(--accent, var(--brass)); transition: width var(--t-slow) var(--ease-out); }
+.note-progress { flex: none; font-family: var(--mono); font-size: 10px; color: var(--muted); }
+
+.note-add { margin-top: var(--sp-4); }
 .note-add .btn { margin-top: 0; }
 
-.note-editor { display: flex; flex-direction: column; gap: 12px; }
-.note-editor-bar { display: flex; align-items: center; gap: 8px; }
+/* the editor: a bar on the page ground, then the writing itself on a card in
+   the note's own colour — so what you are editing looks like what you tapped */
+.note-editor { display: flex; flex-direction: column; gap: var(--sp-3); }
+.note-editor-bar { display: flex; align-items: center; gap: var(--sp-2); }
 .note-editor-bar .spacer { flex: 1; }
-.note-title-input { background: transparent; border: 0; border-bottom: 1px solid var(--line); color: var(--ink); font-family: var(--sans); font-size: var(--fs-screen); font-weight: 600; padding: 8px 2px; }
+.note-kind { font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+
+.note-sheet {
+  display: flex; flex-direction: column; gap: var(--sp-2);
+  background: var(--panel); border: 1px solid var(--line);
+  border-radius: var(--r-lg); padding: var(--sp-4);
+}
+.note-sheet.tinted {
+  background: color-mix(in srgb, var(--accent) 9%, var(--panel));
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--line));
+}
+.note-title-input { background: transparent; border: 0; border-bottom: 1px solid var(--line); color: var(--ink); font-family: var(--sans); font-size: var(--fs-screen); font-weight: 600; padding: 6px 2px 10px; }
 .note-title-input:focus { outline: none; border-bottom-color: var(--accent, var(--brass)); }
-.note-body-input { background: transparent; border: 0; color: var(--ink); font-family: var(--sans); font-size: 15.5px; line-height: 1.55; min-height: 40vh; resize: vertical; padding: 4px 2px; white-space: pre-wrap; }
+.note-body-input { background: transparent; border: 0; color: var(--ink); font-family: var(--sans); font-size: 15.5px; line-height: 1.6; min-height: 38vh; resize: vertical; padding: 6px 2px; white-space: pre-wrap; }
 .note-body-input:focus { outline: none; }
-.note-list { display: flex; flex-direction: column; gap: 6px; }
-.note-li { display: flex; align-items: center; gap: 9px; }
+.note-body-input::placeholder, .note-title-input::placeholder, .note-li input::placeholder { color: var(--muted); opacity: 0.7; }
+
+.note-list { display: flex; flex-direction: column; gap: var(--sp-1); }
+.note-li { display: flex; align-items: center; gap: 10px; padding: 1px 0; }
 .note-li input { flex: 1; min-width: 0; background: transparent; border: 0; border-bottom: 1px solid transparent; color: var(--ink); font-family: var(--sans); font-size: var(--fs-body); padding: 6px 2px; }
 .note-li input:focus { outline: none; border-bottom-color: var(--line); }
 .note-li.done input { text-decoration: line-through; color: var(--muted); }
-.note-colors { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--line); }
-.swatch { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); cursor: pointer; }
-.swatch.plain { background: var(--panel-2); }
+/* The remove stays at .btn.tiny strength — muted on transparent, already the
+   quietest button here. It was briefly dimmed at rest and revealed on hover:
+   the app has no other hover-to-reveal, and the build that matters is an
+   Android WebView where :hover never fires, so the control was a ghost until
+   you happened to tap into the line. Quiet is a colour, not an opacity. */
+.note-add-item { margin-top: var(--sp-2); }
+
+.note-colours { margin-top: var(--sp-1); }
+.note-swatches { display: flex; gap: 10px; flex-wrap: wrap; }
+.swatch { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); cursor: pointer;
+  display: grid; place-items: center; color: #1c160c; font-size: 12px; line-height: 1;
+  transition: box-shadow var(--t-fast) var(--ease-out); }
+.swatch:active { transform: translateY(1px); }
+.swatch.plain { background: var(--panel-2); color: var(--ink); }
 .swatch.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--ink); }
+.note-saved { margin: var(--sp-1) 2px 0; }
 
 /* ==========================================================================
    LIGHT THEME — component restatements.
@@ -979,6 +1038,15 @@ body {
 [data-theme="light"] .btn.primary { color: #fffdf8; }
 [data-theme="light"] .tick { background: var(--panel-2); }
 [data-theme="light"] .mark { box-shadow: inset 0 0 0 1px rgba(35, 32, 28, 0.08); }
+
+/* notes on paper: the lift, but NOT a background — these two carry a wash of
+   the note's own colour, and the group rule above would paint over it */
+[data-theme="light"] .note-card,
+[data-theme="light"] .note-sheet { box-shadow: var(--elev-1); }
+/* the checklist meter is the accent as a solid fill, so it darkens like one */
+[data-theme="light"] .note-meter-bar span {
+  background: color-mix(in srgb, var(--accent, var(--brass)) 72%, #241f18);
+}
 
 /* lexicon on paper */
 [data-theme="light"] .lex-card { background: var(--panel); box-shadow: var(--elev-1); }

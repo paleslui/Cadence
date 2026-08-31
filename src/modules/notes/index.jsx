@@ -1,42 +1,21 @@
 // modules/notes/index.jsx — Notes.
 //
-// Keep-style: a two-column board of cards, text or checklist, colour-tagged and
-// pinnable. Notes are saved as you type rather than behind a save button, and
-// deletes leave tombstones so sync can't resurrect them.
+// Keep-style: a board of cards, text or checklist, colour-tagged and pinnable.
+// Notes are saved as you type rather than behind a save button, and deletes
+// leave tombstones so sync can't resurrect them.
+//
+// This file is the shell — load, persist, decide whether you are on the board
+// or in a note. The board is NoteBoard.jsx and the editor is NoteEditor.jsx,
+// both presentational, so both can be rendered and checked without a device.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { deviceIdSync, warmDeviceId } from '../../services/device.js';
+import { NoteBoard } from './NoteBoard.jsx';
 import { NoteEditor } from './NoteEditor.jsx';
 import {
-  colorHex, isEmpty, listProgress, liveNotes, newListItem, newNote,
-  preview, searchNotes, sortNotes, tombstone, touch
+  isEmpty, liveNotes, newListItem, newNote, searchNotes, sortNotes, tombstone, touch
 } from './model.js';
 
 const KEY = 'notes.items';
-
-function Card({ note, onOpen }) {
-  const tint = colorHex(note.color);
-  const lines = preview(note);
-  const { done, total } = listProgress(note);
-  return (
-    <button className="note-card" style={tint ? { '--accent': tint } : undefined} onClick={onOpen}>
-      {note.pinned && <span className="note-pin">★</span>}
-      {note.title && <span className="note-card-title">{note.title}</span>}
-      {note.kind === 'list' ? (
-        <span className="note-card-list">
-          {lines.map(i => (
-            <span key={i.id} className={i.done ? 'done' : ''}>{i.done ? '☑' : '☐'} {i.text}</span>
-          ))}
-          {total > lines.length && <span className="note-more">+{total - lines.length} more</span>}
-          {total > 0 && <span className="note-progress">{done}/{total}</span>}
-        </span>
-      ) : (
-        <span className="note-card-body">
-          {lines.map((l, i) => <span key={i}>{l || '\u00a0'}</span>)}
-        </span>
-      )}
-    </button>
-  );
-}
 
 function Screen({ ctx }) {
   const [raw, setRaw] = useState([]);
@@ -58,7 +37,8 @@ function Screen({ ctx }) {
     ctx.refresh();
   }, [ctx]);
 
-  const notes = useMemo(() => sortNotes(searchNotes(liveNotes(raw), query)), [raw, query]);
+  const live = useMemo(() => liveNotes(raw), [raw]);
+  const notes = useMemo(() => sortNotes(searchNotes(live, query)), [live, query]);
   const editing = raw.find(n => n.id === editingId) || null;
 
   async function create(kind) {
@@ -86,48 +66,25 @@ function Screen({ ctx }) {
 
   if (!ready) return <p className="empty">Loading…</p>;
 
-  if (editing) {
-    return (
-      <div className="module">
+  return (
+    <div className="module notes">
+      {editing ? (
         <NoteEditor
           note={editing}
           onChange={update}
           onClose={close}
           onDelete={() => remove(editing.id)}
         />
-      </div>
-    );
-  }
-
-  const live = liveNotes(raw);
-
-  return (
-    <div className="module">
-      {live.length > 0 && (
-        <input
-          className="search"
-          value={query}
-          onChange={e => setQuery(e.target.value)}
-          placeholder="Search notes…"
-          autoCapitalize="off"
+      ) : (
+        <NoteBoard
+          live={live}
+          notes={notes}
+          query={query}
+          onQuery={setQuery}
+          onOpen={setEditingId}
+          onCreate={create}
         />
       )}
-
-      {live.length === 0 && (
-        <p className="empty">No notes yet. Start one below.</p>
-      )}
-      {live.length > 0 && notes.length === 0 && (
-        <p className="empty">Nothing matches that.</p>
-      )}
-
-      <div className="note-board">
-        {notes.map(n => <Card key={n.id} note={n} onOpen={() => setEditingId(n.id)} />)}
-      </div>
-
-      <div className="row-btns note-add">
-        <button className="btn primary wide" onClick={() => create('text')}>+ Note</button>
-        <button className="btn ghost wide" onClick={() => create('list')}>+ Checklist</button>
-      </div>
     </div>
   );
 }
