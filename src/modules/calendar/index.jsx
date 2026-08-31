@@ -1,0 +1,99 @@
+// modules/calendar/index.jsx — the Calendar.
+//
+// The *when* of the planner's records, given its own front door. A task with a
+// date is a calendar entry — same record, different view — so this module owns
+// no storage of its own: it reads planner.items and never writes them. Deciding
+// what a day holds is still the planner's job, and every "plan this day" hands
+// over there rather than growing a second way to do it.
+//
+// This file is the shell: load the items, keep the module's hooks, hand the
+// rest to CalendarView. The views and the day's agenda live there; the pure
+// arithmetic behind them lives in month.js.
+import { useEffect, useState } from 'react';
+import { CalendarView } from './CalendarView.jsx';
+import { dateKey, dayLabel, isDone, liveItems } from '../planner/model.js';
+import { dayAgenda, nextUp, todayTimeline } from './month.js';
+
+const ACCENT = '#B5657A';        // rose — the one hue in the palette no module wore
+const ITEMS = 'planner.items';   // read, never written: the planner owns this key
+
+const load = async ctx => liveItems((await ctx.storage.get(ITEMS, [])) || []);
+
+function Screen({ ctx, params, onParamsUsed }) {
+  const [items, setItems] = useState(null);
+  const [day, setDay] = useState(null);
+
+  useEffect(() => {
+    let alive = true;
+    load(ctx)
+      .then(list => { if (alive) setItems(list); })
+      .catch(() => { if (alive) setItems([]); });
+    return () => { alive = false; };
+  }, [ctx]);
+
+  useEffect(() => {
+    if (params && params.day) {
+      setDay(params.day);
+      onParamsUsed?.();
+    }
+  }, [params, onParamsUsed]);
+
+  if (!items) return <p className="empty">Loading…</p>;
+
+  return (
+    <div className="module calendar" style={{ '--accent': ACCENT }}>
+      <CalendarView
+        items={items}
+        day={day}
+        onPlanDay={key => ctx.navigate('planner', { day: key })}
+      />
+    </div>
+  );
+}
+
+// --- module hooks -----------------------------------------------------------
+
+async function summary(ctx) {
+  const items = await load(ctx);
+  const key = dateKey();
+  const { entries } = dayAgenda(items, key);
+  const open = entries.filter(i => !isDone(i, key));
+  const lines = [entries.length
+    ? `${entries.length} today` + (open.length < entries.length ? ` · ${open.length} open` : '')
+    : 'Nothing today'];
+  const soon = nextUp(items, new Date(), 1)[0];
+  // The fallback line has to answer for the whole grid, not just for the
+  // one-offs nextUp looks at. A repeat fills future cells without ever being
+  // "the next dated thing" — so saying "nothing dated ahead" while a weekdays
+  // standup marks twenty-two days would have the tile contradicting the screen
+  // one tap below it. itemsOnDate is the only thing that can fill a cell, and
+  // it skips fixed dailies, so repeats are the whole of what's missed.
+  const repeats = items.some(i => i.repeat && i.repeat !== 'none');
+  if (soon && soon.date !== key) {
+    lines.push(`next ${dayLabel(soon.date)}${soon.start ? ` · ${soon.start}` : ''}`);
+  } else if (!entries.length && !repeats) {
+    lines.push('nothing dated ahead');
+  }
+  return lines;
+}
+
+// Feeds the dashboard day-spine with today's timed entries. This hook used to
+// sit in the planner; it moved here whole when the calendar was pulled out —
+// the records are the same planner.items, but "when" is the calendar's half of
+// them now, and the spine shows exactly the rows it always did. It is
+// deliberately NOT in both places: one appointment listed twice on the clock is
+// worse than one listed under the wrong name.
+async function timeline(ctx) {
+  return todayTimeline(await load(ctx));
+}
+
+export default {
+  id: 'calendar',
+  title: 'Calendar',
+  tagline: 'Every dated task, month by month',
+  accent: ACCENT,
+  glyph: 'calendar',
+  summary,
+  timeline,
+  Screen
+};

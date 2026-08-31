@@ -396,21 +396,9 @@ body {
 .filter-chips .chip { padding: 6px 11px; font-size: 12px; }
 .note-dot { color: var(--muted); font-size: 11px; margin-left: 1px; }
 
-/* calendar */
-.cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--sp-3); }
+/* the month/week header — shared with the weekly review */
+.cal-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-3); }
 .cal-month { font-size: var(--fs-title); font-weight: 600; }
-.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
-.cal-wd { text-align: center; font-family: var(--mono); font-size: 10px; color: var(--muted); padding-bottom: 6px; }
-.cal-day { position: relative; aspect-ratio: 1 / 1; background: var(--panel); border: 1px solid transparent; border-radius: var(--r-sm); color: var(--ink); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; }
-.cal-day.out { opacity: 0.3; }
-.cal-day.today { box-shadow: inset 0 0 0 1px var(--brass); }
-.cal-day.sel { border-color: var(--brass); background: var(--panel-2); }
-.cal-day.planned { background: var(--panel-2); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brass) 45%, transparent); }
-.cal-num { font-family: var(--mono); font-size: var(--fs-note); }
-.cal-dots { display: flex; gap: 2px; height: 4px; }
-.cal-dot { width: 4px; height: 4px; border-radius: 50%; }
-.cal-plan { position: absolute; top: 3px; right: 4px; font-family: var(--mono); font-size: 9px; color: var(--brass); }
-.cal-legend { margin-top: 14px; line-height: 1.5; }
 
 /* weekly review — the same pips the capacity meter speaks */
 .week-stats { display: flex; gap: 20px; padding: 12px var(--sp-4); margin-bottom: var(--sp-3); }
@@ -429,6 +417,88 @@ body {
 .week-count { font-family: var(--mono); font-size: 12px; color: var(--ink); }
 .week-fixed { font-family: var(--mono); font-size: 10px; letter-spacing: 0.04em; color: var(--muted); }
 .week-note { margin: var(--sp-3) 2px 0; }
+
+/* ==========================================================================
+   CALENDAR
+   The month is a texture before it is a table: one dot per still-open entry,
+   in that entry's own area colour, so where the work sits reads before a
+   single word does. Days holding nothing stay genuinely empty — no panel, no
+   border, nothing to look at — and the ones that hold something are the only
+   cells that lift off the page. Everything below spends the same tokens the
+   planner's rows do; the entry row IS the task row with a clock in front.
+   ========================================================================== */
+
+.calendar .cal-title { flex: 1; min-width: 0; text-align: center; }
+.cal-sub { font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-top: 3px; }
+.cal-jump { margin-top: -2px; }
+
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.cal-wd { text-align: center; font-family: var(--mono); font-size: 10px; letter-spacing: 0.1em; color: var(--muted); padding-bottom: 8px; }
+.cal-day {
+  position: relative; aspect-ratio: 1 / 1; padding: 0; cursor: pointer;
+  background: transparent; border: 1px solid transparent; border-radius: var(--r-sm);
+  color: var(--muted); display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 5px;
+  transition: background var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out);
+}
+.cal-day:active { transform: translateY(1px); }
+/* a day that holds something is the only one that becomes a surface */
+.cal-day.has { background: var(--panel); border-color: var(--line); color: var(--ink); }
+.cal-day.out { opacity: 0.32; }
+.cal-day.sel { border-color: var(--accent, var(--brass)); background: var(--panel-2); color: var(--ink); }
+.cal-day.today { box-shadow: inset 0 0 0 1px var(--brass); }
+.cal-day.today .cal-num { color: var(--brass); font-weight: 500; }
+/* "I've already picked tasks for this day" — a different fact from "things
+   land on it", so it gets its own quiet mark rather than another fill */
+.cal-day.planned::after {
+  content: ""; position: absolute; top: 5px; right: 5px;
+  width: 4px; height: 4px; border-radius: 50%; background: var(--brass);
+}
+.cal-num { font-family: var(--mono); font-size: var(--fs-note); line-height: 1; }
+.cal-dots { display: flex; align-items: center; gap: 3px; height: 5px; }
+.cal-dot { width: 5px; height: 5px; border-radius: 50%; }
+.cal-more { font-family: var(--mono); font-size: 8.5px; line-height: 1; color: var(--muted); }
+.cal-legend { margin: var(--sp-3) 2px 0; line-height: 1.5; }
+
+/* the week: seven agendas, the day's number holding the left margin */
+.cal-week { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.cal-wrow { display: grid; grid-template-columns: 52px 1fr; align-items: start; gap: var(--sp-3); padding: var(--sp-3) 0; border-top: 1px solid var(--line); }
+.cal-wrow:first-child { border-top: 0; padding-top: var(--sp-1); }
+.cal-wday {
+  background: transparent; border: 0; padding: 3px 0 0; cursor: pointer; color: var(--muted);
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: 0.1em; text-transform: uppercase;
+}
+.cal-wday b { font-family: var(--mono); font-size: 17px; font-weight: 500; letter-spacing: 0; color: var(--ink); }
+.cal-wrow.sel .cal-wday b { color: var(--accent); }
+.cal-wrow.today .cal-wday, .cal-wrow.today .cal-wday b { color: var(--brass); }
+.cal-wlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.cal-wnone { color: var(--line); font-family: var(--mono); font-size: 14px; padding-top: 7px; }
+
+/* the agenda — the question a calendar is actually opened to answer */
+.cal-agenda { margin-top: var(--sp-6); }
+.cal-entries { margin-bottom: var(--sp-2); }
+.cal-entry {
+  width: 100%; display: flex; align-items: center; gap: var(--sp-3); text-align: left; cursor: pointer;
+  background: var(--panel); color: var(--ink);
+  border: 1px solid var(--line); border-left: 3px solid var(--accent, var(--brass));
+  border-radius: var(--r-md); padding: 11px 13px;
+  transition: opacity var(--t-med) var(--ease-out);
+}
+.cal-entry:active { transform: translateY(1px); }
+.cal-entry.done { opacity: 0.5; }
+.cal-entry.done .cal-entry-title { text-decoration: line-through; }
+.cal-when { flex: none; width: 42px; font-family: var(--mono); font-size: var(--fs-mono); color: var(--ink); }
+.cal-when.untimed { color: var(--line); }
+.cal-what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.cal-entry-title { font-size: var(--fs-body); line-height: 1.3; }
+.cal-entry-sub { font-family: var(--mono); font-size: var(--fs-micro); color: var(--muted); }
+/* .pill declares no type of its own — in the planner it inherits mono/micro
+   from .task-sub. Here it hangs off a <button>, which inherits nothing but the
+   UA's own font, so it has to be given the same two values by hand. On
+   .cal-entry rather than the row, or every entry title would go mono too. */
+.cal-entry .pill { font-family: var(--mono); font-size: var(--fs-micro); }
+.cal-plan-btn { display: flex; align-items: center; justify-content: center; gap: 8px; }
 
 /* ==========================================================================
    LEXICON — Today, Cards, study furniture, the Arcade, Browse
@@ -826,10 +896,14 @@ body {
 [data-theme="light"] .week-row,
 [data-theme="light"] .plang-row,
 [data-theme="light"] .habit-row,
-[data-theme="light"] .cal-day {
+[data-theme="light"] .cal-entry {
   background: var(--panel);
   box-shadow: var(--elev-1);
 }
+/* A day cell is deliberately NOT in that list. It never carried the dark
+   gradient the lift compensates for, its --panel/--line already flip with the
+   theme — and a box-shadow here would outrank .cal-day.today's inset ring, so
+   today would quietly lose its brass on paper on any day that holds something. */
 [data-theme="light"] .tile { background: linear-gradient(180deg, #fffdfa, #f7f3ec); }
 [data-theme="light"] .task.pickable { background: transparent; box-shadow: none; }
 [data-theme="light"] .tabs { background: var(--panel-2); }
@@ -848,6 +922,13 @@ body {
   color: color-mix(in srgb, var(--chip, var(--brass)) 70%, #241f18);
   background: color-mix(in srgb, var(--chip, var(--brass)) 12%, transparent);
 }
+/* the selected week row's number IS its selection state — nothing else paints
+   it — so on paper it takes the same darkening every accent-as-text gets.
+   :not(.today) is load-bearing: today is the day selected by default, and this
+   selector would otherwise outrank the brass rule and take its colour away. */
+[data-theme="light"] .cal-wrow.sel:not(.today) .cal-wday b {
+  color: color-mix(in srgb, var(--accent) 72%, #241f18);
+}
 [data-theme="light"] .rank { color: color-mix(in srgb, var(--brass) 78%, #241f18); }
 [data-theme="light"] .statusline { color: color-mix(in srgb, var(--brass) 75%, #241f18); }
 [data-theme="light"] .eyebrow-count { color: color-mix(in srgb, var(--brass) 75%, #241f18); }
@@ -860,7 +941,6 @@ body {
 [data-theme="light"] .plan-banner { background: rgba(168, 114, 31, 0.09); }
 [data-theme="light"] .btn.primary { color: #fffdf8; }
 [data-theme="light"] .tick { background: var(--panel-2); }
-[data-theme="light"] .cal-day.planned { background: var(--panel-2); }
 [data-theme="light"] .mark { box-shadow: inset 0 0 0 1px rgba(35, 32, 28, 0.08); }
 
 /* lexicon on paper */
