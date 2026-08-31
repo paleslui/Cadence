@@ -341,10 +341,6 @@ body {
 .tile-tagline { color: var(--muted); font-size: var(--fs-note); line-height: 1.35; }
 .tile-summary { margin-top: auto; display: flex; flex-direction: column; gap: 1px; font-family: var(--mono); font-size: var(--fs-label); color: var(--accent); }
 
-/* shared daily-checks feed */
-.checks-wrap { margin-bottom: var(--sp-6); }
-.dashboard .task.check { padding: 10px 12px; }
-
 /* settings + backup */
 .settings-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: 6px 0; font-size: 14.5px; }
 .confirm { margin-top: 14px; padding: 14px; border: 1px solid var(--danger-line); border-radius: var(--r-md); background: color-mix(in srgb, var(--danger) 8%, transparent); }

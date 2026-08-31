@@ -139,17 +139,25 @@ export default function App() {
   }, []);
 
   // Day spine = what the OS has queued + timed entries modules contribute today.
+  // Every row carries the module it came from (`source`): an OS trigger names
+  // its own in `extra.module`, a timeline entry is named by whoever offered it.
+  // The dashboard uses it to honour a module's `offSpine` opt-out — collected
+  // here, filtered there, so neither end has to know which module that is.
   useEffect(() => {
     let alive = true;
     (async () => {
       let list = [];
       try { list = await scheduler.pending(); } catch { /* web fallback */ }
-      const rows = list.map(n => ({ id: 'n' + n.id, at: n.at, label: n.body || n.title }));
+      const rows = list.map(n => ({
+        id: 'n' + n.id, at: n.at, label: n.body || n.title, source: n.extra?.module || null
+      }));
       for (const m of MODULES) {
         if (!m.timeline) continue;
         try {
           const extra = await m.timeline(ctx);
-          (extra || []).forEach(e => rows.push({ id: m.id + ':' + e.id, at: new Date(e.at), label: e.label }));
+          (extra || []).forEach(e => rows.push({
+            id: m.id + ':' + e.id, at: new Date(e.at), label: e.label, source: m.id
+          }));
         } catch { /* a module must not break the dashboard */ }
       }
       const future = rows.filter(r => r.at && r.at > new Date()).sort((a, b) => a.at - b.at);

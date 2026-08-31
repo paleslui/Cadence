@@ -43,7 +43,37 @@ function Row({ item, done, planKey, onToggle, onOpen, right, showDue }) {
   );
 }
 
-export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate }) {
+// A check offered by another module. Since the dashboard stopped showing the
+// checklist, this row is the only place a module's daily contribution appears —
+// so it renders everything a check can declare: its tick, its `meta` badge, and
+// the tap-through to the module that owns it.
+//
+// `onChanged` is not optional in spirit: a check's `done` comes from a snapshot
+// the planner screen took, and toggling it writes to the OTHER module's storage,
+// which nothing here observes. ctx.refresh() alone bumps a counter no module
+// screen ever sees, so without a re-read the tick would flip in storage and
+// stay put on screen — and the obvious retry would silently undo the write.
+function CheckRow({ ctx, check, onChanged }) {
+  return (
+    <li className={'task check' + (check.done ? ' done' : '')} style={{ '--accent': check.accent }}>
+      {check.toggle ? (
+        <button className="tick"
+          onClick={async () => { await check.toggle(ctx); await onChanged?.(); ctx.refresh(); }}
+          aria-label={check.done ? 'Mark undone' : 'Mark done'}>{check.done ? '✓' : ''}</button>
+      ) : (
+        <span className={'tick static' + (check.done ? ' on' : '')}>{check.done ? '✓' : ''}</span>
+      )}
+      <button className="task-body" onClick={() => ctx.navigate(check.moduleId)}>
+        <span className="task-title">{check.label}</span>
+        <span className="task-sub">{check.moduleTitle} · tap to open</span>
+      </button>
+      {check.meta && <span className="rank">{check.meta}</span>}
+      <span className="chev">›</span>
+    </li>
+  );
+}
+
+export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate, onChecksChanged }) {
   const { items, settings, toggle, plan, unplan, setMethod } = planner;
   const day = fromKey(planKey);
   const isToday = planKey === dateKey();
@@ -67,6 +97,12 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate
     [items, planKey, method]
   );
   const counts = planCounts(items, planKey);
+
+  // Other modules' checks, split the way they asked to be grouped: 'daily' ones
+  // join the fixed dailies, 'plan' ones sit with the tasks picked for today.
+  // Only on today — a check is about the day you're in, not one you're planning.
+  const dailyChecks = isToday ? checks.filter(c => (c.group || 'daily') === 'daily') : [];
+  const planChecks = isToday ? checks.filter(c => c.group === 'plan') : [];
 
   // Other things landing on this day that aren't on the plan.
   const scheduled = useMemo(
@@ -231,7 +267,7 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate
       )}
 
       {/* Every day: your fixed dailies and any module-provided ones, one list */}
-      {(fixed.length > 0 || (isToday && checks.length > 0)) && (
+      {(fixed.length > 0 || dailyChecks.length > 0) && (
         <>
           <h3 className="section-h">Every day</h3>
           <ul className="list fixed-block">
@@ -242,22 +278,8 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate
                 onOpen={() => onEdit(it)}
               />
             ))}
-            {isToday && checks.map(c => (
-              <li key={c.moduleId + ':' + c.id}
-                  className={'task check' + (c.done ? ' done' : '')}
-                  style={{ '--accent': c.accent }}>
-                {c.toggle ? (
-                  <button className="tick" onClick={async () => { await c.toggle(ctx); ctx.refresh(); }}
-                    aria-label={c.done ? 'Mark undone' : 'Mark done'}>{c.done ? '✓' : ''}</button>
-                ) : (
-                  <span className={'tick static' + (c.done ? ' on' : '')}>{c.done ? '✓' : ''}</span>
-                )}
-                <button className="task-body" onClick={() => ctx.navigate(c.moduleId)}>
-                  <span className="task-title">{c.label}</span>
-                  <span className="task-sub">{c.moduleTitle} · tap to open</span>
-                </button>
-                <span className="chev">›</span>
-              </li>
+            {dailyChecks.map(c => (
+              <CheckRow key={c.moduleId + ':' + c.id} ctx={ctx} check={c} onChanged={onChecksChanged} />
             ))}
           </ul>
         </>
@@ -284,8 +306,13 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate
       {carryNote && <p className="statusline">{carryNote}</p>}
 
       <h3 className="section-h">{isToday ? 'Today’s plan' : `Plan for ${dayLabel(planKey)}`}</h3>
-      {planned.length === 0 && <p className="empty">Nothing chosen yet — pick from below.</p>}
+      {planned.length === 0 && planChecks.length === 0 && (
+        <p className="empty">Nothing chosen yet — pick from below.</p>
+      )}
       <ul className="list">
+        {planChecks.map(c => (
+          <CheckRow key={c.moduleId + ':' + c.id} ctx={ctx} check={c} onChanged={onChecksChanged} />
+        ))}
         {planned.map((it, i) => (
           <Row
             key={it.id} item={it} planKey={planKey} done={isDone(it, planKey)} showDue
