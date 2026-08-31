@@ -1,4 +1,6 @@
-import { ACCENTS, LABELS } from './deck.js';
+import { ACCENTS, LABELS, LANGS } from './deck.js';
+
+const COUNTS = [1, 2, 3, 4];
 
 function Card({ entry }) {
   return (
@@ -22,18 +24,63 @@ function Card({ entry }) {
   );
 }
 
-// Today's four words, plus the daily notification settings. Kept separate from
-// the study modes: this is the passive half of the app, the one that shows up
-// whether or not you go looking for it.
-export function Today({ picks, langs, done, streak, busy, settings, onToggleDone, onSettings }) {
+// The two knobs that decide what a day is. They sit above the words because
+// they change them — and because they change the notification with them, which
+// is the half you can't see from here. Exactly one language is on: this is the
+// daily reading, not a filter, and the Arcade already answers "which languages"
+// its own way.
+function Toggles({ lang, count, busy, onSettings }) {
+  return (
+    <div className="lex-toggles" style={{ '--lang': ACCENTS[lang] }}>
+      <div className="lex-toggle">
+        <span className="lex-toggle-label">Language</span>
+        <div className="chips lex-langs">
+          {LANGS.map(l => (
+            <button
+              key={l}
+              className={'chip' + (l === lang ? ' on' : '')}
+              style={{ '--chip': ACCENTS[l] }}
+              disabled={busy}
+              aria-pressed={l === lang}
+              onClick={() => l !== lang && onSettings({ lang: l })}
+            >{LABELS[l]}</button>
+          ))}
+        </div>
+      </div>
+      <div className="lex-toggle">
+        <span className="lex-toggle-label">A day</span>
+        <div className="chips lex-counts">
+          {COUNTS.map(n => (
+            <button
+              key={n}
+              className={'chip lex-count' + (n === count ? ' on' : '')}
+              disabled={busy}
+              aria-pressed={n === count}
+              aria-label={`${n} word${n === 1 ? '' : 's'} a day`}
+              onClick={() => n !== count && onSettings({ count: n })}
+            >{n}</button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Today's words, plus the two toggles and the daily notification. Kept separate
+// from the study modes: this is the passive half of the app, the one that shows
+// up whether or not you go looking for it.
+export function Today({ words, lang, count, done, streak, busy, settings, onToggleDone, onSettings }) {
+  const n = words.length;
   return (
     <>
+      <Toggles lang={lang} count={count} busy={busy} onSettings={onSettings} />
+
       <div className="lex-meta">
         <span>{new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}</span>
         <span className="lex-streak">{streak > 0 ? `${streak}-day streak` : 'no streak yet'}</span>
       </div>
 
-      {langs.map(l => picks[l] && <Card key={l} entry={picks[l]} />)}
+      {words.map(entry => <Card key={entry.lang + ':' + entry.w} entry={entry} />)}
 
       <button className={'btn primary wide' + (done ? ' is-done' : '')} onClick={onToggleDone}>
         {done ? 'Learned today ✓' : 'Got it — mark today learned'}
@@ -46,7 +93,7 @@ export function Today({ picks, langs, done, streak, busy, settings, onToggleDone
             type="checkbox" checked={settings.notify} disabled={busy}
             onChange={e => onSettings({ notify: e.target.checked })}
           />
-          <span>Send me the words each day</span>
+          <span>Send me the {n === 1 ? 'word' : 'words'} each day</span>
         </label>
         <div className="settings-row">
           <span>Time</span>
@@ -60,7 +107,8 @@ export function Today({ picks, langs, done, streak, busy, settings, onToggleDone
           </select>
         </div>
         <p className="hint">
-          The notification carries all four words, so you can read them without
+          The notification carries the same {n === 1 ? 'word' : `${n} words`} in{' '}
+          {LABELS[lang]} that you see here, so you can read {n === 1 ? 'it' : 'them'} without
           opening the app. Days you’ve already marked learned are skipped.
         </p>
       </section>
