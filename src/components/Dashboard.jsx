@@ -1,30 +1,34 @@
-// Dashboard.jsx — the home screen. Renders the day spine (from the scheduler's
-// pending triggers plus module timelines), the shared daily-checks feed, and one
-// tile per registered module. It's generic: it iterates MODULES and never names
-// a specific one.
+// Dashboard.jsx — the home screen. Two things and no more: the day spine (from
+// the scheduler's pending triggers plus module timelines) and one tile per
+// registered module. It's generic: it iterates MODULES and never names a
+// specific one.
+//
+// The daily checklist used to live here as well. It doesn't any more: the place
+// you decide what today holds is the planner, and the home screen is the clock
+// above the doors — where you are in the day, and which room to walk into.
 import { useEffect, useState } from 'react';
 import { MODULES } from '../modules/index.js';
 import { Icon } from './Icons.jsx';
 import { DaySpine } from './DaySpine.jsx';
-import { ActionSheet } from './ActionSheet.jsx';
 import { fmtDay } from '../services/time.js';
 import { getConfig, isConfigured } from '../services/sync.js';
 
+// Modules whose timed entries are prompts rather than appointments opt out of
+// the spine with `offSpine` (see the contract in modules/index.js). Read once:
+// the registry is static for the life of the app.
+const OFF_SPINE = new Set(MODULES.filter(m => m.offSpine).map(m => m.id));
+
 export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme, onOpenSettings, alarmState, onFixAlarms }) {
   const [summaries, setSummaries] = useState({});
-  const [checks, setChecks] = useState([]);
   const [alerts, setAlerts] = useState([]);
   const [running, setRunning] = useState(null);
   const [flash, setFlash] = useState('');
-  const [menuFor, setMenuFor] = useState(null);
   const [syncOff, setSyncOff] = useState(false);
-  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     let alive = true;
     (async () => {
       const out = {};
-      const rows = [];
       const prompts = [];
       let off = false;
       try { off = !isConfigured(await getConfig()); } catch { /* leave the warning off */ }
@@ -38,31 +42,19 @@ export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme
             (list || []).forEach(a => prompts.push({ ...a, moduleId: m.id, accent: m.accent }));
           } catch { /* a broken module must not take down the dashboard */ }
         }
-        if (m.todayChecks) {
-          try {
-            const list = await m.todayChecks(ctx);
-            (list || []).forEach(c => rows.push({
-              ...c, moduleId: m.id, moduleTitle: m.title, accent: m.accent
-            }));
-          } catch { /* a broken module must not take down the dashboard */ }
-        }
       }
       if (!alive) return;
       setSummaries(out);
-      setChecks(rows);
       setAlerts(prompts);
       setSyncOff(off);
-      setLoaded(true);
     })();
     return () => { alive = false; };
   }, [ctx, refreshKey]);
 
-  // Two feeds, rendered in the same order the planner's Today view uses:
-  // fixed dailies first, then whatever was picked for today.
-  const GROUPS = [
-    { id: 'daily', label: 'Every day' },
-    { id: 'plan',  label: 'Today’s plan' }
-  ];
+  // What the spine is allowed to show. An opted-out module's rows are dropped
+  // here rather than never gathered, so the skeleton still knows nothing about
+  // which module it is — only that it asked to stay off the clock.
+  const scheduled = upcoming.filter(t => !OFF_SPINE.has(t.source));
 
   return (
     <div className="dashboard screen-enter">
@@ -138,73 +130,8 @@ export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme
 
       <section className="spine-wrap">
         <div className="eyebrow">Today</div>
-        <DaySpine now={now} upcoming={upcoming} />
+        <DaySpine now={now} upcoming={scheduled} />
       </section>
-
-      {loaded && checks.length === 0 && (
-        <section className="checks-wrap">
-          <div className="eyebrow">Today’s plan</div>
-          <div className="empty-state">
-            Nothing on the list today.<br />
-            <span className="hint">Open the planner to pick tasks, or let the day stay quiet.</span>
-          </div>
-        </section>
-      )}
-
-      {GROUPS.map(g => {
-        const rows = checks.filter(c => (c.group || 'daily') === g.id);
-        if (!rows.length) return null;
-        const left = rows.filter(c => !c.done).length;
-        return (
-          <section className="checks-wrap" key={g.id}>
-            <div className="eyebrow">
-              {g.label}
-              <span className="eyebrow-count">{left === 0 ? 'all done' : `${left} left`}</span>
-            </div>
-            <ul className="list">
-              {rows.map(c => (
-                <li
-                  key={c.moduleId + ':' + c.id}
-                  className={'task check' + (c.done ? ' done' : '')}
-                  style={{ '--accent': c.accent }}
-                >
-                  {c.toggle ? (
-                    <button
-                      className="tick"
-                      onClick={async () => { await c.toggle(ctx); ctx.refresh(); }}
-                      aria-label={c.done ? 'Mark undone' : 'Mark done'}
-                    >{c.done ? '✓' : ''}</button>
-                  ) : (
-                    <span className={'tick static' + (c.done ? ' on' : '')}>{c.done ? '✓' : ''}</span>
-                  )}
-                  <button className="task-body" onClick={() => ctx.navigate(c.moduleId)}>
-                    <span className="task-title">{c.label}</span>
-                    <span className="task-sub">{c.moduleTitle} · tap to open</span>
-                  </button>
-                  {c.meta && <span className="rank">{c.meta}</span>}
-                  {c.actions && c.actions.length > 0 ? (
-                    <button className="btn tiny menu-btn" onClick={() => setMenuFor(c)} aria-label="More">⋯</button>
-                  ) : (
-                    <span className="chev">›</span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
-        );
-      })}
-
-      {menuFor && (
-        <ActionSheet
-          title={menuFor.label}
-          subtitle={menuFor.moduleTitle}
-          onClose={() => setMenuFor(null)}
-          actions={menuFor.actions.map(a => ({
-            ...a,
-            run: async () => { await a.run(ctx); ctx.refresh(); }
-          }))}
-        />
-      )}
 
       <section>
         <div className="eyebrow">Modules</div>

@@ -66,6 +66,13 @@
  *                                    needs to know what the module is actually doing.
  * @property {(ctx: ModuleContext) => Promise<TimelineEntry[]>} [timeline]
  *                                    Timed entries for today, merged into the dashboard spine.
+ * @property {boolean} [offSpine]     Keep this module off the dashboard spine entirely —
+ *                                    its `timeline` entries AND the OS triggers it schedules.
+ *                                    For modules whose alarms are prompts rather than
+ *                                    appointments: the spine answers "what happens next
+ *                                    today", and a nudge that could equally arrive at any
+ *                                    hour is not an answer to that. It still schedules and
+ *                                    still fires; it just doesn't claim a slot on the clock.
  * @property {(props: { ctx: ModuleContext }) => JSX.Element} [Screen]
  *                                    The full-screen view when the module is opened.
  */

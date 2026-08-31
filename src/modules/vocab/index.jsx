@@ -271,6 +271,10 @@ export default {
   tagline: 'Four words a day, then cards and tests',
   accent: ACCENT,
   glyph: 'book',
+  // The daily word alarm is a nudge, not an appointment — you read it whenever
+  // you read it. On the dashboard spine it would sit among real times and push
+  // one off, so Lexicon stays off the clock. The notification is unaffected.
+  offSpine: true,
   summary,
   todayChecks,
   Screen

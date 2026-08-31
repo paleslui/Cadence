@@ -112,6 +112,7 @@ function Screen({ ctx, params, onParamsUsed }) {
       {tab === 'today' && (
         <DayPlan
           ctx={ctx} planner={planner} checks={checks} planKey={planKey}
+          onChecksChanged={loadChecks}
           onEdit={item => setEditing({ item })}
           onAdd={draft => setEditing({ draft })}
           onMutate={draft => setEditing({ draft })}
