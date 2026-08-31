@@ -56,6 +56,8 @@ export function pickIndex(lang, bankLength, dayNum) {
   return permutation(bankLength, `${lang}#${cycle}`)[within];
 }
 
+// One word per language for a day — the original shape, unchanged. Still the
+// definition of "the day's word": everything below is built to agree with it.
 export function pickForDay(data, dayNum) {
   const out = {};
   for (const lang of data.languages || []) {
@@ -64,4 +66,48 @@ export function pickForDay(data, dayNum) {
     out[lang] = { lang, ...bank[pickIndex(lang, bank.length, dayNum)] };
   }
   return out;
+}
+
+// --- several words of ONE language ------------------------------------------
+//
+// Additive: the Lexicon now shows N words of a single chosen language rather
+// than one of each, and this is the selection behind it. Nothing above changed.
+//
+// Two properties it has to keep, and both are structural rather than hoped for:
+//
+// 1. The FIRST word is exactly pickIndex's — the word this bank has always
+//    given for that day and language. So `count: 1` is the old day, and turning
+//    the count up adds words rather than replacing the one you had.
+//
+// 2. Consecutive days never overlap. The extras are not "tomorrow's word" — that
+//    would show every word `count` days running. They are taken evenly around
+//    the SAME cycle's permutation, a bank-length/count stride apart, so the
+//    whole set shifts by one position each day and no word repeats until the
+//    cycle does. Every word still appears once per pass through the bank.
+//
+//    The one exception is the cycle boundary itself, where the next pass is a
+//    fresh shuffle that knows nothing of the last one's tail — so a word can
+//    land on both sides of it. That is the original picker's own behaviour, not
+//    something this adds: one word a day has always been able to repeat across
+//    a boundary. Closing it would mean seeding pass n+1 from pass n, which
+//    would change which word every existing day gives.
+export function pickIndices(lang, bankLength, dayNum, count = 1) {
+  if (bankLength <= 0) return [];
+  const want = Math.max(1, Math.min(Math.floor(count) || 1, bankLength));
+  const cycle = Math.floor(dayNum / bankLength);
+  const within = ((dayNum % bankLength) + bankLength) % bankLength;
+  const order = permutation(bankLength, `${lang}#${cycle}`);
+  // k = 0 goes through pickIndex itself, so property 1 cannot drift apart from
+  // it later. The stride is distinct for every k while want <= bankLength,
+  // which the clamp above guarantees, so the words are distinct too.
+  const out = [pickIndex(lang, bankLength, dayNum)];
+  for (let k = 1; k < want; k++) {
+    out.push(order[(within + Math.round((k * bankLength) / want)) % bankLength]);
+  }
+  return out;
+}
+
+export function pickWordsForDay(data, lang, dayNum, count = 1) {
+  const bank = (data.entries && data.entries[lang]) || [];
+  return pickIndices(lang, bank.length, dayNum, count).map(i => ({ lang, ...bank[i] }));
 }

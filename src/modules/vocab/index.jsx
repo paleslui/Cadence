@@ -1,12 +1,18 @@
 // modules/vocab/index.jsx — Lexicon.
 //
-// Four advanced words a day (IT/DE/EN/FR), each glossed in the other three,
-// plus three ways to actually work at them: flashcards, the Arcade, and a
-// searchable view of the whole bank. Seeing a word once teaches nothing; the
-// study modes are where it sticks.
+// Advanced words a day in ONE language, each glossed in the other three, plus
+// three ways to actually work at them: flashcards, the Arcade, and a searchable
+// view of the whole bank. Seeing a word once teaches nothing; the study modes
+// are where it sticks.
+//
+// Two toggles on the Today tab decide what "a day" means — which language, and
+// how many of it (1–4) — and they decide it for the notification too, not just
+// for the screen: the alarm carries exactly the words the tab is showing.
+// The Arcade, Browse and Progress keep their own language and level filters;
+// these two are the daily reading, and only that.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { makeId } from '../../services/scheduler.js';
-import { dateKey, dayNumber, pickForDay } from './engine.js';
+import { dateKey, dayNumber, pickWordsForDay } from './engine.js';
 import { LANGS, LABELS, allEntries, buildDeck, deckLabel } from './deck.js';
 import { countAtLevel } from './levels.js';
 import { dueWords } from './srs.js';
@@ -34,12 +40,32 @@ const MODES = [
   { id: 'progress', label: 'Progress' }
 ];
 
-const wordsFor = (d = new Date()) => pickForDay(data, dayNumber(d));
+// Device-local settings, with the two new knobs. Defaults reproduce the old
+// reading for a single language: German, four words.
+const DEFAULTS = { notify: false, hour: 20, scope: 'today', lang: 'de', count: 4 };
+export const COUNTS = [1, 2, 3, 4];
+
+// Both knobs are read through a guard rather than trusted: settings arrive from
+// storage, which an older build wrote and a hand-edited restore could too.
+const langOf = s => (LANGS.includes(s && s.lang) ? s.lang : DEFAULTS.lang);
+const countOf = s => {
+  const n = Math.floor(Number(s && s.count));
+  return COUNTS.includes(n) ? n : DEFAULTS.count;
+};
+
+const wordsFor = (settings, d = new Date()) =>
+  pickWordsForDay(data, langOf(settings), dayNumber(d), countOf(settings));
+
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 
-function summaryLine(picks) {
-  return LANGS.map(l => (picks[l] ? `${l.toUpperCase()} ${picks[l].w}` : ''))
-    .filter(Boolean).join('  ·  ');
+// What the notification says. One language now, so the language prefix that
+// used to tell four words apart would only repeat itself.
+function summaryLine(words) {
+  return words.map(w => w.w).join('  ·  ');
+}
+
+function alarmTitle(count) {
+  return count === 1 ? 'Today’s word' : `Today’s ${count} words`;
 }
 
 async function cancelAlarms(ctx) {
@@ -52,6 +78,11 @@ async function cancelAlarms(ctx) {
 
 // Rolling window of exact alarms, each carrying that day's words. Android's
 // repeating alarms are inexact, and a word that arrives whenever is no use.
+//
+// The payload follows the toggles: exactly the `count` words in `lang` that the
+// Today tab shows for that day. Changing either knob rebuilds the window (see
+// saveSettings), because a queued alarm carries its text with it — leaving it
+// alone would deliver last week's answer to this week's question.
 async function scheduleAlarms(ctx, settings) {
   await cancelAlarms(ctx);
   if (!settings.notify) return;
@@ -59,6 +90,7 @@ async function scheduleAlarms(ctx, settings) {
     if (!(await ctx.scheduler.requestPermission())) return;
   }
   const learned = (await ctx.storage.get(LEARNED, {})) || {};
+  const count = countOf(settings);
   const ids = [];
   let through = null;
   for (let i = 0; i < HORIZON; i++) {
@@ -71,7 +103,7 @@ async function scheduleAlarms(ctx, settings) {
     const id = makeId('vocab');
     try {
       await ctx.scheduler.schedule({
-        id, title: 'Today’s four words', body: summaryLine(wordsFor(day)),
+        id, title: alarmTitle(count), body: summaryLine(wordsFor(settings, day)),
         at, extra: { module: 'vocab' }
       });
       ids.push(id);
@@ -87,20 +119,22 @@ async function scheduleAlarms(ctx, settings) {
 function Screen({ ctx }) {
   const [learned, setLearned] = useState({});
   const [stats, setStats] = useState({});
-  const [settings, setSettings] = useState({ notify: false, hour: 20, scope: 'today' });
+  const [settings, setSettings] = useState(DEFAULTS);
   const [mode, setMode] = useState('today');
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const key = dateKey();
-  const picks = useMemo(() => wordsFor(), []);
+  const lang = langOf(settings);
+  const count = countOf(settings);
+  const words = useMemo(() => wordsFor({ lang, count }), [lang, count]);
   const done = !!learned[key];
 
   useEffect(() => {
     (async () => {
       setLearned((await ctx.storage.get(LEARNED, {})) || {});
       setStats((await ctx.storage.get(STATS, {})) || {});
-      setSettings({ notify: false, hour: 20, scope: 'today', ...((await ctx.storage.get(SETTINGS, {})) || {}) });
+      setSettings({ ...DEFAULTS, ...((await ctx.storage.get(SETTINGS, {})) || {}) });
       setReady(true);
     })();
   }, [ctx]);
@@ -124,7 +158,13 @@ function Screen({ ctx }) {
     return n;
   }, [learned]);
 
-  const deck = useMemo(() => buildDeck(settings.scope, picks), [settings.scope, picks]);
+  // 'today' is now "the words on the Today tab" — several of one language
+  // rather than one of each — so it is answered here; every other scope is
+  // still buildDeck's question and is asked of it unchanged.
+  const deck = useMemo(
+    () => (settings.scope === 'today' ? words : buildDeck(settings.scope)),
+    [settings.scope, words]
+  );
 
   async function saveStats(next) {
     setStats(next);
@@ -140,19 +180,28 @@ function Screen({ ctx }) {
     ctx.refresh();
   }
 
-  // Only the notification settings touch the OS, and only they are worth
-  // blocking the UI or re-pulling the dashboard for. Which game you last played
-  // is saved just as durably, and silently.
+  // Only the settings that touch the OS are worth blocking the UI or re-pulling
+  // the dashboard for. Which game you last played is saved just as durably, and
+  // silently. `lang` and `count` count as alarming ones: they change what the
+  // queued alarms should say, and an alarm's text travels with it.
   async function saveSettings(patch) {
-    const alarming = 'notify' in patch || 'hour' in patch;
+    const alarming = 'notify' in patch || 'hour' in patch || 'lang' in patch || 'count' in patch;
     if (alarming) setBusy(true);
     const next = { ...settings, ...patch };
     setSettings(next);
     await ctx.storage.set(SETTINGS, next);
     if (!alarming) return;
-    await scheduleAlarms(ctx, next);
-    setBusy(false);
-    ctx.refresh();
+    // finally, not a straight line: `busy` now disables the language and count
+    // toggles as well as the notification controls, so a scheduling failure —
+    // a denied permission, an OS that refuses the alarm — would otherwise leave
+    // the whole tab's controls dead until the screen is reopened. The setting
+    // is already written either way; only the OS side can fail.
+    try {
+      await scheduleAlarms(ctx, next);
+    } finally {
+      setBusy(false);
+      ctx.refresh();
+    }
   }
 
   if (!ready) return <p className="empty">Loading…</p>;
@@ -189,14 +238,16 @@ function Screen({ ctx }) {
               >{s === 'today' ? 'Today' : s === 'all' ? 'All' : LABELS[s]}</button>
             ))}
           </div>
-          <p className="hint deck-note">{deckLabel(settings.scope)} · {deck.length} words</p>
+          <p className="hint deck-note">
+            {deckLabel(settings.scope)} · {deck.length} word{deck.length === 1 ? '' : 's'}
+          </p>
         </>
       )}
 
       {mode === 'today' && (
         <Today
-          picks={picks} langs={LANGS} done={done} streak={streak()} busy={busy}
-          settings={settings} onToggleDone={toggleDone} onSettings={saveSettings}
+          words={words} lang={lang} count={count} done={done} streak={streak()}
+          busy={busy} settings={settings} onToggleDone={toggleDone} onSettings={saveSettings}
         />
       )}
       {mode === 'cards' && (
@@ -216,20 +267,25 @@ function Screen({ ctx }) {
 
 async function todayChecks(ctx) {
   const learned = (await ctx.storage.get(LEARNED, {})) || {};
-  const picks = wordsFor();
+  const settings = (await ctx.storage.get(SETTINGS, {})) || {};
+  const words = wordsFor(settings);
   const rows = [{
     id: 'vocab-daily',
-    label: 'Four words: ' + LANGS.map(l => picks[l]?.w).filter(Boolean).join(', '),
+    label: `${words.length} ${LABELS[langOf(settings)]} word${words.length === 1 ? '' : 's'}: `
+      + words.map(w => w.w).join(', '),
     done: !!learned[dateKey()],
     group: 'daily',
-    // Tickable from the dashboard and the planner, not just in here.
+    // Tickable from the planner, not just in here.
     toggle: async (c) => {
       const key = dateKey();
       const map = (await c.storage.get(LEARNED, {})) || {};
       if (map[key]) delete map[key]; else map[key] = true;
       await c.storage.set(LEARNED, map);
-      const settings = (await c.storage.get(SETTINGS, {})) || {};
-      if (settings.notify) await scheduleAlarms(c, { notify: true, hour: settings.hour ?? 20 });
+      // Re-read: this runs outside the screen, and the stored settings are the
+      // only place the language and count live. Handing over a reconstructed
+      // subset here is what would send the alarms out in the wrong language.
+      const st = (await c.storage.get(SETTINGS, {})) || {};
+      if (st.notify) await scheduleAlarms(c, { ...DEFAULTS, ...st });
     }
   }];
 
@@ -268,7 +324,10 @@ async function summary(ctx) {
 export default {
   id: 'vocab',
   title: 'Lexicon',
-  tagline: 'Four words a day, then cards and tests',
+  // Count-agnostic on purpose: a tagline is a static registry field, evaluated
+  // at import, so it cannot read the toggles — and "four words a day" stopped
+  // being true the moment they existed.
+  tagline: 'Your daily words, then cards and tests',
   accent: ACCENT,
   glyph: 'book',
   // The daily word alarm is a nudge, not an appointment — you read it whenever

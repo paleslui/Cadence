@@ -522,6 +522,18 @@ body {
    LEXICON — Today, Cards, study furniture, the Arcade, Browse
    ========================================================================== */
 
+/* the two knobs above the day's words: which language, and how many of it.
+   Chips, because that is what a one-of-these choice looks like everywhere else
+   here — the language row wears each language's own accent, and the count row
+   wears the chosen language's, through the same --lang the Arcade tints with. */
+.lex-toggles { --lang: var(--brass); display: flex; flex-direction: column; gap: var(--sp-2); margin: -2px 0 var(--sp-5); }
+.lex-toggle { display: flex; align-items: center; gap: var(--sp-3); }
+.lex-toggle-label { flex: none; width: 68px; font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.lex-toggles .chips { flex: 1; }
+.lex-toggles .chip { padding: 6px 11px; font-size: 12px; }
+.lex-counts .chip { --chip: var(--lang); }
+.chip.lex-count { font-family: var(--mono); min-width: 34px; text-align: center; }
+
 .lex-meta { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--mono); font-size: var(--fs-label); color: var(--muted); margin: 0 2px var(--sp-4); }
 .lex-streak { color: var(--brass); letter-spacing: 0.08em; text-transform: uppercase; }
 .lex-card { background: linear-gradient(180deg, var(--panel-2), var(--panel)); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--r-md); padding: 16px 16px 14px; margin-bottom: 14px; }
