@@ -1,21 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { ACCENTS, LABELS } from './deck.js';
-import { MATCH_PENALTY, TICK, buildMatch, matchTime } from './games.js';
+import { MATCH_PENALTY, TICK, buildMatch, matchTime, normaliseMatchPairs } from './games.js';
 import { NotEnough } from './GameSummary.jsx';
 
-// Six words on the left, six meanings on the right, and a clock. Tap one of
-// each to pair them.
+// Words on the left, meanings on the right, and a clock. Tap one of each to
+// pair them. How many is the hall's knob, not this screen's: four, six or
+// eight, chosen before the run starts, because a grid that resized mid-round
+// would be a different game halfway through.
 //
 // In Joker this is the best thing in the Arcade: the two sides are in
 // different languages, chosen per pair, so a grid reads Fernweh ↔ wanderlust,
-// sprezzatura ↔ nonchalance étudiée. Six words at once, none of them in the
+// sprezzatura ↔ nonchalance étudiée. A grid at once, none of it in the
 // language you're thinking in.
 //
 // A wrong pairing costs three seconds and counts against the word you were
 // trying to place. Running out counts every unpaired word as a miss, which is
 // what it is.
-export function Match({ deck, joker, best, report, recordBest, onEnd, onExit }) {
-  const [grid] = useState(() => buildMatch(deck, { joker }));
+export function Match({ deck, joker, pairs, best, report, recordBest, onEnd, onExit }) {
+  const [grid] = useState(() => buildMatch(deck, { joker, size: normaliseMatchPairs(pairs) }));
   const [solved, setSolved] = useState([]);
   const [left, setLeft] = useState(null);
   const [right, setRight] = useState(null);
@@ -126,7 +128,9 @@ export function Match({ deck, joker, best, report, recordBest, onEnd, onExit }) 
         pairing costs {MATCH_PENALTY / 1000}s
       </p>
 
-      <div className="match-grid">
+      {/* the density follows the grid: four pairs get room to breathe, eight
+          get tightened so sixteen cells still fit a phone without scrolling */}
+      <div className={'match-grid' + (grid.size >= 7 ? ' dense' : grid.size <= 4 ? ' roomy' : '')}>
         <div className="match-col">{grid.leftOrder.map(id => cell('left', id))}</div>
         <div className="match-col">{grid.rightOrder.map(id => cell('right', id))}</div>
       </div>

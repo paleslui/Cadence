@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { ACCENTS, LABELS, statKey } from './deck.js';
 import { LEVEL_FILTERS, applyResult, filterByLevel, levelCounts, levelOf } from './levels.js';
-import { GAMES, MODES, gameById, isJoker, modeLabel, modePool, normaliseArcade, playable, sessionDeck } from './games.js';
+import { GAMES, MATCH_SIZES, MODES, gameById, isJoker, modeLabel, modePool, normaliseArcade, normaliseMatchPairs, playable, sessionDeck } from './games.js';
 import { GameSummary, NotEnough } from './GameSummary.jsx';
 import { Learn } from './Learn.jsx';
 import { Test } from './Test.jsx';
@@ -56,14 +56,20 @@ const cardFace = mode => (isJoker(mode) ? '◆' : mode.toUpperCase());
 // left, the chosen one deals the table on the right — the featured game, its
 // stats and the Play button — and the rack of games runs under it. The three
 // knobs are unchanged; only where they sit is. Selecting a game no longer
-// starts it, so the hero can say what it is before you commit to a run.
+// starts it, so the hero can say what it is before you commit to a run — and
+// a game with a setting of its own (Match's grid size) puts it there, in the
+// hero, where it is read as part of what you are about to play.
 //
 // The shell owns the only thing every game shares: recording a result. Levels
 // move here and nowhere else, so a new game cannot get the scoring subtly
 // wrong, and every run ends on the same summary.
 export function Arcade({ stats, onStats, settings, onSettings }) {
   const sel = normaliseArcade(settings.arcade);
-  const [session, setSession] = useState(null);   // { game, mode, level, deck, pool, run }
+  // Match's own knob. It lives beside the other three rather than inside the
+  // game because the grid is built on the game's first render — a toggle in
+  // the round would either do nothing or restart it.
+  const matchPairs = normaliseMatchPairs(settings.matchPairs);
+  const [session, setSession] = useState(null);   // { game, mode, level, pairs, deck, pool, run }
   const [log, setLog] = useState([]);
   const [ended, setEnded] = useState(null);
 
@@ -88,6 +94,7 @@ export function Arcade({ stats, onStats, settings, onSettings }) {
       game: gameId,
       mode: sel.mode,
       level: sel.level,
+      pairs: matchPairs,
       pool: gamePool,
       deck: sessionDeck(gamePool, statsRef.current, sel.level),
       run: (session ? session.run : 0) + 1
@@ -155,6 +162,7 @@ export function Arcade({ stats, onStats, settings, onSettings }) {
               deck={session.deck}
               pool={session.pool}
               mode={session.mode}
+              pairs={session.pairs}
               joker={isJoker(session.mode)}
               best={(settings.bests || {})[session.game] || 0}
               report={report}
@@ -170,7 +178,7 @@ export function Arcade({ stats, onStats, settings, onSettings }) {
   // The menu: a shoe of language cards on the left, the featured game on the
   // right, the rest of the rack under it. One colour runs through all of it.
   const featured = gameById(sel.game) || GAMES[0];
-  const can = playable(featured.id, { deck: chosen, pool, mode: sel.mode });
+  const can = playable(featured.id, { deck: chosen, pool, mode: sel.mode, pairs: matchPairs });
   const best = (settings.bests || {})[featured.id];
   const bestStat = BESTS[featured.id];
   const levelLabel = LEVEL_FILTERS.find(f => f.id === sel.level).label;
@@ -213,6 +221,23 @@ export function Arcade({ stats, onStats, settings, onSettings }) {
               <div className="v">{chosen.length}</div>
             </div>
           </div>
+          {featured.id === 'match' && (
+            <div className="hero-knob">
+              <span className="hero-knob-label">Pairs</span>
+              <div className="chips">
+                {MATCH_SIZES.map(n => (
+                  <button
+                    key={n}
+                    type="button"
+                    className={'chip' + (matchPairs === n ? ' on' : '')}
+                    aria-pressed={matchPairs === n}
+                    aria-label={`${n} pairs`}
+                    onClick={() => n !== matchPairs && onSettings({ matchPairs: n })}
+                  >{n}</button>
+                ))}
+              </div>
+            </div>
+          )}
           <button className="hero-play" disabled={!can.ok} onClick={() => start(featured.id)}>
             Play →
           </button>
@@ -222,7 +247,7 @@ export function Arcade({ stats, onStats, settings, onSettings }) {
 
       <div className="game-rail">
         {GAMES.map(g => {
-          const ok = playable(g.id, { deck: chosen, pool, mode: sel.mode }).ok;
+          const ok = playable(g.id, { deck: chosen, pool, mode: sel.mode, pairs: matchPairs }).ok;
           return (
             <button
               key={g.id}
