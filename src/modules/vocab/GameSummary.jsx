@@ -1,6 +1,6 @@
 import { ACCENTS, glossIn, langsFor, LABELS } from './deck.js';
 import { levelSign, levelTone } from './levels.js';
-import { sessionReport } from './games.js';
+import { TIP_FULL, TIP_HALF, TIP_NONE, sessionReport } from './games.js';
 
 // The end of every game looks the same on purpose. Six games with six different
 // scoreboards would make the one number that actually matters — where your
@@ -95,6 +95,28 @@ export function PromptClue({ entry, answerLang }) {
           ))}
         </p>
       )}
+    </div>
+  );
+}
+
+// The hint, shared by Type and Cloze — two presses, and the field fills in.
+//
+// The cost is spelled out before it is paid, not after: the second press is
+// the only thing in the Arcade that can take a level off a right answer, and
+// a button that does that silently is a trap. Quiet rather than hidden — the
+// build that matters is an Android WebView, where nothing appears on hover.
+export function TipHint({ tip, onTip }) {
+  const spent = tip >= TIP_FULL;
+  return (
+    <div className="tip-row">
+      <button type="button" className="btn tiny" disabled={spent} onClick={onTip}>
+        {tip === TIP_NONE ? 'Hint' : 'Give me the word'}
+      </button>
+      <span className="tip-state">
+        {tip === TIP_NONE && 'half the word, free'}
+        {tip === TIP_HALF && `Hint ${TIP_HALF}/${TIP_FULL} · still worth +1`}
+        {spent && `Hint ${TIP_FULL}/${TIP_FULL} · this one costs a level`}
+      </span>
     </div>
   );
 }

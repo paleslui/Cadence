@@ -709,6 +709,13 @@ body {
 .verdict.wrong { color: var(--danger); }
 .an-answer { margin: 8px 0 0; font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
 
+/* the hint under the field. The quietest button here beside a mono line that
+   says what the next press costs — the cost has to be legible before it is
+   paid, and nothing in this app may hide behind :hover. */
+.tip-row { display: flex; align-items: center; gap: 10px; margin: -4px 0 14px; flex-wrap: wrap; }
+.tip-state { font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--muted); }
+
 /* Cloze: the gap is the whole interface, so it has to read as a gap */
 .cloze-prompt { padding: 22px 18px; }
 .cloze-sentence { margin: 0; font-size: 19px; line-height: 1.65; }

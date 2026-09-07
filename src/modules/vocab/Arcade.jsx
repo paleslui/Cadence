@@ -111,9 +111,14 @@ export function Arcade({ stats, onStats, settings, onSettings }) {
 
   // The one place a level ever moves. Returns the step it took, so a game can
   // show it inline without recomputing anything.
-  function report(entry, correct) {
+  //
+  // `delta` is optional and almost never passed: a game that says nothing gets
+  // the original ±1. Type and Cloze pass one when a hint was taken, worked out
+  // by tipDelta() in games.js — the shell relays it, it never invents one.
+  function report(entry, correct, delta = null) {
     const from = levelOf(statsRef.current, entry);
-    const next = applyResult(statsRef.current, entry, correct);
+    const next = applyResult(statsRef.current, entry,
+      delta == null ? correct : { correct, delta });
     statsRef.current = next;
     onStats(next);
     const to = levelOf(next, entry);

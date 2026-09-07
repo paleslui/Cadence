@@ -25,8 +25,34 @@ export function levelOf(stats, entry) {
 }
 
 /**
+ * How the third argument is read. A boolean is the original contract and the
+ * one almost every caller still uses: right is worth +1, wrong −1. An object
+ * is the way a game says an answer was worth something other than a step —
+ * the hint system in Type and Cloze is the only thing that does, and the
+ * arithmetic for it lives in games.js (`tipDelta`), never here.
+ *
+ * `correct` and `delta` are deliberately separate. The counters record what
+ * was typed; the level records what it was worth. An answer given after the
+ * whole word was handed over is still a correct answer — it just costs a
+ * level rather than earning one, and inflating `wrong` for it would quietly
+ * corrupt `mastery()` and the Progress tab, which count answers, not score.
+ */
+function resultOf(result) {
+  if (result && typeof result === 'object') {
+    const delta = Math.trunc(Number(result.delta));
+    const d = Number.isFinite(delta) ? delta : 0;
+    return { correct: 'correct' in result ? !!result.correct : d > 0, delta: d };
+  }
+  return { correct: !!result, delta: result ? 1 : -1 };
+}
+
+/**
  * Record one answer: counters and level move together, so a record is never
  * left half-updated. Returns a new stats map — nothing is mutated.
+ *
+ * `result` is a boolean (right/wrong, +1/−1 — the original and the common
+ * case) or `{ correct, delta }` for an answer worth something else. This is
+ * still the only place a level moves.
  *
  * On sync: mergeCounters takes the max of every numeric field, so two devices
  * that disagree about a word keep the higher level. That is acceptable and
@@ -35,7 +61,8 @@ export function levelOf(stats, entry) {
  * answer pulls it straight back down. seen/correct/wrong/last are untouched by
  * this choice; they merge exactly as they always did.
  */
-export function applyResult(stats, entry, correct) {
+export function applyResult(stats, entry, result) {
+  const { correct, delta } = resultOf(result);
   const cur = statFor(stats, entry);
   return {
     ...(stats || {}),
@@ -43,7 +70,7 @@ export function applyResult(stats, entry, correct) {
       seen: cur.seen + 1,
       correct: cur.correct + (correct ? 1 : 0),
       wrong: cur.wrong + (correct ? 0 : 1),
-      level: clampLevel(clampLevel(cur.level) + (correct ? 1 : -1)),
+      level: clampLevel(clampLevel(cur.level) + delta),
       last: new Date().toISOString()
     }
   };

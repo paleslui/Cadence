@@ -23,10 +23,13 @@ export function Review({ stats, onStats, onExit }) {
   const [ended, setEnded] = useState(null);
 
   // Same shape as the Arcade's report(): the ref, not the prop, carries the
-  // session's stats so quick answers never race the async save.
-  function report(entry, correct) {
+  // session's stats so quick answers never race the async save, and the
+  // optional delta is relayed the same way. Review only ever deals Test, which
+  // has no hint to take, but the two shells keeping one contract is the point.
+  function report(entry, correct, delta = null) {
     const from = levelOf(statsRef.current, entry);
-    const next = applyResult(statsRef.current, entry, correct);
+    const next = applyResult(statsRef.current, entry,
+      delta == null ? correct : { correct, delta });
     statsRef.current = next;
     onStats(next);
     const to = levelOf(next, entry);

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ACCENTS, LABELS } from './deck.js';
-import { GAP, buildCloze, judgeTyped } from './games.js';
-import { LevelStep, NotEnough, PromptClue } from './GameSummary.jsx';
+import { GAP, TIP_FULL, TIP_NONE, buildCloze, judgeTyped, tipDelta, tipSeed } from './games.js';
+import { LevelStep, NotEnough, PromptClue, TipHint } from './GameSummary.jsx';
 
 // The sentence with the word cut out of it. A definition tells you what a word
 // means; a sentence tells you where it goes, which is the part that decides
@@ -9,13 +9,19 @@ import { LevelStep, NotEnough, PromptClue } from './GameSummary.jsx';
 //
 // One language: fill the gap back in. Joker: the sentence stays in its own
 // language — you have to read it — and the gap wants the meaning in another.
+//
+// The hint works exactly as it does in Type: half the word free, the whole
+// word for a level. The seed is the round's canonical answer, so at full it is
+// something judgeTyped accepts — the inflected form the gap removed is still
+// accepted too, it just isn't what the hint hands you.
 export function Cloze({ deck, joker, report, onEnd, onExit }) {
   const [rounds] = useState(() => buildCloze(deck, 10, null, { joker }));
   const [i, setI] = useState(0);
   const [value, setValue] = useState('');
   const [verdict, setVerdict] = useState(null);
   const [step, setStep] = useState(null);
-  const [score, setScore] = useState({ right: 0, almost: 0 });
+  const [tip, setTip] = useState(TIP_NONE);
+  const [score, setScore] = useState({ right: 0, almost: 0, tipped: 0 });
 
   if (!rounds.length) {
     return <NotEnough why="No sentence here can be gapped — try another filter." onExit={onExit} />;
@@ -25,30 +31,42 @@ export function Cloze({ deck, joker, report, onEnd, onExit }) {
   const last = i + 1 === rounds.length;
   const [before, after] = r.sentence.split(GAP);
 
+  function takeTip() {
+    if (verdict || tip >= TIP_FULL) return;
+    const next = tip + 1;
+    setTip(next);
+    setValue(tipSeed(r.answer, next));
+  }
+
   function check(e) {
     if (e) e.preventDefault();
     if (verdict || !value.trim()) return;
     const v = judgeTyped(value, r.accept);
     setVerdict(v);
-    setStep(report(r.entry, v === 'right'));
+    setStep(report(r.entry, v === 'right', tipDelta(tip, v === 'right')));
     setScore(s => ({
       right: s.right + (v === 'right' ? 1 : 0),
-      almost: s.almost + (v === 'almost' ? 1 : 0)
+      almost: s.almost + (v === 'almost' ? 1 : 0),
+      tipped: s.tipped + (tip > TIP_NONE ? 1 : 0)
     }));
   }
 
   function next() {
     if (last) {
+      const notes = [];
+      if (score.almost) notes.push(`${score.almost} almost`);
+      if (score.tipped) notes.push(`${score.tipped} with a hint`);
       onEnd({
         title: 'Cloze',
         score: `${score.right}/${rounds.length}`,
-        detail: score.almost ? `${score.almost} almost` : 'Every gap in its place.'
+        detail: notes.length ? notes.join(' · ') : 'Every gap in its place.'
       });
       return;
     }
     setVerdict(null);
     setStep(null);
     setValue('');
+    setTip(TIP_NONE);
     setI(n => n + 1);
   }
 
@@ -95,6 +113,8 @@ export function Cloze({ deck, joker, report, onEnd, onExit }) {
           <button className="btn primary wide" type="submit" disabled={!value.trim()}>Check</button>
         )}
       </form>
+
+      {!verdict && <TipHint tip={tip} onTip={takeTip} />}
 
       {verdict && (
         <>
