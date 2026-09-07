@@ -15,7 +15,8 @@ export const GAMES = [
   { id: 'cloze', label: 'Cloze', blurb: 'The word, cut out of its own sentence.' },
   { id: 'speed', label: 'Speed', blurb: 'Six seconds a word. One miss ends it.' },
   { id: 'survival', label: 'Survival', blurb: 'Three lives, no finish line. It gets harder.' },
-  { id: 'match', label: 'Match', blurb: 'Words and meanings, paired against the clock.' }
+  { id: 'match', label: 'Match', blurb: 'Words and meanings, paired against the clock.' },
+  { id: 'seed', label: 'Seed', blurb: 'Pick the word’s first letters, then finish it.' }
 ];
 
 export function gameById(id) {
@@ -111,6 +112,7 @@ export function playable(gameId, { deck = [], pool = [], mode = 'joker', pairs =
     // both to hold — the multiple-choice test is the stricter of the two.
     case 'survival': return canMultipleChoice(deck, pool, mode);
     case 'match': return canMatch(deck, mode, pairs);
+    case 'seed': return canSeed(deck, pool);
     default: return OK;
   }
 }
@@ -265,6 +267,114 @@ function canCloze(deck, mode) {
     return no('These sentences have no second language to answer in.');
   }
   return OK;
+}
+
+// --- seed ------------------------------------------------------------------
+
+export const SEED_OPTIONS = 4;   // one right beginning and three wrong ones
+const SEED_MIN = 2;              // never a single letter — that is not a beginning
+const SEED_MAX = 6;              // and never so much of the word that nothing is left
+
+/**
+ * The front of a word — roughly the first third, floored at two letters and
+ * capped at six.
+ *
+ * The cap matters more than it looks: a third of a long word would hand over
+ * most of it, and the round would stop being a choice. The floor matters for
+ * the opposite reason — one letter is a coin toss between four options, not a
+ * decision about a word.
+ *
+ * By construction this is never longer than the prefix blankExample() matched
+ * on (which is at least four characters and at least 60% of the headword), so
+ * the seed always fits the inflected form the gap removed as well as the
+ * headword itself: ceil(n/3) ≤ max(4, ceil(0.6n)) for every n.
+ */
+export function seedPrefix(word) {
+  const target = String(word == null ? '' : word).split(/[;/]/)[0].trim();
+  if (!target) return '';
+  return target.slice(0, Math.min(SEED_MAX, Math.max(SEED_MIN, Math.ceil(target.length / 3))));
+}
+
+/**
+ * One round of Seed: a gapped sentence, four word-beginnings under it, and a
+ * field to finish the chosen one in.
+ *
+ * The wrong beginnings are the fronts of other real words of the same
+ * language, drawn from the pool the way every other game draws distractors —
+ * so they read as words that could have been meant, not as noise. All four
+ * must read differently once folded, or two options would be the same choice
+ * wearing two spellings.
+ *
+ * **Joker asks for the headword, not a gloss** — the one place this mode
+ * departs from Cloze and Type, and deliberately. The whole interaction is
+ * "pick the start of a word, then finish the word", and that only means
+ * something if the target *is* a word. Every one of the bank's 270 headwords
+ * is a single word; 12% of its glosses are not ("studied nonchalance", "to
+ * linger", "(gespielte) Lässigkeit"), and a third of a phrase is a fragment
+ * rather than a beginning — finishing it would test typing, with no hint here
+ * to escape into. So in Joker the deck spans all four languages and the
+ * prompt language varies round to round, which is the part of Joker that
+ * carries its weight; the target stays the sentence's own headword, which
+ * keeps every option in the answer's language and keeps judgeTyped honest.
+ */
+function seedRound(entry, source, rnd) {
+  const gap = blankExample(entry);
+  if (!gap.ok || !entry.w) return null;
+  const want = seedPrefix(entry.w);
+  if (!want) return null;
+
+  const seen = new Set([normaliseAnswer(want)]);
+  const wrong = [];
+  for (const other of shuffleWith(source.filter(e => e.lang === entry.lang && e.w !== entry.w), rnd)) {
+    const text = seedPrefix(other.w);
+    const key = normaliseAnswer(text);
+    if (!text || !key || seen.has(key)) continue;
+    seen.add(key);
+    wrong.push({ text, correct: false });
+    if (wrong.length === SEED_OPTIONS - 1) break;
+  }
+  if (wrong.length < SEED_OPTIONS - 1) return null;
+
+  return {
+    id: statKeyish(entry) + ':seed',
+    entry,
+    sentence: gap.text,
+    sentenceLang: entry.lang,
+    removed: gap.matched,
+    answerLang: entry.lang,
+    answer: entry.w,
+    // the inflected form the gap removed is accepted beside the headword,
+    // exactly as in Cloze — the seed is a prefix of both.
+    accept: [entry.w, gap.matched],
+    seed: want,
+    options: shuffleWith([{ text: want, correct: true }, ...wrong], rnd)
+  };
+}
+
+/** A run of Seed rounds, asked in the order the weighted deck arrived in. */
+export function buildSeed(deck, pool, count = 10, seed = null, { joker = false } = {}) {
+  const rnd = makeRng(seed);
+  const source = (pool && pool.length ? pool : deck) || [];
+  const out = [];
+  for (const entry of deck || []) {
+    if (out.length >= count) break;
+    const round = seedRound(entry, source, rnd);
+    if (round) out.push(round);        // no gap, or too few beginnings: skip it
+  }
+  return out;
+}
+
+// Seed needs what Cloze needs — a sentence with its word in it — plus three
+// other words of that language whose fronts read differently from its own.
+function canSeed(deck, pool) {
+  const source = (pool && pool.length ? pool : deck) || [];
+  const list = deck || [];
+  if (!list.some(e => blankExample(e).ok)) {
+    return no('No example sentence here has its word in it.');
+  }
+  return list.some(e => seedRound(e, source, makeRng(1)))
+    ? OK
+    : no('Too few words share a language to offer four different beginnings.');
 }
 
 // --- learn -----------------------------------------------------------------

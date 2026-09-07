@@ -723,6 +723,24 @@ body {
   border-bottom: 2px solid var(--accent); color: var(--muted); white-space: pre; }
 .cloze-gap.filled { color: var(--ink); font-weight: 600; white-space: normal; }
 
+/* Seed: the four word-beginnings. A wrapped row rather than Test's column —
+   these are fragments, not sentences, and a full-width button for three
+   letters would read as four identical bars. The ellipsis is drawn rather
+   than written, so the text content stays the seed itself. */
+.seed-options { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.seed-option { flex: 1 1 auto; min-width: 84px; text-align: center; cursor: pointer;
+  font-family: var(--mono); font-size: 17px; letter-spacing: 0.01em;
+  background: var(--panel); color: var(--ink); border: 1px solid var(--line);
+  border-radius: var(--r-md); padding: 13px 12px;
+  transition: border-color var(--t-fast) var(--ease-out), background var(--t-fast) var(--ease-out), opacity var(--t-fast) var(--ease-out); }
+.seed-option::after { content: "…"; color: var(--muted); }
+.seed-option:active { transform: translateY(1px); }
+.seed-option:disabled { cursor: default; }
+.seed-option:disabled:active { transform: none; }
+.seed-option.right { border-color: var(--lv-good); background: color-mix(in srgb, var(--lv-good) 14%, transparent); }
+.seed-option.wrong { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.seed-option.dim { opacity: 0.45; }
+
 /* Prompt clue — the meaning shown before you answer in Type/Cloze, so a gapped
    sentence tests which word belongs rather than which sentence you've memorised.
    Quiet by design: it constrains, it doesn't compete with the sentence above. */
