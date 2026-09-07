@@ -10,11 +10,12 @@ import { Cloze } from './Cloze.jsx';
 import { Speed } from './Speed.jsx';
 import { Survival } from './Survival.jsx';
 import { Match } from './Match.jsx';
+import { Seed } from './Seed.jsx';
 
 // The games, by id. Each one gets the same props and speaks the same two words
 // back — report() per answer, onEnd() when the run is over — so the shell never
 // learns anything about how a particular game works.
-const SCREENS = { learn: Learn, test: Test, type: Type, cloze: Cloze, speed: Speed, survival: Survival, match: Match };
+const SCREENS = { learn: Learn, test: Test, type: Type, cloze: Cloze, speed: Speed, survival: Survival, match: Match, seed: Seed };
 
 // The rail's shorthand for each game — one glyph, no image files, so the build
 // stays a single index.html. Purely decoration: the name is always beside it.
@@ -22,8 +23,9 @@ const SCREENS = { learn: Learn, test: Test, type: Type, cloze: Cloze, speed: Spe
 // colour emoji, which would be the only colour on the screen not coming from
 // the language.
 // Learn's is a fleuron — the printer's mark for "start reading here".
+// Seed's is a small solid triangle: a beginning that carries on.
 const GLYPHS = {
-  learn: '❧', test: '◧', type: '⌨︎', cloze: '▭', speed: '⚡︎', survival: '♥︎', match: '⧉'
+  learn: '❧', test: '◧', type: '⌨︎', cloze: '▭', speed: '⚡︎', survival: '♥︎', match: '⧉', seed: '▸'
 };
 
 // What a game's personal best actually counts. Only the three games that keep
