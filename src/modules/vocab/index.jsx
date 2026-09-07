@@ -64,8 +64,45 @@ function summaryLine(words) {
   return words.map(w => w.w).join('  ·  ');
 }
 
-function alarmTitle(count) {
-  return count === 1 ? 'Today’s word' : `Today’s ${count} words`;
+/**
+ * The lock screen, as large as this app can currently make it.
+ *
+ * The first line is exactly what the alarm has always carried — the words, one
+ * after another — so nothing is lost anywhere only one line is painted. Under
+ * it, a line per word pairing it with its meaning: the reading you actually
+ * wanted, and the reason for the alarm in the first place. A single word skips
+ * the first line rather than printing itself twice.
+ *
+ * Written words-first on purpose. Android ellipsises a body it cannot fit, so
+ * whatever survives has to be the part worth having.
+ *
+ * LIMIT — and it is the transport's, not this module's. Android paints a
+ * notification's `body` on one collapsed line and expands only a notification
+ * that was given a style. @capacitor/local-notifications supports both styles
+ * that would help, and this payload is written for the first of them:
+ *
+ *   · `largeBody` + `summaryText` → NotificationCompat.BigTextStyle — the
+ *     multi-line block below, shown in full when the notification is pulled open
+ *   · `inboxList`                 → NotificationCompat.InboxStyle — a line per word
+ *
+ * services/scheduler.js forwards only id/title/body/schedule/extra to the
+ * plugin, so neither reaches the native layer today. Passing `largeBody` and
+ * `summaryText` through schedule() is the whole of what is missing — one line
+ * in the trigger object it builds. They are sent below regardless, so the day
+ * that line lands this is already carrying them; until then they are ignored
+ * and the collapsed first line is what shows.
+ */
+function alarmBody(words) {
+  const detail = words.map(w => `${w.w} — ${w.def}`);
+  if (!detail.length) return '';
+  return detail.length === 1 ? detail[0] : [summaryLine(words), ...detail].join('\n');
+}
+
+// The title names the language as well as the count: on a lock screen holding
+// several notifications it is the line that has to identify itself.
+function alarmTitle(count, lang) {
+  const label = LABELS[lang] || lang;
+  return count === 1 ? `Today’s ${label} word` : `Today’s ${count} ${label} words`;
 }
 
 async function cancelAlarms(ctx) {
@@ -91,6 +128,7 @@ async function scheduleAlarms(ctx, settings) {
   }
   const learned = (await ctx.storage.get(LEARNED, {})) || {};
   const count = countOf(settings);
+  const lang = langOf(settings);
   const ids = [];
   let through = null;
   for (let i = 0; i < HORIZON; i++) {
@@ -101,10 +139,15 @@ async function scheduleAlarms(ctx, settings) {
     at.setHours(settings.hour, 0, 0, 0);
     if (at <= new Date()) continue;
     const id = makeId('vocab');
+    const words = wordsFor(settings, day);
+    const title = alarmTitle(count, lang);
+    const body = alarmBody(words);
     try {
       await ctx.scheduler.schedule({
-        id, title: alarmTitle(count), body: summaryLine(wordsFor(settings, day)),
-        at, extra: { module: 'vocab' }
+        id, title, body, at, extra: { module: 'vocab' },
+        // dropped by scheduler.js today — see alarmBody() for what they are and
+        // what forwarding them would take.
+        largeBody: body, summaryText: LABELS[lang] || lang
       });
       ids.push(id);
       through = key;
