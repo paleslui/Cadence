@@ -49,6 +49,28 @@ export function normaliseArcade(saved) {
   };
 }
 
+/**
+ * Cloze's hardness. Two grades, stored as one boolean because there are two:
+ *
+ *   false — "with meaning": the gap sits under PromptClue, so the sentence
+ *           tests where the word goes rather than whether you remember which
+ *           sentence went with which word.
+ *   true  — "hard": the gapped sentence and nothing else.
+ *
+ * Hard is deliberately the more memory-bound of the two, and that is the
+ * point rather than a defect. Without the meaning a gap is under-constrained
+ * — several words fit "the ——— was overwhelming" — so part of what it asks is
+ * "which word belonged to this sentence". That is recall through rote, and
+ * recall through rote is worth more than not reaching for the word at all.
+ * The choice is the player's, which is why it is a toggle and not a rewrite.
+ *
+ * Read back as a strict `=== true` so anything an older build or a
+ * hand-edited restore left in the slot lands on the gentler grade.
+ */
+export function normaliseClozeHard(saved) {
+  return saved === true;
+}
+
 // --- what a session draws on -----------------------------------------------
 
 /** Every word the mode allows, before any level filtering. */

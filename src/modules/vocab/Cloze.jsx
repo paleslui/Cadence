@@ -13,8 +13,14 @@ import { LevelStep, NotEnough, PromptClue, TipHint } from './GameSummary.jsx';
 // The hint works exactly as it does in Type: half the word free, the whole
 // word for a level. The seed is the round's canonical answer, so at full it is
 // something judgeTyped accepts — the inflected form the gap removed is still
-// accepted too, it just isn't what the hint hands you.
-export function Cloze({ deck, joker, report, onEnd, onExit }) {
+// accepted too, it just isn't what the hint hands you. It is offered in both
+// grades: the hint is the cost you choose to pay, the grade is the game you
+// chose to play, and neither should quietly disable the other.
+//
+// `hard` drops PromptClue and nothing else — the gap, the judging, Joker and
+// the hint are identical either way. See normaliseClozeHard() in games.js for
+// why the harder grade leans on memory on purpose.
+export function Cloze({ deck, joker, hard = false, report, onEnd, onExit }) {
   const [rounds] = useState(() => buildCloze(deck, 10, null, { joker }));
   const [i, setI] = useState(0);
   const [value, setValue] = useState('');
@@ -84,6 +90,7 @@ export function Cloze({ deck, joker, report, onEnd, onExit }) {
       <div className="quiz-prompt cloze-prompt" style={{ '--accent': ACCENTS[r.sentenceLang] }}>
         <span className="quiz-kind">
           {joker ? `Fill the gap in ${LABELS[r.answerLang]}` : 'Fill the gap'}
+          {hard && ' · hard'}
         </span>
         <p className="cloze-sentence" lang={r.sentenceLang}>
           {before}
@@ -94,7 +101,7 @@ export function Cloze({ deck, joker, report, onEnd, onExit }) {
         </p>
       </div>
 
-      {!verdict && <PromptClue entry={r.entry} answerLang={r.answerLang} />}
+      {!hard && !verdict && <PromptClue entry={r.entry} answerLang={r.answerLang} />}
 
       <form className="type-form" onSubmit={check}>
         <input
