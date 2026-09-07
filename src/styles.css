@@ -641,6 +641,16 @@ body {
 .hero-meta .k { font-family: var(--mono); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
 .hero-meta .v { font-family: var(--mono); font-size: 20px; font-weight: 600; margin-top: 3px; }
 .hero-meta .v.good { color: var(--lv-good); }
+/* a knob that belongs to one game rather than to the hall — Match's grid size.
+   It sits inside the table, above Play, because it changes what you are about
+   to play rather than which words are in the deck. */
+.hero-knob { display: flex; align-items: center; gap: 10px; margin: -4px 0 14px; }
+.hero-knob-label { font-family: var(--mono); font-size: 10px; letter-spacing: 0.1em;
+  text-transform: uppercase; color: var(--muted); }
+.hero-knob .chips { gap: 6px; margin: 0; }
+.hero-knob .chip { --chip: var(--lang); min-width: 34px; padding: 5px 10px; font-size: 12px;
+  font-family: var(--mono); text-align: center; }
+
 .hero-play { width: 100%; padding: 13px; border: 0; border-radius: var(--r-md); cursor: pointer;
   font-family: var(--sans); font-size: 15px; font-weight: 600; background: var(--lang); color: #1a1712; }
 .hero-play:active { transform: translateY(1px); }
@@ -779,6 +789,13 @@ body {
     to { }
   }
 }
+/* four pairs get the room back; eight tighten up so sixteen cells still fit a
+   phone without the grid becoming a scrolling exercise */
+.match-grid.roomy .match-cell { min-height: 74px; font-size: 15px; }
+.match-grid.dense { gap: 6px; }
+.match-grid.dense .match-col { gap: 6px; }
+.match-grid.dense .match-cell { min-height: 50px; font-size: 13px; padding: 7px 9px; line-height: 1.25; }
+
 .match-lang { font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
 
 /* Survival: three hearts, and they only ever go out */

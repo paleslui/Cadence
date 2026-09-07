@@ -15,7 +15,7 @@ export const GAMES = [
   { id: 'cloze', label: 'Cloze', blurb: 'The word, cut out of its own sentence.' },
   { id: 'speed', label: 'Speed', blurb: 'Six seconds a word. One miss ends it.' },
   { id: 'survival', label: 'Survival', blurb: 'Three lives, no finish line. It gets harder.' },
-  { id: 'match', label: 'Match', blurb: 'Six and six, paired against the clock.' }
+  { id: 'match', label: 'Match', blurb: 'Words and meanings, paired against the clock.' }
 ];
 
 export function gameById(id) {
@@ -75,7 +75,7 @@ const OK = { ok: true, why: '' };
 const no = why => ({ ok: false, why });
 
 /** Whether `gameId` can make a sensible round out of these words. */
-export function playable(gameId, { deck = [], pool = [], mode = 'joker' } = {}) {
+export function playable(gameId, { deck = [], pool = [], mode = 'joker', pairs = MATCH_SIZE } = {}) {
   if (!deck.length) return no('No words at this level yet — try another filter.');
   switch (gameId) {
     // Learn teaches anything: a word whose sentence can't be gapped still gets
@@ -88,7 +88,7 @@ export function playable(gameId, { deck = [], pool = [], mode = 'joker' } = {}) 
     // Survival starts on multiple choice and turns to typing later, so it needs
     // both to hold — the multiple-choice test is the stricter of the two.
     case 'survival': return canMultipleChoice(deck, pool, mode);
-    case 'match': return canMatch(deck, mode);
+    case 'match': return canMatch(deck, mode, pairs);
     default: return OK;
   }
 }
@@ -458,14 +458,27 @@ export function buildSurvival(deck, pool, { joker = false, seed = null, length =
 
 // --- match -----------------------------------------------------------------
 
-export const MATCH_SIZE = 6;          // six and six, and never more
+export const MATCH_SIZE = 6;          // the grid you get if you never touch the knob
 export const MATCH_MIN = 3;           // below this there's nothing to work out
-export const MATCH_TIME = 45000;      // for a full grid
+export const MATCH_MAX = 8;           // and above it the grid stops fitting a phone
+export const MATCH_SIZES = [4, 6, 8]; // what the toggle offers
+export const MATCH_TIME = 45000;      // for a full six-pair grid
 export const MATCH_PENALTY = 3000;    // charged for a wrong pairing
 
-/** The clock for a grid of this size — a short grid gets proportionally less. */
+/** The clock for a grid of this size — a short grid gets proportionally less,
+ *  a long one proportionally more, so a pair is always worth the same time. */
 export function matchTime(size) {
   return Math.round((MATCH_TIME * Math.max(0, size)) / MATCH_SIZE);
+}
+
+/**
+ * How many pairs the grid should hold. Device-local like the rest of the
+ * Arcade's knobs, and read back defensively: a value saved by another build,
+ * or a hand-edited restore, must not produce a grid of 37.
+ */
+export function normaliseMatchPairs(saved) {
+  const n = Math.floor(Number(saved));
+  return MATCH_SIZES.includes(n) ? n : MATCH_SIZE;
 }
 
 /**
@@ -473,9 +486,10 @@ export function matchTime(size) {
  * Joker pairs it with itself in another language, per pair, so a grid reads
  * Fernweh ↔ wanderlust, sprezzatura ↔ nonchalance étudiée.
  *
- * Six is the ceiling and it is a hard one: twelve cells is the most that fits
- * on a phone without becoming a scrolling exercise, and a grid you have to
- * scroll is a memory test rather than a matching one.
+ * Six is the default and eight the ceiling: sixteen cells is the most that
+ * fits a phone before the grid becomes a scrolling exercise, and a grid you
+ * have to scroll is a memory test rather than a matching one. Four exists for
+ * the other end — a warm-up, or a level filter with little in it.
  *
  * Every cell in the grid must read differently from every other, on both
  * sides. Two identical glosses would make a pairing that is right in fact and
@@ -483,7 +497,7 @@ export function matchTime(size) {
  */
 export function buildMatch(deck, { joker = false, seed = null, size = MATCH_SIZE } = {}) {
   const rnd = makeRng(seed);
-  const want = Math.min(MATCH_SIZE, Math.max(0, size));
+  const want = Math.min(MATCH_MAX, Math.max(0, size));
   const pairs = [];
   const seen = new Set();
   for (const entry of deck || []) {
@@ -520,12 +534,15 @@ function jokerPair(entry, rnd) {
 }
 
 // Both kinds of Match are defined for any word, so this only ever fails on a
-// filter too narrow to fill a grid.
-function canMatch(deck, mode) {
-  const grid = buildMatch(deck, { joker: isJoker(mode), seed: 1 });
-  return grid.size >= MATCH_MIN
+// filter too narrow to fill the grid that was asked for. The grid has to be
+// full: a half-empty one is a different game with the same name, and the
+// toggle is right there to turn down.
+function canMatch(deck, mode, pairs) {
+  const want = normaliseMatchPairs(pairs);
+  const grid = buildMatch(deck, { joker: isJoker(mode), seed: 1, size: want });
+  return grid.size >= want
     ? OK
-    : no(`Match needs ${MATCH_MIN} words that can be paired — try another filter.`);
+    : no(`Match needs ${want} words that can be paired — turn the grid down, or try another filter.`);
 }
 
 // --- what a run amounted to ------------------------------------------------
