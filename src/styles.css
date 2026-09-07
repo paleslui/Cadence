@@ -727,8 +727,11 @@ body {
    these are fragments, not sentences, and a full-width button for three
    letters would read as four identical bars. The ellipsis is drawn rather
    than written, so the text content stays the seed itself. */
-.seed-options { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
-.seed-option { flex: 1 1 auto; min-width: 84px; text-align: center; cursor: pointer;
+/* Two by two, not a wrapped row: four fragments of unequal length wrapped
+   3 + 1 and left the last one stretched across the width on its own. A fixed
+   grid is the same shape whatever the words are — the Match grid's idiom. */
+.seed-options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+.seed-option { min-width: 0; text-align: center; cursor: pointer;
   font-family: var(--mono); font-size: 17px; letter-spacing: 0.01em;
   background: var(--panel); color: var(--ink); border: 1px solid var(--line);
   border-radius: var(--r-md); padding: 13px 12px;

@@ -109,6 +109,26 @@ carries exactly the words the tab is showing, and turning either knob rebuilds
 the queued window — an alarm carries its text with it, so leaving it alone would
 deliver last week's answer to this week's question.
 
+The alarm carries the words *with their meanings*, a line each, under a first
+line that is exactly what it always said:
+
+```
+Today's 4 Deutsch words
+Fernweh · Zeitgeist · verschmitzt · besonnen
+Fernweh — Sehnsucht nach fernen Orten
+…
+```
+
+Words first, because Android ellipsises a body it can't fit — so the change can
+only be richer than before, never poorer. **A known limit:** Android paints
+`body` on one collapsed line and expands only a notification given a *style*.
+`@capacitor/local-notifications` supports the two that would help — `largeBody`
++ `summaryText` (BigTextStyle, which is what this payload is written for) and
+`inboxList` — but `services/scheduler.js` forwards only
+`id/title/body/schedule/extra`, so neither reaches the native layer. The whole
+fix is one line in the trigger object `schedule()` builds; the fields are sent
+already, so the day it lands this is carrying them.
+
 The selection is pure and additive (`engine.js`, `pickWordsForDay`). The first
 word of a day is exactly the one the bank has always given for that day and
 language, so `count: 1` is the old reading and turning the count up adds words
@@ -141,7 +161,7 @@ Levels are stored *inside* the existing per-word `vocab.stats` record, next to
 disagree keep the higher level — deliberate, and noted in `applyResult()`.
 
 **The Arcade** is one menu with three knobs — game, mode, level filter — and
-six games. A mode is either a single language (prompt, answer and every wrong
+eight games. A mode is either a single language (prompt, answer and every wrong
 option in it) or **Joker**, which crosses two languages and re-rolls the pair
 every question: Fernweh → wanderlust → envie d'ailleurs. The rule that makes
 Joker fair is that all the options are in the *answer's* language; mix them and
@@ -149,19 +169,56 @@ you can pick the right one out by its script without knowing the word.
 
 | Game | What it is |
 |---|---|
+| **Learn** | Meet the words — no pressure, no scoring. |
 | **Test** | Ten multiple-choice questions, both directions. The calm one. |
 | **Type** | No options — write the word out. The honest road to +3. |
 | **Cloze** | The word cut out of its own example sentence. |
+| **Seed** | The same gap, but you pick the word's first letters and finish it. |
 | **Speed** | Timed multiple choice; one miss or timeout ends the run. |
 | **Survival** | Three lives, endless, turns from choice to typing after eight. |
-| **Match** | Six words ↔ six meanings against a clock; cross-lingual in Joker. |
+| **Match** | Words ↔ meanings against a clock; cross-lingual in Joker. |
 
-`Arcade.jsx` owns the one thing every game shares — `report(entry, correct)`,
-the only place a level ever moves — so a game added later can't get the scoring
-wrong, and every run ends on the same summary. Games are pure-logic-first:
+Two games carry a setting of their own, and both sit in the hero beside the
+Play button rather than inside the round — each is built into the game's first
+render, so a knob turned mid-run would either do nothing or restart it:
+
+- **Match** picks its grid: **4, 6 or 8** pairs. The clock scales with it
+  (30s / 45s / 60s), so a pair is worth the same time at every size, and the
+  grid has to be *full* — `playable` refuses a size the words can't fill and
+  says which knob to turn.
+- **Cloze** picks its grade: **Mit Bedeutung** (the meaning shown under the
+  gap) or **Hart** (the gapped sentence and nothing else). Hard is the more
+  memory-bound of the two on purpose — without the meaning, part of what a gap
+  asks is "which word belonged to this sentence", and recall through rote beats
+  not reaching for the word at all.
+
+**Seed** is the newest and sits between Cloze and Type. A gapped sentence, four
+*word-beginnings* under it — one real, three the fronts of other words of the
+same language — and once you pick, that beginning drops into the field for you
+to finish. Wrong beginning ends the round at −1 and shows the word. It asks for
+the headword even in Joker: the whole interaction is "pick the start of a word,
+then finish the word", and every headword in the bank is a single word where
+12% of the glosses are phrases, so a third of one would be a fragment rather
+than a beginning.
+
+**Hints** (Type and Cloze only, and untimed by definition). One button, two
+presses: the first seeds the field with half the word and costs nothing; the
+second writes the whole thing in and caps the round at **−1**, or **−2** if you
+then get it wrong anyway. The arithmetic is `tipDelta()` in `games.js`, kept
+monotone in both directions — being right is never worth less than being wrong,
+and more help is never worth more — so a right answer can't fall below −1 and a
+wrong one can't climb above it. Seed has no hint: the beginning already is one.
+
+`Arcade.jsx` owns the one thing every game shares — `report(entry, correct,
+delta?)`, the only place a level ever moves — so a game added later can't get
+the scoring wrong, and every run ends on the same summary. The optional `delta`
+is how the hint is paid for; `applyResult()` takes a boolean *or* `{ correct,
+delta }`, and keeps the two apart deliberately: the counters record what was
+typed, the level records what it was worth. Games are pure-logic-first:
 everything decidable without React lives in `games.js` and is unit-tested.
-Personal bests (Speed, Survival, Match) sit in `vocab.settings`, device-local,
-alongside which game and mode you last had open.
+Personal bests (Speed, Survival, Match), the grid size and the Cloze grade sit
+in `vocab.settings`, device-local, alongside which game and mode you last had
+open.
 
 ### How other modules plug into the checklist
 
