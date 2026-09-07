@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { ACCENTS, LABELS, statKey } from './deck.js';
 import { LEVEL_FILTERS, applyResult, filterByLevel, levelCounts, levelOf } from './levels.js';
-import { GAMES, MATCH_SIZES, MODES, gameById, isJoker, modeLabel, modePool, normaliseArcade, normaliseMatchPairs, playable, sessionDeck } from './games.js';
+import { GAMES, MATCH_SIZES, MODES, gameById, isJoker, modeLabel, modePool, normaliseArcade, normaliseClozeHard, normaliseMatchPairs, playable, sessionDeck } from './games.js';
 import { GameSummary, NotEnough } from './GameSummary.jsx';
 import { Learn } from './Learn.jsx';
 import { Test } from './Test.jsx';
@@ -57,8 +57,10 @@ const cardFace = mode => (isJoker(mode) ? '◆' : mode.toUpperCase());
 // stats and the Play button — and the rack of games runs under it. The three
 // knobs are unchanged; only where they sit is. Selecting a game no longer
 // starts it, so the hero can say what it is before you commit to a run — and
-// a game with a setting of its own (Match's grid size) puts it there, in the
-// hero, where it is read as part of what you are about to play.
+// a game with a setting of its own — Match's grid size, Cloze's grade — puts
+// it there, in the hero, where it is read as part of what you are about to
+// play. Both are built into the game's first render, so neither could live
+// inside the round without restarting it.
 //
 // The shell owns the only thing every game shares: recording a result. Levels
 // move here and nowhere else, so a new game cannot get the scoring subtly
@@ -69,7 +71,11 @@ export function Arcade({ stats, onStats, settings, onSettings }) {
   // game because the grid is built on the game's first render — a toggle in
   // the round would either do nothing or restart it.
   const matchPairs = normaliseMatchPairs(settings.matchPairs);
-  const [session, setSession] = useState(null);   // { game, mode, level, pairs, deck, pool, run }
+  // Cloze's grade, chosen here for the same reason: the rounds are built on the
+  // game's first render, and a difficulty that changed mid-run would be two
+  // games sharing one score.
+  const clozeHard = normaliseClozeHard(settings.clozeHard);
+  const [session, setSession] = useState(null);   // { game, mode, level, pairs, hard, deck, pool, run }
   const [log, setLog] = useState([]);
   const [ended, setEnded] = useState(null);
 
@@ -95,6 +101,7 @@ export function Arcade({ stats, onStats, settings, onSettings }) {
       mode: sel.mode,
       level: sel.level,
       pairs: matchPairs,
+      hard: clozeHard,
       pool: gamePool,
       deck: sessionDeck(gamePool, statsRef.current, sel.level),
       run: (session ? session.run : 0) + 1
@@ -168,6 +175,7 @@ export function Arcade({ stats, onStats, settings, onSettings }) {
               pool={session.pool}
               mode={session.mode}
               pairs={session.pairs}
+              hard={session.hard}
               joker={isJoker(session.mode)}
               best={(settings.bests || {})[session.game] || 0}
               report={report}
@@ -226,6 +234,22 @@ export function Arcade({ stats, onStats, settings, onSettings }) {
               <div className="v">{chosen.length}</div>
             </div>
           </div>
+          {featured.id === 'cloze' && (
+            <div className="hero-knob">
+              <span className="hero-knob-label">Clue</span>
+              <div className="chips">
+                {[[false, 'Meaning'], [true, 'Hard']].map(([v, label]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    className={'chip' + (clozeHard === v ? ' on' : '')}
+                    aria-pressed={clozeHard === v}
+                    onClick={() => clozeHard !== v && onSettings({ clozeHard: v })}
+                  >{label}</button>
+                ))}
+              </div>
+            </div>
+          )}
           {featured.id === 'match' && (
             <div className="hero-knob">
               <span className="hero-knob-label">Pairs</span>
