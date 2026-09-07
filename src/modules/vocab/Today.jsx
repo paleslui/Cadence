@@ -108,8 +108,9 @@ export function Today({ words, lang, count, done, streak, busy, settings, onTogg
         </div>
         <p className="hint">
           The notification carries the same {n === 1 ? 'word' : `${n} words`} in{' '}
-          {LABELS[lang]} that you see here, so you can read {n === 1 ? 'it' : 'them'} without
-          opening the app. Days you’ve already marked learned are skipped.
+          {LABELS[lang]} that you see here, each with its meaning, so you can read{' '}
+          {n === 1 ? 'it' : 'them'} without opening the app. Days you’ve already marked
+          learned are skipped.
         </p>
       </section>
     </>
