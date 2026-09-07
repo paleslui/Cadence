@@ -367,6 +367,66 @@ export function judgeTyped(input, expected) {
   return near ? 'almost' : 'wrong';
 }
 
+// --- hints (Type and Cloze) ------------------------------------------------
+
+// Two presses and no more. The first seeds the field with the front half of
+// the word; the second writes the whole thing in and leaves you to confirm it.
+export const TIP_NONE = 0;
+export const TIP_HALF = 1;
+export const TIP_FULL = 2;
+
+const tipStep = n => Math.max(TIP_NONE, Math.min(TIP_FULL, Math.trunc(Number(n)) || TIP_NONE));
+
+/**
+ * What a round is worth, given how much of the word was handed over.
+ *
+ *   no hint,    right → +1     no hint,    wrong → −1   (the original scoring)
+ *   half word,  right → +1     half word,  wrong → −1   (the first press is free)
+ *   whole word, right → −1     whole word, wrong → −2
+ *
+ * The half-hint costs nothing on purpose: a first letter or two is the
+ * difference between recalling a word and staring at a sentence, and charging
+ * for it would just teach you to guess instead. The whole word is the opposite
+ * — the answer is on screen, so confirming it cannot be worth a level, and
+ * getting it wrong *with the word in front of you* is worth less than getting
+ * it wrong without.
+ *
+ * Two properties this must keep, both tested:
+ *
+ *   · monotone in correctness — at every hint level, being right is worth at
+ *     least as much as being wrong. Otherwise the game rewards missing.
+ *   · monotone in the hint — for a fixed correctness, more help is never worth
+ *     more. Otherwise the hint is a cheat rather than a cost.
+ *
+ * And two floors that fall out of them: a right answer never drops below −1,
+ * a wrong answer never climbs above −1.
+ */
+export function tipDelta(tipLevel, correct) {
+  if (tipStep(tipLevel) >= TIP_FULL) return correct ? -1 : -2;
+  return correct ? 1 : -1;
+}
+
+/**
+ * What the hint writes into the field. The seed is a prefix of the *first*
+ * reading of the answer — a gloss often carries alternatives ("studied
+ * nonchalance; grace"), and seeding across the semicolon would hand over two
+ * answers and a punctuation mark rather than one word to finish.
+ *
+ * Half rounds up, so a five-letter word gives three: on a short word the
+ * smaller half is barely a hint at all.
+ *
+ * The full seed is by construction something judgeTyped accepts — it is the
+ * first alternative of the expected answer, which answerVariants always
+ * carries — so the second press really does end the round if you leave it be.
+ */
+export function tipSeed(expected, tipLevel) {
+  const target = String(expected == null ? '' : expected).split(/[;/]/)[0].trim();
+  const step = tipStep(tipLevel);
+  if (!target || step === TIP_NONE) return '';
+  if (step >= TIP_FULL) return target;
+  return target.slice(0, Math.ceil(target.length / 2));
+}
+
 // --- the clock (Speed) -----------------------------------------------------
 
 export const TICK = 100;              // ms between clock updates
