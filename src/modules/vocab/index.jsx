@@ -352,11 +352,16 @@ async function summary(ctx) {
   const learned = (await ctx.storage.get(LEARNED, {})) || {};
   const stats = (await ctx.storage.get(STATS, {})) || {};
   const practised = Object.keys(stats).length;
+  // Out of the whole bank, not the Today tab's language: every study mode
+  // writes stats in every language (the Arcade and Review keep their own
+  // filters), so `practised` spans all of them — the same n/total the
+  // Progress tab shows. Read from the bank so it grows with it.
+  const total = allEntries().length;
   const known = countAtLevel(stats, 3);
   const lines = [
     learned[dateKey()] ? 'Done today' : 'Not done today',
     practised
-      ? `${practised}/120 practised` + (known ? ` · ${known} at +3` : '')
+      ? `${practised}/${total} practised` + (known ? ` · ${known} at +3` : '')
       : `${Object.keys(learned).length} days learned`
   ];
   const due = dueWords(allEntries(), stats, dateKey()).length;
