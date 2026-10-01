@@ -48,7 +48,7 @@ export function studyCalendar(learned, todayKey, weeks = 12) {
  * The whole picture in one object:
  *   distribution  words of the bank at each level, −3…+3 (unseen sit at 0)
  *   known         how many have reached +3
- *   practised     stat records — matches the tile's "n/120 practised"
+ *   practised     stat records — matches the tile's "n/total practised"
  *   accuracy      lifetime right/asked over every record, null before any
  *   perLang       the same, per language
  *   streak / daysStudied  from vocab.learned

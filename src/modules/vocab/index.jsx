@@ -85,12 +85,12 @@ function summaryLine(words) {
  *     multi-line block below, shown in full when the notification is pulled open
  *   · `inboxList`                 → NotificationCompat.InboxStyle — a line per word
  *
- * services/scheduler.js forwards only id/title/body/schedule/extra to the
- * plugin, so neither reaches the native layer today. Passing `largeBody` and
- * `summaryText` through schedule() is the whole of what is missing — one line
- * in the trigger object it builds. They are sent below regardless, so the day
- * that line lands this is already carrying them; until then they are ignored
- * and the collapsed first line is what shows.
+ * services/scheduler.js now forwards `largeBody` and `summaryText` through to
+ * the plugin (when set), so this payload's expanded block reaches the native
+ * BigTextStyle: pull the notification open and the words show in full. The
+ * collapsed first line remains the one-line fallback a host shows before it is
+ * expanded. (`inboxList` is still not forwarded — a future option if a
+ * line-per-word style is ever wanted.)
  */
 function alarmBody(words) {
   const detail = words.map(w => `${w.w} — ${w.def}`);

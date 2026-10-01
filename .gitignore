@@ -28,6 +28,8 @@ keystore.properties
 
 # logs & local scratch
 *.log
-.smoke*.mjs
+# (.smoke*.mjs waren mal lokale Wegwerf-Experimente und daher ignoriert.
+#  Inzwischen sind es echte Regressionstests — sie haben mehrfach Bugs
+#  gefangen, die der Review sonst übersah — also gehören sie ins Repo.)
 .s[0-9]*.mjs
 server/config.php
