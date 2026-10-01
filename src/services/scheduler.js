@@ -37,7 +37,7 @@ export const scheduler = {
     try { await LocalNotifications.changeExactNotificationSetting(); } catch { /* not available */ }
   },
 
-  // trigger: { id:number, title, body, at:Date|number|string, extra? }
+  // trigger: { id:number, title, body, at:Date|number|string, extra?, largeBody?, summaryText? }
   async schedule(trigger) {
     const at = trigger.at instanceof Date ? trigger.at : new Date(trigger.at);
     if (!Number.isSafeInteger(trigger.id) || trigger.id > INT_MAX || trigger.id < 1) {
@@ -50,6 +50,12 @@ export const scheduler = {
         id: trigger.id,
         title: trigger.title,
         body: trigger.body || '',
+        // Optional, Android only: the plugin turns largeBody into a
+        // NotificationCompat.BigTextStyle (summaryText is its sub-line), so the
+        // notification can be pulled open to its full text. Added only when
+        // given — a trigger without them reaches the plugin exactly as before.
+        ...(trigger.largeBody ? { largeBody: trigger.largeBody } : {}),
+        ...(trigger.summaryText ? { summaryText: trigger.summaryText } : {}),
         schedule: { at, allowWhileIdle: true },
         extra: trigger.extra || {}
       }]
