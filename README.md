@@ -4,9 +4,10 @@ A personal all-in-one: a **scheduling / trigger core** with **pluggable modules*
 Not built to ship — built for you. The core does one thing well (fire a reliable,
 exact-time native notification), and every feature is a module pointed at that core.
 
-This is increment 1: the **skeleton + home screen**, with the native notification
-pipeline wired end-to-end (a working Reminders module proves it), plus a Lexicon
-tile stubbed for the next increment.
+It began as the **skeleton + home screen** with the native notification pipeline
+wired end-to-end (a working Reminders module proved it). It now carries the
+planner, the calendar with its task events, notes, habits, Lexicon and
+reminders, synced between phone and laptop.
 
 ## Architecture
 
@@ -15,12 +16,19 @@ skeleton (this app)
 ├── services/
 │   ├── scheduler.js   native LocalNotifications — the trigger core
 │   ├── storage.js     Capacitor Preferences — shared persistence
+│   ├── sync.js        encrypted cross-device sync: the COLLECTIONS and their merge rules
+│   ├── merge.js       the shared merge helpers (by id, tombstones, last write wins)
+│   ├── crypto.js      end-to-end encryption of what sync sends (AES-GCM, PBKDF2)
+│   ├── backup.js      export / import of everything stored — the sideload safety net
+│   ├── device.js      a stable id for this installation
+│   ├── widget*.js     the home-screen widget's snapshot and its queued ticks
 │   └── time.js        formatting helpers
 ├── components/        home screen, day-spine, icons  (skeleton-owned UI)
 ├── modules/
 │   ├── index.js       the REGISTRY + the module contract (read this first)
 │   ├── planner/       lists, priorities, the daily plan and the week's progress
 │   ├── calendar/      the same records seen by date — month, week, the day's agenda
+│   ├── taskEvents/    recurring missions and their runs (hosted by the Calendar)
 │   ├── notes/         Keep-style notes, text or checklist
 │   ├── habits/        daily habits: streaks, check-ins, the week grid
 │   ├── reminders/     the seed module (functional)
@@ -73,24 +81,111 @@ through the core.
 ### The Calendar
 
 The *when* of the same records, given its own front door. A task with a date **is**
-a calendar entry — same record, different view — so this module owns no storage:
-it reads `planner.items` and never writes them. Deciding what a day holds is still
-the planner's job, and every "plan this day" hands over there.
+a calendar entry — same record, different view — so the Calendar reads
+`planner.items` and never writes them. Deciding what a day holds is still the
+planner's job, and every "plan this day" hands over there.
 
 - **Month** — the shape of the weeks: one dot per still-open entry in its area's
   colour, so where the work sits reads before a single word does. Days holding
   nothing stay genuinely empty; today wears the brass ring, and a day you have
-  already picked tasks for gets its own small mark.
-- **Week** — the same seven days spelled out, each with its entries.
-- Under both, the selected day's **agenda** — the question a calendar is actually
-  opened to answer.
+  already picked tasks for gets its own small mark. A task event's run is a
+  hollow ring beside them.
+- **Week** — the same seven days spelled out, each with its entries and runs.
+- **Events** — the task events below: what is running or waiting now, the list
+  of missions, the editor.
+- Under Month and Week, the selected day's **agenda** — the question a calendar
+  is actually opened to answer — with the day's runs under their own eyebrow.
 
 It also feeds the home spine with today's timed entries (`timeline`), which is why
 the planner no longer does: one appointment listed twice on the clock would be
 worse than one listed under the wrong name.
 
-Real event features — times of their own, recurrence beyond the planner's repeat
-rules — are deliberately later work. This is a view, not a second store.
+The one thing the Calendar stores is its task events (`taskEvents.items` and
+`taskEvents.runs`, synced) and this device's alarm book for them
+(`taskEvents.alarms`, local). A planner task and a task event stay two records
+on purpose — bringing them into one structure is later work.
+
+### Task Events
+
+Recurring *missions* — monthly bookkeeping, a fortnightly deep clean, a one-off
+tax return — that come round on a schedule, wait for you to start them, and keep
+the **real** start and end. They live in the Calendar (a third tab, *Events*,
+beside Month and Week), because a mission is a thing that happens at a time and
+its runs are history; the logic is in `src/modules/taskEvents/`.
+
+**Two records.** A *definition* (`taskEvents.items`: title, schedule, default
+duration) and its *runs* (`taskEvents.runs`), one per time it came round:
+
+```
+announced ── Start ──▶ running ── End now ──────────▶ ended (manual, at the moment pressed)
+    │                     │  └─ plan runs out ──────▶ ended (auto, AT the planned end)
+    │                     └─ Extend ─▶ running, no planned end ─ End… + time ─▶ ended (extended-manual)
+    └─ Skip ─▶ ended (skipped)
+```
+
+A fifth end, *superseded* ("closed when the next began"), comes only from a
+merge: a run one device extended while the other wrote down its auto-end and
+started the next one is closed where the next began.
+
+- **Schedule** — once (a date and time), or every *n* months / weeks / days, on
+  the first or last day of the month or week (Monday–Sunday, as everywhere in
+  the app), at a time. *Starting* fixes the phase of "every n"; the schedule
+  keeps the zone it was set in, so every device names the same instant (the
+  editor says so on a device elsewhere, and offers to move it).
+- **Time-true ends** — an automatic end is dated to the planned end, however
+  late the app looks; ending an extended run asks for the time you actually
+  stopped (from the start up to now), so a forgotten stop can't stretch it.
+  An announcement doesn't expire; it waits until it is answered, and only a
+  change to the schedule replaces it.
+- **One open run per mission** — the next is announced when the current one
+  ends, measured from its start (a run started late leaves no backlog of stale
+  announcements; one started early doesn't announce itself twice).
+
+**Where it shows.** The dashboard asks "Start ‹title›?" with one button while
+an announcement is due; the Calendar tile and a line on Month/Week say what is
+running or ready to start; the Events tab holds *Now* (cards with Start · Skip, End now · Extend,
+End… with the time field), the list of missions, and the editor. Month, Week and
+the day's agenda show the runs beside the dated tasks — a hollow ring where a
+task has a dot, their own row saying how each one ended.
+
+**Alarms.** Each announcement still ahead when it is written gets an exact alarm
+at its time (`largeBody`/`summaryText` for the expandable text) — one already
+due by then, like the follow-up of a run that ended late, shows only as the
+dashboard prompt — and each running run an alarm at its planned end. They are this device's business — a device-local book
+(`taskEvents.alarms`, never synced) is kept in line with the runs and checked
+against `scheduler.pending()`, so a restore or exact alarms switched off are
+repaired on the next pass.
+
+**Sync.** Definitions merge per field (`fieldAt` stamps; a delete is final).
+Runs merge as *facts* — first start, first extension, first end given by hand,
+first recorded auto-end, … — each the earliest either device saw, and the
+visible fields are derived from them, so two devices ending one run converge on
+the real end and no merge stretches a run. Run ids are derived from what they
+announce, so two devices create the same follow-up rather than two. The full
+reasoning is in `docs/ADR-009-task-events.md`.
+
+**Waking up.** An alarm only notifies; nothing writes a run while the app is
+closed. The module contract's optional `reconcile` hook is how the skeleton has
+it written down — at start, on every return to the foreground, after every
+background sync, and on the clock tick while open.
+
+**Tests.** `node scripts/test-task-events.mjs` (the model: recurrence in many
+zones, the lifecycle, the merge algebra under fuzzing, reconcile, alarms) and the
+bundled `.smoke-task-events.mjs` / `.smoke-task-events-ui.mjs` (store, hooks,
+two devices, every screen) — build commands in their headers.
+
+### Notes
+
+A board of Keep-style cards — text or checklist, in a colour of their own, pinned
+ones first, searchable by title, text and checklist lines. The colour is a wash across the whole
+card rather than a stripe, and the note opens on a sheet in the same colour, so
+what you edit looks like what you tapped. The board shows a checklist's open
+lines (all of them once it's done) with the app's own tick in miniature, how far through it is, and when it
+was last touched. The editor saves as you type and lets a long title or line
+wrap as it does on the card; pin, checklist ↔ text and the rest sit in one bar
+above it, the colours below.
+`notes.items` syncs per note, last write wins, with tombstones. Folders and tags
+are later work.
 
 ### Lexicon (vocab)
 
@@ -120,14 +215,11 @@ Fernweh — Sehnsucht nach fernen Orten
 ```
 
 Words first, because Android ellipsises a body it can't fit — so the change can
-only be richer than before, never poorer. **A known limit:** Android paints
-`body` on one collapsed line and expands only a notification given a *style*.
-`@capacitor/local-notifications` supports the two that would help — `largeBody`
-+ `summaryText` (BigTextStyle, which is what this payload is written for) and
-`inboxList` — but `services/scheduler.js` forwards only
-`id/title/body/schedule/extra`, so neither reaches the native layer. The whole
-fix is one line in the trigger object `schedule()` builds; the fields are sent
-already, so the day it lands this is carrying them.
+only be richer than before, never poorer. Android paints `body` on one collapsed
+line and expands only a notification given a *style*: `services/scheduler.js`
+forwards `largeBody` + `summaryText` (BigTextStyle, which this payload is written
+for), so pulling the notification open shows every word with its meaning.
+(`inboxList`, a line per word, is not forwarded.)
 
 The selection is pure and additive (`engine.js`, `pickWordsForDay`). The first
 word of a day is exactly the one the bank has always given for that day and
@@ -226,11 +318,11 @@ Any module can offer a daily check without the planner knowing it exists:
 
 ```js
 // in src/modules/<name>/index.jsx
-async function dailyChecks(ctx) {
+async function todayChecks(ctx) {
   const done = await hasDoneItToday(ctx);
   return [{ id: 'my-daily', label: 'Do the thing', done }];
 }
-export default { id: 'mymodule', /* … */, dailyChecks };
+export default { id: 'mymodule', /* … */, todayChecks };
 ```
 
 It then appears under **Planner → Today → Every day**, and tapping it opens that
@@ -241,6 +333,19 @@ A module can also implement `timeline(ctx)` to put timed entries on the home
 day-spine, or set `offSpine: true` to stay off it entirely — its `timeline`
 entries *and* the OS triggers it schedules. All of these are optional and
 read-only — see `docs/ADR-007`.
+
+One more optional hook, and one extension of `alerts`, came with task events:
+
+- `reconcile(ctx) → Promise<boolean>` — write down what the clock has decided
+  while the app was closed (a run that reached its planned end, the next
+  announcement), and say whether anything changed. The skeleton calls it at
+  start, on every return to the foreground, after every background sync (one
+  started by hand in Settings is caught on the next tick), and on its clock
+  tick; when it returns `true`, open views reload and a sync is queued. It is
+  the one hook that writes; keep it idempotent.
+- An alert's `run` may resolve to `{ message }` — what happened, in the
+  module's own words, which the dashboard shows under the alerts (where the
+  planner's carry-over shows its count).
 
 ## Run it in the browser (fast dev loop)
 
@@ -377,6 +482,7 @@ requires an uninstall.
      summary,      // optional: lines for the home-screen tile
      todayChecks,  // optional: rows in the shared "Every day" feed
      timeline,     // optional: timed entries on the day-spine
+     reconcile,    // optional: catch up on what the clock decided (writes)
      Screen
    };
    ```
@@ -401,15 +507,18 @@ requires an uninstall.
    loss — same signing key. **Mac:** upload the single `index.html` to the site root.
 
 Nothing else changes: the home screen picks up the new tile, the planner surfaces any
-`todayChecks` it declares, and the sync layer carries its data automatically as long
-as it stores through `ctx.storage`.
+`todayChecks` it declares, and once its storage key has a line in `COLLECTIONS`
+(below) sync carries it.
 
 ### If a module needs its data synced
 
 `src/services/sync.js` holds the `COLLECTIONS` registry. Add the module's
 storage key with a merge rule — see the `habits.items` line for the pattern
-(by id, tombstones, last-write-wins, check-ins unioned), or the per-day
-completions merge in `src/modules/planner/model.js` for field-level rules.
+(by id, tombstones, last-write-wins, check-ins unioned), the per-day
+completions merge in `src/modules/planner/model.js` for field-level rules, or
+`mergeEvent`/`mergeRun` in `src/modules/taskEvents/model.js` for per-field
+stamps and records that merge as facts. Whatever the rule, it must not care
+about order or grouping and must change nothing when merged again — fuzz it.
 
 ## Updating the app
 
@@ -492,25 +601,22 @@ surface.
 3. ~~**Habit tracker** module~~ — done: streaks, daily check-ins, the week grid.
 4. ~~**Calendar** as its own module~~ — done: month, week and the day's agenda,
    over the planner's own dated records.
-5. **Real calendar events** — times of their own and recurrence beyond the
-   planner's repeat rules. The calendar is a view today, deliberately; giving it
-   events means giving it storage and a merge rule.
+5. ~~**Recurring missions**~~ — done as **Task Events** in the Calendar: a
+   schedule of their own, a start and an end that are the real ones, synced as
+   facts. Still later: one structure for task events and planner tasks, and
+   appointments with times of their own.
 6. **Notes: folders and tags** — the board earns them once there are enough
    notes to lose one.
 7. A proper status-bar notification icon, and app launcher icons.
 8. Consider SQLite (`@capacitor-community/sqlite`) if a module outgrows key-value
    storage (see `docs/ADR-004` note on storage).
 
-## Open question — laptop + phone sync
+## Sync — no longer an open question
 
-The native build gives reliable notifications but stores data on-device, so a phone
-and a laptop won't see the same tasks. Options, roughly in order of effort:
-
-- **Manual export/import** of a JSON snapshot — trivial, but not really sync.
-- **A hosted sync store** (e.g. Supabase/Firebase, or a small API on Hostpoint) with
-  the app staying local-first and syncing in the background. Most flexible, needs
-  a backend and an account model.
-- **A sync-native local database** (e.g. CouchDB/PouchDB replication) — designed for
-  exactly this, at the cost of a heavier dependency.
-
-Whatever we choose, it slots behind `services/storage.js` so modules don't change.
+Phone and laptop share their data through `sync.php`, a store holding one
+encrypted blob it cannot read. Each device pulls it, decrypts it with a key
+derived from the passphrase, merges it into its own data collection by
+collection, and pushes the result back (`src/services/sync.js`, Settings →
+Sync). The app stays local-first; a device that is offline syncs later. A new kind of
+synced record is one `COLLECTIONS` line with a merge rule — see
+*If a module needs its data synced* above.

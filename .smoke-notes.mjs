@@ -82,6 +82,9 @@ async function main() {
     hasNot(search, '>Pinned<', 'search: no pinned band while searching');
     const none = render(h(NoteBoard, { live: notes, notes: [], query: 'zebra', onQuery: noop, onOpen: noop, onCreate: noop, now }));
     has(none, 'Nothing matches <span class="note-query">“zebra”</span>.', 'search: nothing found says what was looked for (and wraps it)');
+    has(none, '<p class="note-sr" role="status">No notes match</p>', 'search: …and says so aloud');
+    has(search, '<p class="note-sr" role="status">1 of 6 notes match</p>', 'search: what it found, aloud');
+    has(board, '<p class="note-sr" role="status"></p>', 'board: the live line is there, quiet, before any search');
   }
 
   // --- the editor ---------------------------------------------------------------

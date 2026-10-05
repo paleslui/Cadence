@@ -117,7 +117,7 @@ async function main() {
     // (no run answered it), so the editor says so — as the list does
     const dueEv = newEvent({ title: 'Books', schedule: rec('month', 1, 'start'), defaultDuration: { value: 2, unit: 'hours' } }, L(2026, 10, 1, 8));
     const due = render(h(EventEditor, { event: dueEv, now, onSave: noop, onCancel: noop }));
-    has(due, `Came round <strong>${whenLabel(L(2026, 10, 1, 9), now)}</strong> — waiting to be started`, 'editor: a due event says it is waiting, not "next"');
+    has(due, `Came round <strong>${whenLabel(L(2026, 10, 1, 9), now)}</strong> — ready to start`, 'editor: a due event says it is ready, not "next"');
     // (set up at 09:00 exactly, that 09:00 is not after it — the next is November)
     has(existing, `Next: <strong>${whenLabel(L(2026, 11, 1, 9), now)}</strong>`, 'editor: strictly after the moment it was set up');
     const answered = endRun(startRun(newRun(make(rec('month', 1, 'start')).id, L(2026, 10, 1, 9).toISOString(), {}, L(2026, 10, 1, 9).toISOString()), L(2026, 10, 1, 9, 5), { value: 2, unit: 'hours' }), L(2026, 10, 1, 10), 'manual', L(2026, 10, 1, 10));
@@ -127,6 +127,14 @@ async function main() {
     const running = render(h(EventEditor, { event: make(rec('month', 1, 'start')), now, running: true, onSave: noop, onCancel: noop, onDelete: noop }));
     ok(/<button class="btn tiny danger" disabled="">Delete event/.test(running), 'editor: no deleting while a run is going');
     has(running, 'Can’t delete while it’s running.', 'editor: …and says why');
+    // a schedule set up in another zone says so, and offers this one
+    const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const other = here === 'Pacific/Auckland' ? 'Europe/Zurich' : 'Pacific/Auckland';
+    const away = render(h(EventEditor, { event: make({ ...rec('week', 1, 'start'), tz: other }), now, onSave: noop, onCancel: noop }));
+    has(away, `At and Starting are ${other.split('/').pop()} time, where it was set up.`, 'editor: a schedule from another zone says whose time it is');
+    has(away, ` ${here.split('/').pop().replace(/_/g, ' ')} time`, 'editor: …and names the zone of the answer line, which is this device\'s');
+    has(away, `>Use ${here.split('/').pop().replace(/_/g, ' ')}</button>`, 'editor: …and offers this device\'s');
+    hasNot(render(h(EventEditor, { event: make({ ...rec('week', 1, 'start'), tz: here }), now, onSave: noop, onCancel: noop })), 'tev-zone', 'editor: …and says nothing at home');
     const pastOnce = render(h(EventEditor, { event: make({ kind: 'once', at: iso(L(2026, 10, 2, 10).getTime()) }), now, onSave: noop, onCancel: noop }));
     hasNot(pastOnce, 'Pick a time that’s still ahead', 'editor: a past one-off is not an error before anything is changed');
   }
@@ -148,7 +156,7 @@ async function main() {
     hasNot(html, 'Deleted', 'list: a deleted one is not listed');
     ok(html.indexOf('Alpha') < html.indexOf('Beta') && html.indexOf('Beta') < html.indexOf('Gamma'), 'list: by title');
     has(html, 'class="tev-state is-waiting">Ready<', 'list: a due announcement says so');
-    has(html, `waiting since ${whenLabel(L(2026, 10, 5, 9), now)}`, 'list: …and since when');
+    has(html, `ready since ${whenLabel(L(2026, 10, 5, 9), now)}`, 'list: …and since when');
     has(html, 'class="tev-state is-running">Running<', 'list: a running one says so');
     has(html, `since ${whenLabel(L(2026, 10, 5, 13), now)} · then`, 'list: …since when, and what comes after');
     has(html, 'class="tev-row-when is-none">nothing ahead', 'list: a one-off in the past has nothing ahead');
@@ -171,6 +179,10 @@ async function main() {
     hasNot(gone, '>Create<', 'panel: …and never becomes a new one');
     const editing = render(h(TaskEventsPanel, { events: [ev], runs: [], now, initialEditing: 'tev_p', actions: {} }));
     has(editing, 'Edit task event', 'panel: opens the editor for one');
+    has(editing, 'class="eyebrow tev-edit-h" tabindex="-1"', 'panel: …whose heading can take focus when the list goes');
+    has(list, 'class="statusline tev-note tev-note-card" role="status" tabindex="-1"', 'panel: the feedback line is always there, and focus can land on it');
+    has(list, 'class="tev-row is-waiting" data-event="tev_p"', 'panel: a row can be found again when the editor closes');
+    has(list, 'class="eyebrow tev-list-h" tabindex="-1"', 'panel: …and so can the list');
     has(editing, 'value="Plants"', 'panel: …on that one');
     const creating = render(h(TaskEventsPanel, { events: [ev], runs: [], now, initialEditing: 'new', actions: {} }));
     has(creating, 'New task event', 'panel: and for a new one');
@@ -182,15 +194,15 @@ async function main() {
     has(cal, 'class="cal-grid"', 'calendar: opens on the month as before');
     has(cal, '<div class="cal-events" hidden="">', 'calendar: the Events tab stays mounted, hidden (a draft survives a look at the month)');
     const onEvents = render(h(CalendarView, { items: [], onPlanDay: noop, eventsTab: panel, tab: 'events' }));
-    has(onEvents, 'class="tab on">Events<', 'calendar: can open on Events');
+    has(onEvents, 'class="tab on" data-view="events" aria-pressed="true">Events<', 'calendar: can open on Events (and says which tab is on)');
     has(onEvents, 'Plants', 'calendar: …showing the panel');
     hasNot(onEvents, 'class="cal-grid"', 'calendar: …instead of the month');
     hasNot(onEvents, 'hidden=""', 'calendar: …not hidden');
     const banner = render(h(CalendarView, { items: [], onPlanDay: noop, eventsTab: panel, eventsNow: 'Plants running since 14:00' }));
-    has(banner, 'class="plan-banner cal-now"><span>Plants running since 14:00</span><button class="btn tiny">Open</button>', 'calendar: a running event shows a way to its controls');
+    has(banner, 'class="alert-strip cal-now"><span>Plants running since 14:00</span><button class="btn tiny">Open</button>', 'calendar: a running event shows a way to its controls');
     hasNot(render(h(CalendarView, { items: [], onPlanDay: noop, eventsTab: panel })), 'cal-now', 'calendar: …and nothing when nothing is');
     const unknown = render(h(CalendarView, { items: [], onPlanDay: noop, tab: 'events' }));
-    has(unknown, 'class="tab on">Month<', 'calendar: a tab that doesn\'t exist is not opened');
+    has(unknown, 'class="tab on" data-view="month" aria-pressed="true">Month<', 'calendar: a tab that doesn\'t exist is not opened');
     const plain = render(h(CalendarView, { items: [], onPlanDay: noop }));
     eq((plain.match(/class="tab( on)?"/g) || []).length, 2, 'calendar: without task events, the two tabs it had');
   }
@@ -321,20 +333,21 @@ async function main() {
     // the selected day's agenda: today — the task and the run going
     has(month, '<div class="eyebrow cal-runs-h">Task events<span class="eyebrow-count">1</span></div>', 'agenda: runs under their own eyebrow');
     has(month, 'class="cal-run is-running"', 'agenda: the running run, as a run row');
-    has(month, 'since 13:00 · planned end 16:00', 'agenda: its span so far and its plan');
+    has(month, 'since 13:00\u00a0· planned end 16:00', 'agenda: its span so far and its plan (no line starts with its dot)');
     has(month, 'class="cal-entry"', 'agenda: and the planner task, as a task row');
-    has(month, '<span class="eyebrow-count">2 entries</span>', 'agenda: both counted');
+    has(month, '<span class="eyebrow-count">1 entry · 1 run</span>', 'agenda: both counted, each as what it is');
 
     // every way of ending is readable in the agenda
     const dayOf = d => cal({ day: `2026-10-0${d}` });
     has(dayOf(1), '→', 'agenda: an ended run shows its span');
-    has(dayOf(1), '09:02 → 10:15 · ended early', 'agenda: …ended early by hand');
+    has(dayOf(1), '09:02 → 10:15\u00a0· ended early', 'agenda: …ended early by hand');
+    has(dayOf(1), '<span class="eyebrow-count">1 run</span>', 'agenda: a day with only a run doesn\'t claim an entry');
     has(dayOf(2), '· ran its plan', 'agenda: …ran its plan (auto, worked out though never written down)');
     has(dayOf(3), '· extended · end set by hand', 'agenda: …extended, end set by hand');
     has(dayOf(4), 'came round', 'agenda: a skipped one');
     has(dayOf(4), 'class="cal-run is-skipped"', 'agenda: …marked skipped');
     has(dayOf(2), '<div class="cal-run is-ended end-manual is-gone">', 'agenda: history of a deleted event stays — not tappable');
-    has(dayOf(2), '· ended early · event deleted', 'agenda: …and says why it leads nowhere');
+    has(dayOf(2), '· ended early\u00a0· event deleted', 'agenda: …and says why it leads nowhere');
     has(dayOf(2), 'Old mission', 'agenda: …under the title it had');
     ok(/<button class="cal-run is-ended end-auto">/.test(dayOf(2)), 'agenda: a run of a live event opens it');
     hasNot(dayOf(4), 'Nothing lands on this day', 'agenda: a day with only runs is not empty');

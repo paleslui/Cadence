@@ -11,10 +11,10 @@
 // the answer the whole form is for — what the event is waiting on, or when it
 // will next be announced — read from the same place the list reads it from
 // (upcomingOf), so the two can never disagree.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ActionSheet } from '../../components/ActionSheet.jsx';
 import {
-  draftChanges, draftOf, draftProblem, reconcile, scheduleOfDraft, startsOnOf, upcomingOf
+  deviceZone, draftChanges, draftOf, draftProblem, reconcile, scheduleOfDraft, startsOnOf, upcomingOf
 } from './model.js';
 import { whenLabel } from './labels.js';
 
@@ -38,6 +38,9 @@ const PROBLEMS = {
   duration: 'A duration from a minute up to ten years.'
 };
 
+// 'Europe/Zurich' → 'Zurich', 'America/New_York' → 'New York'.
+const zoneName = tz => (tz || '').split('/').pop().replace(/_/g, ' ');
+
 function Seg({ value, options, onChange, label }) {
   return (
     <div className="tev-segs" role="group" aria-label={label}>
@@ -51,15 +54,18 @@ function Seg({ value, options, onChange, label }) {
   );
 }
 
-// The answer line: what the event is waiting on, in words.
-function upcomingText(up, now) {
+// The answer line: what the event is waiting on, in words. Its times are
+// this device's; `zone` names them when the schedule's own fields above are
+// in another zone, so one card never shows two clocks unlabelled.
+function upcomingText(up, now, zone = null) {
+  const at = x => <><strong>{whenLabel(x, now)}</strong>{zone ? ` ${zone} time` : ''}</>;
   if (up.kind === 'running') {
     const owed = up.next && new Date(up.next) <= now;
-    return <>Running since <strong>{whenLabel(up.since, now)}</strong>{up.run.extended ? ' (extended)' : ''}
-      {up.next ? (owed ? ' · the next one is owed when it ends' : <> · then <strong>{whenLabel(up.next, now)}</strong></>) : null}</>;
+    return <>Running since {at(up.since)}{up.run.extended ? ' (extended)' : ''}
+      {up.next ? (owed ? ' · the next one is owed when it ends' : <> · then {at(up.next)}</>) : null}</>;
   }
-  if (up.kind === 'waiting') return <>Came round <strong>{whenLabel(up.since, now)}</strong> — waiting to be started</>;
-  if (up.kind === 'next') return <>Next: <strong>{whenLabel(up.at, now)}</strong></>;
+  if (up.kind === 'waiting') return <>Came round {at(up.since)} — ready to start</>;
+  if (up.kind === 'next') return <>Next: {at(up.at)}</>;
   return 'Nothing ahead on this schedule.';
 }
 
@@ -72,8 +78,11 @@ export function EventEditor({
   const [tried, setTried] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const set = patch => setD(prev => ({ ...prev, ...patch }));
+  const atRef = useRef(null);
 
   const recurring = d.kind === 'recurring';
+  const here = deviceZone();
+  const zoneElsewhere = recurring && !!d.tz && !!here && d.tz !== here;
   // The start date, by startsOnOf's rule — and what is shown is what is saved.
   const shownStart = startsOnOf(base, d, startTouched, now);
   const scheduleOk = recurring && !!shownStart;
@@ -98,7 +107,7 @@ export function EventEditor({
     const seen = (runs || []).filter(r => mine(r) && (!scheduleChanged || r.startedAt || r.endedAt));
     // Read through reconcile's preview whatever we were handed: an occurrence
     // that has already come round is waiting, not "next".
-    answer = upcomingText(upcomingOf(shell, reconcile([shell], seen, now).runs, now), now);
+    answer = upcomingText(upcomingOf(shell, reconcile([shell], seen, now).runs, now), now, zoneElsewhere ? zoneName(here) : null);
   }
 
   function save() {
@@ -152,10 +161,24 @@ export function EventEditor({
               </div>
             )}
 
+            {/* A schedule keeps the zone it was set up in (so every device names
+                the same instant); say so when this device is somewhere else,
+                and offer to move it here. */}
+            {zoneElsewhere && (
+              <p className="hint tev-zone">
+                At and Starting are {zoneName(d.tz)} time, where it was set up.{' '}
+                {/* the hint goes once it is answered — focus moves on to the
+                    time it was about, rather than falling off the page */}
+                <button type="button" className="btn tiny" onClick={() => { set({ tz: here }); atRef.current?.focus(); }}>
+                  Use {zoneName(here)}
+                </button>
+              </p>
+            )}
+
             <div className="grid2">
               <label className="field">
                 <span>At</span>
-                <input type="time" value={d.time} onChange={e => set({ time: e.target.value })} />
+                <input type="time" ref={atRef} value={d.time} onChange={e => set({ time: e.target.value })} />
               </label>
               <label className="field">
                 <span>Starting</span>

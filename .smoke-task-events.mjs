@@ -168,6 +168,14 @@ async function main() {
     const busy = strip(renderToStaticMarkup(h(AlertStrip, { alert: alerts[0], busy: true, onRun: () => {} })));
     ok(/disabled=""/.test(busy) && busy.includes('>…<'), 'busy: disabled with an ellipsis');
 
+    // one that has waited since an earlier day says since when — "ready", the
+    // word the Events tab and the Calendar use for the same state
+    const E = device('E');
+    const old = newEvent({ title: 'Taxes', schedule: { kind: 'once', at: iso(NOW - 3 * 86400000) } }, created);
+    await E.storage.set(ITEMS, [old]);
+    await E.storage.set(RUNS, [newRun(old.id, iso(NOW - 3 * 86400000), { title: 'Taxes' }, created)]);
+    ok(/^Start Taxes\? Ready since .+\.$/.test((await calendar.alerts(E))[0].label), 'a late prompt says it has been ready since then');
+
     const res = await alerts[0].run(D);
     ok(res && /^Bookkeeping started — planned end /.test(res.message), `the alert returns a message (${res && res.message})`);
     const after = (await D.storage.get(RUNS)).find(r => r.id === waiting.id);

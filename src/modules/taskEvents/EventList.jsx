@@ -25,7 +25,7 @@ function whenLine(up, now) {
   if (up.kind === 'running') {
     return `since ${whenLabel(up.since, now)}` + (up.run.extended ? ' · extended' : '') + (up.next ? ` · ${thenText(up, now)}` : '');
   }
-  if (up.kind === 'waiting') return `waiting since ${whenLabel(up.since, now)}`;
+  if (up.kind === 'waiting') return `ready since ${whenLabel(up.since, now)}`;
   if (up.kind === 'next') return `next · ${whenLabel(up.at, now)}`;
   return 'nothing ahead';
 }
@@ -34,7 +34,7 @@ function Row({ event, runs, now, onEdit }) {
   const up = upcomingOf(event, runs, now);
   return (
     <li>
-      <button className={'tev-row is-' + up.kind} onClick={() => onEdit(event.id)}>
+      <button className={'tev-row is-' + up.kind} data-event={event.id} onClick={() => onEdit(event.id)}>
         <span className="tev-row-top">
           <span className="tev-row-title">{event.title || 'Untitled event'}</span>
           {chipOf(up) && <span className={'tev-state is-' + up.kind}>{chipOf(up)}</span>}
@@ -54,7 +54,7 @@ export function EventList({ events, runs, now = new Date(), onEdit, onCreate }) 
     .sort((a, b) => (a.title || '').localeCompare(b.title || '') || (a.createdAt || '').localeCompare(b.createdAt || ''));
   return (
     <section className="tev-list">
-      <div className="eyebrow">
+      <div className="eyebrow tev-list-h" tabIndex={-1}>
         Task events<span className="eyebrow-count">{list.length || ''}</span>
       </div>
       {list.length === 0 ? (

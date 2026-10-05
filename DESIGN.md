@@ -49,6 +49,21 @@ var(--panel))` across the whole surface than as a stripe on its edge. Keep the
 mix at or below ~11%: above that, `--muted` text on top of it stops clearing
 4.5:1.
 
+**State washes.** Two states light a whole surface, and only these two:
+
+- *asks for something* — a brass wash (`color-mix(in srgb, var(--brass) 7%,
+  var(--panel))`, border at 38%): a task-event run waiting for Start, in the
+  Events tab and in the Calendar alike, the same ask the dashboard's prompt makes.
+- *happening* — green: a run that is going. On a Calendar run row it is a wash
+  (`--lv-good` at 8%, border at 34%); the Events tab's *Now* card takes a 3px
+  green edge instead, since the row's left edge is already the Calendar's rose.
+
+The state's word, where there is one, is a mono uppercase label in the same
+colour (`READY`, `RUNNING`). On paper the brass word darkens like every accent
+used as text; `--lv-good` is already dark there. A washed surface keeps its
+wash in the light theme, so it takes `--elev-1` on its own (the second trap
+above).
+
 ## Type
 
 `--sans` (Space Grotesk) for prose and titles; `--mono` (IBM Plex Mono) for
@@ -118,15 +133,15 @@ All in `styles.css` under PRIMITIVES; every screen builds from these.
 | `.card` (+ `.card-h`) | panel surface, 16px padding, `--r-lg` |
 | `.eyebrow` | mono uppercase section label, optional right-aligned `.eyebrow-count` |
 | `.section-h` | mono uppercase divider heading inside a screen |
-| `.btn` + `.primary/.ghost/.tiny/.wide/.danger` | the button set; `.iconbtn` for glyph-only |
+| `.btn` + `.primary/.ghost/.tiny/.wide/.danger` | the button set; `.iconbtn` for glyph-only. `:disabled` dims a button that is there but can't act yet (a press in flight, a delete blocked while a run is going) — never a new colour: `.primary`/`.ghost` to 0.4, `.tiny`, `.chip` and `.sheet-action` to 0.35. Say why beside it |
 | `.field` | labelled input block; `input/select/textarea.notes` all share one look |
 | `.search` | the standalone search input |
 | `.chip` (+ `.on`, `--chip`) | pill filter/selector; `.chips` is the row |
 | `.list` / `.list-item` | plain rows |
 | `.task` | the tickable row: accent left edge, `.tick`, `.task-body`, `.task-sub` |
-| `.tabs`/`.tab` | segmented view switcher; `.seg` for the smaller in-card variant |
+| `.tabs`/`.tab` | segmented view switcher; `.seg` (+ `.on`) for the smaller in-card variant — a form's either/or. The selected seg's word *is* its state, so on paper it darkens |
 | `.sheet-*` | the bottom action sheet (via `ActionSheet.jsx`) |
-| `.alert-strip` | one-decision prompt with a single `.btn.tiny` |
+| `.alert-strip` (+ `.cal-now`) | one-decision prompt with a single `.btn.tiny`, in the module's accent; the Calendar's line about what its task events are doing now is one. The words wrap before the button gives way |
 | `.statusline` / `.hint` / `.empty` / `.badge` | status prose |
 | `.empty-state` | the considered nothing: dashed card for feeds with no rows |
 | `.stack` | vertical card rhythm (Settings and friends), 14px gap |
@@ -137,6 +152,27 @@ All in `styles.css` under PRIMITIVES; every screen builds from these.
 | `.screen-enter` | screen entrance (settle-in, `--t-med`; nothing under reduced motion) |
 | `.lvl lvl-*` | the seven-tone word-level badge (colour from `currentColor`) |
 
+## State modifiers
+
+A state introduced on a surface is an `is-…` class (`.tev-run.is-due`,
+`.cal-run.is-running`, `.note-card.is-pinned`), never a bare word a primitive
+or badge already owns: the planner owns a `.due` badge, and a card that matched
+it came out in its mono 10px. The primitives' selected state stays `.on`, and
+older words (`.sel`, `.today`, `.done`, `.tinted`) predate the rule and stay. A
+second axis gets its own prefix (`.cal-run.is-ended.end-manual`).
+
+## Surfaces
+
+Not primitives, but shared enough to know by name:
+
+| Class | What it is |
+|---|---|
+| `.tev-row` | a task-event definition in the Events list: the task idiom (panel, line, the Calendar's rose edge) with its state as a mono word top-right |
+| `.tev-run` (+ `.is-due`/`.is-running`) | a run in *Now*: one card per run that asks or is happening, its buttons inside. Waiting wears the brass wash; running a green 3px edge |
+| `.cal-run` (+ `.is-ahead/waiting/running/ended/skipped`) | a run in the Week and the agenda — its own row beside the dated tasks: the clock column holds its start (its announcement while it hasn't started, `…` when it carries over from an earlier day), a mono kind word sits where a task's priority would. Ahead and skipped have no surface, only an outline; waiting and running take the state washes |
+| `.cal-ring` | a run in a month cell: a hollow ring where a task is a dot, so the two never read as one |
+| `.note-card` / `.note-sheet` | a note on the board, and the same note open — both washed in the note's own colour (≤11%) so what you edit looks like what you tapped |
+
 ## Adding a surface
 
 Take the module's accent as `--accent` (inline, from the registry), build from
@@ -144,3 +180,10 @@ primitives, pick sizes from the scale. If it needs a colour no token covers,
 the answer is almost always `color-mix` of an existing token — a new hue is a
 design decision, not a CSS edit. Check both themes before calling it done:
 light is a first-class citizen, not an afterthought.
+
+A row or card that is a `<button>` must say `font-family: var(--sans)`: a
+button inherits nothing but the UA's font, and a whole board once came out in
+the system face that way. Give it the press feedback (`:active`
+`translateY(1px)`) and a target of at least 36px; check it at 360px wide, where
+a long title or an unbroken word (`overflow-wrap: anywhere`) is the first thing
+to break the layout.

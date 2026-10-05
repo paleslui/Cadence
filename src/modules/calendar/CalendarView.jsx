@@ -180,8 +180,8 @@ export function CalendarView({
     <>
       <div className="tabs">
         {views.map(v => (
-          <button key={v.id} className={'tab' + (view === v.id ? ' on' : '')}
-            onClick={() => setView(v.id)}>{v.label}</button>
+          <button key={v.id} className={'tab' + (view === v.id ? ' on' : '')} data-view={v.id}
+            aria-pressed={view === v.id} onClick={() => setView(v.id)}>{v.label}</button>
         ))}
       </div>
 
@@ -192,9 +192,17 @@ export function CalendarView({
       {view !== 'events' && (
       <>
       {eventsTab && eventsNow && (
-        <div className="plan-banner cal-now">
+        // the Calendar's own prompt — its rose, not the brass of "looking
+        // at somewhere other than today", which may stand right under it
+        <div className="alert-strip cal-now">
           <span>{eventsNow}</span>
-          <button className="btn tiny" onClick={() => setView('events')}>Open</button>
+          {/* the strip goes with the view it sits in: focus moves on to the
+              tab that now shows, instead of falling off the page */}
+          <button className="btn tiny" onClick={e => {
+            const tab = e.currentTarget.closest('.cal-now')?.parentElement?.querySelector('.tab[data-view="events"]');
+            setView('events');
+            tab?.focus();
+          }}>Open</button>
         </div>
       )}
 
@@ -297,7 +305,12 @@ export function CalendarView({
           <span className="eyebrow-count">
             {agenda.entries.length + agendaRuns.length === 0
               ? 'clear'
-              : `${agenda.entries.length + agendaRuns.length} ${agenda.entries.length + agendaRuns.length === 1 ? 'entry' : 'entries'}`}
+              // entries and runs counted apart, as the month's header and its
+              // cells count them: a run is not an entry
+              : [
+                agenda.entries.length && `${agenda.entries.length} ${agenda.entries.length === 1 ? 'entry' : 'entries'}`,
+                agendaRuns.length && `${agendaRuns.length} run${agendaRuns.length === 1 ? '' : 's'}`
+              ].filter(Boolean).join(' · ')}
           </span>
         </div>
 
