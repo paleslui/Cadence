@@ -1,7 +1,7 @@
 // modules/index.js — the module registry.
 //
-// A MODULE is a self-contained feature (planner, vocab, reminders, later: habits,
-// journal…). It lives in its own folder and plugs into the skeleton through the
+// A MODULE is a self-contained feature (planner, calendar, vocab, notes, habits,
+// reminders…). It lives in its own folder and plugs into the skeleton through the
 // fixed contract below. The skeleton hosts whatever is registered here and knows
 // nothing about any module's internals — the interface IS the contract.
 //
@@ -18,7 +18,7 @@
  *                                  particular state (editing a specific record, say).
  * @property {() => void} refresh     Ask the dashboard to re-pull summaries.
  * @property {AppModule[]} modules    The registry, so a module can ask others for
- *                                    contributions (see dailyChecks) without importing them.
+ *                                    contributions (see todayChecks) without importing them.
  *
  * @typedef {Object} TodayCheck       Something a module wants shown for today.
  * @property {string}  id             Unique within the module.

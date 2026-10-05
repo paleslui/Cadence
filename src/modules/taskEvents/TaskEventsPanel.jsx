@@ -14,7 +14,7 @@
 // What it draws is the RECONCILED state — the clock's decisions previewed,
 // not just what storage holds — so a run whose plan ran out a minute ago
 // already reads as ended here, before anything has written it down.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { reconcile, statusOf, toMs } from './model.js';
 import { EventList } from './EventList.jsx';
 import { EventEditor } from './EventEditor.jsx';
@@ -42,9 +42,26 @@ const REFUSALS = {
 export function TaskEventsPanel({ events, runs, now = new Date(), initialEditing = null, focus = null, actions }) {
   const [editing, setEditing] = useState(() => initialEditing ?? (focus && focus.id) ?? null);   // null | 'new' | event id
   const [askedFocus, setAskedFocus] = useState(focus);
+  // Where keyboard (and TalkBack) focus goes when what held it goes away — a
+  // card that remounts as its run moves on, the list swapped for the editor
+  // and back. Set where that happens; applied after the render in which focus
+  // was actually lost, and only then: focus somewhere else is somebody's own.
+  const panelRef = useRef(null);
+  const landing = useRef(null);                             // { sel, fallback, until }
+  const landOn = (sel, fallback = null) => { landing.current = { sel, fallback, until: Date.now() + 3000 }; };
+  useEffect(() => {
+    const l = landing.current;
+    if (!l) return;
+    if (Date.now() > l.until) { landing.current = null; return; }
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    const root = panelRef.current;
+    const el = root && (root.querySelector(l.sel) || (l.fallback && root.querySelector(l.fallback)));
+    if (el) { el.focus(); landing.current = null; }
+  });
   if (focus !== askedFocus) {
     setAskedFocus(focus);
-    if (focus && focus.id && !editing) setEditing(focus.id);
+    if (focus && focus.id && !editing) { setEditing(focus.id); landOn('.tev-edit-h'); }
   }
   const [busy, setBusy] = useState(false);
   // A line of feedback, shown next to what it is about: a run card's under
@@ -65,6 +82,9 @@ export function TaskEventsPanel({ events, runs, now = new Date(), initialEditing
     if (busy) return;
     setBusy(true);
     setNote(null);
+    // a card's button goes (or its card remounts) as the run moves on: land
+    // on the line that says what happened
+    if (at === 'card') landOn('.tev-note-card');
     try {
       const res = await fn();
       if (res && res.ok === false) setNote({ text: refusals[res.code] || REFUSALS[res.code] || 'That didn’t work.', warn: true, at });
@@ -74,12 +94,14 @@ export function TaskEventsPanel({ events, runs, now = new Date(), initialEditing
     }
     setTimeout(() => setBusy(false), 600);
   }
-  // A success line says what just happened — and then goes, before it can
-  // read as the state of a run that has since moved on. Warnings stay.
+  // A success line says what just happened — and then goes quiet, before it
+  // can read as the state of a run that has since moved on. Its words go but
+  // its room stays until the next thing somebody does: a list that jumped up
+  // by itself would move a row out from under the finger. Warnings stay.
   const say = text => () => {
     const n = { text, warn: false, at: 'card' };
     setNote(n);
-    setTimeout(() => setNote(cur => (cur === n ? null : cur)), 6000);
+    setTimeout(() => setNote(cur => (cur === n ? { ...n, stale: true } : cur)), 6000);
   };
   const kindOf = run => ((events || []).find(e => e && e.id === run.eventId) || {}).schedule?.kind;
 
@@ -107,19 +129,23 @@ export function TaskEventsPanel({ events, runs, now = new Date(), initialEditing
   // its text changes, not when it appears with the text already in it.
   const noteAt = at => {
     const mine = note && note.at === at ? note : null;
-    return <p className={(mine && mine.warn ? 'hint warn' : 'statusline') + ' tev-note'} role="status">{mine ? mine.text : ''}</p>;
+    return (
+      <p className={(mine && mine.warn ? 'hint warn' : 'statusline') + ' tev-note tev-note-' + at + (mine && mine.stale ? ' is-stale' : '')}
+        role="status" tabIndex={-1}>{mine ? mine.text : ''}</p>
+    );
   };
+  const closeEditor = () => { setEditing(null); setNote(null); };
 
   // The event being edited went away under the editor (deleted on the other
   // device, and synced in): say so, and never turn the form into a new one.
   if (editing && editing !== 'new' && !event) {
     return (
-      <section className="tev-panel">
+      <section className="tev-panel" ref={panelRef}>
         <div className="empty-state">
           This event was deleted, on this device or the other.<br />
           <span className="hint">Its past runs stay in the calendar.</span>
         </div>
-        <button className="btn ghost wide" onClick={() => { setEditing(null); setNote(null); }}>Back to task events</button>
+        <button className="btn ghost wide" onClick={() => { closeEditor(); landOn('.tev-list-h'); }}>Back to task events</button>
       </section>
     );
   }
@@ -129,8 +155,9 @@ export function TaskEventsPanel({ events, runs, now = new Date(), initialEditing
       ? view.find(r => !r.deleted && r.eventId === event.id && !r.endedAt && statusOf(r, now) !== 'ended')
       : null;
     const running = !!own && statusOf(own, now) === 'running';
+    const back = () => landOn(event ? `[data-event="${event.id}"]` : '.tev-new', '.tev-list-h');
     return (
-      <section className="tev-panel">
+      <section className="tev-panel" ref={panelRef}>
         {own && (
           <section className="tev-now">
             <div className="eyebrow">{running ? 'Going now' : toMs(own.announcedAt) <= toMs(now) ? 'Ready to start' : 'Coming up'}</div>
@@ -138,7 +165,7 @@ export function TaskEventsPanel({ events, runs, now = new Date(), initialEditing
           </section>
         )}
         {noteAt('card')}
-        <div className="eyebrow">{event ? 'Edit task event' : 'New task event'}</div>
+        <div className="eyebrow tev-edit-h" tabIndex={-1}>{event ? 'Edit task event' : 'New task event'}</div>
         <EventEditor
           key={editing}
           event={event}
@@ -146,9 +173,9 @@ export function TaskEventsPanel({ events, runs, now = new Date(), initialEditing
           now={now}
           running={running}
           busy={busy}
-          onCancel={() => { setEditing(null); setNote(null); }}
-          onSave={patch => act(() => actions.save(event ? event.id : null, patch), () => setEditing(null), 'form')}
-          onDelete={event ? () => act(() => actions.remove(event.id), () => setEditing(null), 'form') : null}
+          onCancel={() => { closeEditor(); back(); }}
+          onSave={patch => act(() => actions.save(event ? event.id : null, patch), () => { setEditing(null); back(); }, 'form')}
+          onDelete={event ? () => act(() => actions.remove(event.id), () => { setEditing(null); landOn('.tev-list-h'); }, 'form') : null}
         />
         {noteAt('form')}
       </section>
@@ -169,7 +196,7 @@ export function TaskEventsPanel({ events, runs, now = new Date(), initialEditing
       || toMs(a.startedAt || a.announcedAt) - toMs(b.startedAt || b.announcedAt));
 
   return (
-    <section className="tev-panel">
+    <section className="tev-panel" ref={panelRef}>
       {current.length > 0 && (
         <section className="tev-now">
           <div className="eyebrow">Now<span className="eyebrow-count">{current.length}</span></div>
@@ -177,7 +204,7 @@ export function TaskEventsPanel({ events, runs, now = new Date(), initialEditing
         </section>
       )}
       {noteAt('card')}
-      <EventList events={live} runs={view} now={now} onEdit={id => { setEditing(id); setNote(null); }}
+      <EventList events={live} runs={view} now={now} onEdit={id => { setEditing(id); setNote(null); landOn('.tev-edit-h'); }}
         onCreate={() => { setEditing('new'); setNote(null); }} />
     </section>
   );

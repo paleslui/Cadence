@@ -130,7 +130,9 @@ export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme
           }}
         />
       ))}
-      {flash && <p className="statusline dash-flash">{flash}</p>}
+      {/* always there, so what an alert's button did is announced as it
+          lands — a live region that appears with its text is not reliably read */}
+      <p className="statusline dash-flash" role="status">{flash}</p>
 
       {syncOff && onOpenSettings && (
         <div className="alert-strip">

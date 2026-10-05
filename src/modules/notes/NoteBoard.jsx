@@ -115,7 +115,7 @@ export function NoteBoard({ live, notes, query, onQuery, onOpen, onCreate, now =
             <Icon name="plus" size={14} /><span>Note</span>
           </button>
           <button className="btn ghost wide note-new" onClick={() => onCreate('list')}>
-            <Icon name="plus" size={14} /><span>Checklist</span>
+            <Icon name="list" size={14} /><span>Checklist</span>
           </button>
         </div>
       </div>
@@ -144,10 +144,16 @@ export function NoteBoard({ live, notes, query, onQuery, onOpen, onCreate, now =
         <button className="btn primary note-new" onClick={() => onCreate('text')} aria-label="New note">
           <Icon name="plus" size={14} /><span>Note</span>
         </button>
+        {/* its own glyph: on a narrow phone the words go and the two
+            buttons are their icons alone */}
         <button className="btn ghost note-new" onClick={() => onCreate('list')} aria-label="New checklist">
-          <Icon name="plus" size={14} /><span>Checklist</span>
+          <Icon name="list" size={14} /><span>Checklist</span>
         </button>
       </div>
+      {/* what a search found, said aloud as it changes */}
+      <p className="note-sr" role="status">
+        {searching ? (notes.length ? `${notes.length} of ${live.length} notes match` : 'No notes match') : ''}
+      </p>
 
       {notes.length === 0 ? (
         <div className="empty-state">

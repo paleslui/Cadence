@@ -38,7 +38,7 @@ export async function taskEventAlerts(ctx) {
     const late = dateKey(new Date(toMs(run.announcedAt))) !== dateKey(now);
     return {
       id: 'task-event:' + run.id,
-      label: `Start ${title}?` + (late ? ` Waiting since ${whenLabel(run.announcedAt, now)}.` : ''),
+      label: `Start ${title}?` + (late ? ` Ready since ${whenLabel(run.announcedAt, now)}.` : ''),
       action: 'Start',
       run: async (c) => {
         const res = await startTaskRun(c, run.id);
