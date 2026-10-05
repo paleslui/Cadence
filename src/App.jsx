@@ -71,6 +71,29 @@ export default function App() {
     await updateWidget().catch(() => {});
   }, []);
 
+  // The context the skeleton itself runs module hooks with outside a render.
+  // Built from the stable parts only, on purpose: ctx changes identity with
+  // dataVersion, and a runSync depending on it would re-run on every sync it
+  // caused.
+  const hookCtx = useMemo(
+    () => ({ storage, scheduler, navigate, refresh, modules: MODULES }),
+    [navigate, refresh]
+  );
+
+  // Write down what the clock has already decided (the contract's
+  // `reconcile`): a task event whose planned end passed while the app was
+  // closed is ended at that planned end, and the next one announced. When a
+  // module wrote anything, open views reload and a sync is queued to carry it.
+  const reconcileModules = useCallback(async () => {
+    let moved = false;
+    for (const m of MODULES) {
+      if (!m.reconcile) continue;
+      try { if (await m.reconcile(hookCtx)) moved = true; } catch { /* a module must not break the app */ }
+    }
+    if (moved) { setDataVersion(v => v + 1); refresh(); }
+    return moved;
+  }, [hookCtx, refresh]);
+
   const runSync = useCallback(async () => {
     // Drain + repaint before the network round-trip: the date may have rolled
     // over while backgrounded, and a drained tick should read back from a
@@ -85,8 +108,13 @@ export default function App() {
     // the next natural refresh), but the widget would otherwise show the
     // pre-merge state until the next open — so it re-reads after every attempt.
     updateWidget().catch(() => {});
+    // After the merge, not before: what the other device did (started a run,
+    // ended one) changes what the clock has decided here. runSync is what
+    // runs at start and on every return to the foreground, so this is also
+    // the start/foreground reconcile.
+    await reconcileModules();
     return r;
-  }, [drainThenPaintWidget]);
+  }, [drainThenPaintWidget, reconcileModules]);
 
   // Sync when the app starts and whenever it comes back to the foreground —
   // the two moments the other device is most likely to have moved on, and
@@ -137,6 +165,11 @@ export default function App() {
     const t = setInterval(() => setNow(new Date()), 1000 * 20);
     return () => clearInterval(t);
   }, []);
+
+  // …and on its tick, so a planned end passing while the app is open is
+  // written down within the minute, not at the next return to the foreground.
+  // Cheap when nothing is due: a read, a pure reconcile, and the alarm book.
+  useEffect(() => { reconcileModules(); }, [now, reconcileModules]);
 
   // Day spine = what the OS has queued + timed entries modules contribute today.
   // Every row carries the module it came from (`source`): an OS trigger names

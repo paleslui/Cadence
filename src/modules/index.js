@@ -40,7 +40,9 @@
  * @property {string} id
  * @property {string} label         What's wrong, e.g. "5 unfinished from yesterday".
  * @property {string} action        Button text, e.g. "Carry over".
- * @property {(ctx: ModuleContext) => Promise<any>} run   Performs the action.
+ * @property {(ctx: ModuleContext) => Promise<any>} run   Performs the action. It may
+ *                                  resolve `{ message }` — one line, in the module's own
+ *                                  words, that the dashboard shows once it has run.
  *
  * @typedef {Object} TimelineEntry    Something happening at a time today.
  * @property {string} id
@@ -66,6 +68,14 @@
  *                                    needs to know what the module is actually doing.
  * @property {(ctx: ModuleContext) => Promise<TimelineEntry[]>} [timeline]
  *                                    Timed entries for today, merged into the dashboard spine.
+ * @property {(ctx: ModuleContext) => Promise<boolean>} [reconcile]
+ *                                    Write down what the clock has already decided, for records
+ *                                    that move on their own while the app sleeps (a task event's
+ *                                    planned end passing). The skeleton calls it at start, on every
+ *                                    return to the foreground, after every background sync and on
+ *                                    its clock tick; it resolves true when it wrote something, so open views
+ *                                    reload and a sync is queued. Must be idempotent: called again
+ *                                    with nothing new, it writes nothing and resolves false.
  * @property {boolean} [offSpine]     Keep this module off the dashboard spine entirely —
  *                                    its `timeline` entries AND the OS triggers it schedules.
  *                                    For modules whose alarms are prompts rather than

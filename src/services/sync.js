@@ -15,6 +15,7 @@
 // any time — or twice — converges. Nothing tracks "what changed since when".
 import { mergeItems } from '../modules/planner/model.js';
 import { mergeHabit } from '../modules/habits/model.js';
+import { mergeEvents, mergeRuns } from '../modules/taskEvents/model.js';
 import { mergeCounters, mergeById, unionMap, purgeTombstones } from './merge.js';
 import { decryptJSON, deriveKey, encryptJSON, newSalt } from './crypto.js';
 import { storage } from './storage.js';
@@ -51,6 +52,24 @@ export const COLLECTIONS = [
     // worth it there, and pay the same price for it — an un-ticked day can be
     // restored by the other device still holding the tick.
     merge: (mine, theirs) => purgeTombstones(mergeById(mine, theirs, mergeHabit))
+  },
+  {
+    key: 'taskEvents.items',
+    empty: [],
+    // Task event definitions: per-FIELD last-write-wins (each edited field
+    // carries its own stamp, so a rename here and a reschedule there both
+    // survive), and a tombstone is final.
+    merge: (mine, theirs) => purgeTombstones(mergeEvents(mine, theirs))
+  },
+  {
+    key: 'taskEvents.runs',
+    empty: [],
+    // Their runs merge as facts — first start, first extension, first end by
+    // hand, … — each the earliest either device saw, and the visible state is
+    // read back from those. Two devices ending the same run converge on one
+    // end, and no merge ever stretches a run (taskEvents/model.js, mergeRun).
+    // Only announcements are ever tombstoned: a started run is history.
+    merge: (mine, theirs) => purgeTombstones(mergeRuns(mine, theirs))
   },
   {
     key: 'vocab.learned',
