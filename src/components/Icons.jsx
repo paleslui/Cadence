@@ -28,6 +28,22 @@ export function Icon({ name, size = 22 }) {
       return <svg {...common}><path d="M21 3v6h-6" /><path d="M3 12a9 9 0 0 1 15.5-6.2L21 9" /><path d="M3 21v-6h6" /><path d="M21 12a9 9 0 0 1-15.5 6.2L3 15" /></svg>;
     case 'plus':
       return <svg {...common}><path d="M12 5v14M5 12h14" /></svg>;
+    case 'pin':
+      return <svg {...common}><path d="M9 3.5h6l-1 5.5 3.2 3.2H6.8L10 9z" /><path d="M12 12.2V20.5" /></svg>;
+    case 'pin-filled':
+      return <svg {...common}><path d="M9 3.5h6l-1 5.5 3.2 3.2H6.8L10 9z" fill="currentColor" /><path d="M12 12.2V20.5" /></svg>;
+    case 'list':
+      return <svg {...common}><path d="M10 6.5h10M10 12h10M10 17.5h10" /><path d="M3.8 6.5l1.4 1.4 2.4-2.6M3.8 12l1.4 1.4 2.4-2.6M3.8 17.5l1.4 1.4 2.4-2.6" /></svg>;
+    case 'text':
+      return <svg {...common}><path d="M4 6h16M4 10.5h16M4 15h16M4 19.5h9" /></svg>;
+    case 'more':
+      return <svg {...common}><circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" /><circle cx="18.5" cy="12" r="1.4" fill="currentColor" stroke="none" /></svg>;
+    case 'search':
+      return <svg {...common}><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4.2-4.2" /></svg>;
+    case 'close':
+      return <svg {...common}><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg>;
+    case 'check-mark':
+      return <svg {...common}><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>;
     default:
       return <svg {...common}><circle cx="12" cy="12" r="9" /></svg>;
   }
