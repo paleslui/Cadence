@@ -15,6 +15,7 @@ import {
   canEvaluate, draftChanges, draftOf, draftProblem, eventPatchOf, scheduleOfDraft, startsOnOf, upcomingOf, reconcile, scheduleLabel, durationLabel, supersedeRun, tombstoneEvent, tombstoneRun, updateEvent
 } from '../src/modules/taskEvents/model.js';
 import { announceAlarm, checkBook, desiredAlarms, endAlarm, planAlarms, signature } from '../src/modules/taskEvents/alarms.js';
+import { END_WORDS, runCounts, runsIndex, runsOnDay } from '../src/modules/taskEvents/history.js';
 
 let failures = 0;
 let passes = 0;
@@ -1090,6 +1091,57 @@ var TWO_H_R = { value: 2, unit: 'hours' };
   const once = newEvent({ id: 'tev_o2', schedule: { kind: 'once', at: L(2026, 10, 5, 9) } }, L(2026, 10, 1));
   const oneDone = endRun(startRun(newRun(once.id, L(2026, 10, 5, 9), {}, L(2026, 10, 5, 9)), L(2026, 10, 5, 9), TWO_H_R), L(2026, 10, 5, 10), 'manual', L(2026, 10, 5, 10));
   check('upcoming: a one-off that ran has nothing ahead', upcomingOf(once, reconcile([once], [oneDone], now).runs, now).kind, 'none');
+}
+
+// --- runs as calendar history ------------------------------------------------------
+{
+  const now = L(2026, 10, 7, 12);
+  const mk = (id, ann) => newRun('tev_h', ann, { id, title: 'H' }, ann);
+  const ahead = mk('ahead', L(2026, 10, 9, 9));
+  const waiting = mk('waiting', L(2026, 10, 7, 9));
+  const skipped = skipRun(mk('skipped', L(2026, 10, 6, 9)), L(2026, 10, 6, 11));
+  const sameDay = endRun(startRun(mk('same', L(2026, 10, 5, 9)), L(2026, 10, 5, 9, 5), TWO_H_R), L(2026, 10, 5, 10), 'manual', L(2026, 10, 5, 10));
+  const threeDays = settleRun(startRun(mk('three', L(2026, 10, 3, 9)), L(2026, 10, 3, 18), { value: 2, unit: 'days' }), L(2026, 10, 7));
+  const going = startRun(mk('going', L(2026, 10, 6, 9)), L(2026, 10, 6, 22), { value: 3, unit: 'days' });
+  const midnight = endRun(extendRun(startRun(mk('mid', L(2026, 10, 4, 9)), L(2026, 10, 4, 21), TWO_H_R), L(2026, 10, 4, 22)), L(2026, 10, 5, 0, 0), 'extended-manual', L(2026, 10, 6));
+  const gone = tombstoneRun(mk('gone', L(2026, 10, 7, 8)), L(2026, 10, 7, 8, 30));
+  const all = [ahead, waiting, skipped, sameDay, threeDays, going, midnight, gone];
+  const on = key => runsOnDay(all, key, now).map(e => `${e.run.id}:${e.kind}${e.continues ? '<' : ''}${e.goesOn ? '>' : ''}`);
+  check('history: a run still ahead, on its day', on('2026-10-09'), ['ahead:ahead']);
+  check('history: waiting, on the day it came round', on('2026-10-07').filter(x => x.startsWith('waiting')), ['waiting:waiting']);
+  check('history: a skip is history too', on('2026-10-06').filter(x => x.startsWith('skipped')), ['skipped:skipped']);
+  check('history: a run on one day', on('2026-10-05').filter(x => x.startsWith('same')), ['same:ended']);
+  check('history: a two-day run is on all three days it touches', [on('2026-10-03'), on('2026-10-04').filter(x => x.startsWith('three')), on('2026-10-05').filter(x => x.startsWith('three'))],
+    [['three:ended>'], ['three:ended<>'], ['three:ended<']]);
+  check('history: a run still going reaches today', [on('2026-10-06').filter(x => x.startsWith('going')), on('2026-10-07').filter(x => x.startsWith('going')), on('2026-10-08')],
+    [['going:running>'], ['going:running<>'], []]);
+  check('history: ended at midnight is the day before\'s', [on('2026-10-04').filter(x => x.startsWith('mid')), on('2026-10-05').filter(x => x.startsWith('mid'))], [['mid:ended'], []]);
+  check('history: tombstoned announcements are not history', on('2026-10-07').some(x => x.startsWith('gone')), false);
+  check('history: the day in the order it happened', on('2026-10-07'), ['going:running<>', 'waiting:waiting']);
+  // an announcement still waiting from an earlier day is today's business too
+  const old = mk('old', L(2026, 10, 2, 9));
+  const carried = runsOnDay([old], '2026-10-07', now);
+  check('history: waiting since an earlier day — carried onto today', [carried.length, carried[0] && carried[0].carried, carried[0] && carried[0].kind], [1, true, 'waiting']);
+  check('history: …and still on its own day, not carried', runsOnDay([old], '2026-10-02', now).map(e => e.carried), [false]);
+  check('history: …but not onto other days', runsOnDay([old], '2026-10-05', now).length, 0);
+  const idx = runsIndex(all, '2026-10-01', '2026-10-10', now);
+  check('history: the index agrees with day-by-day', ['2026-10-03', '2026-10-04', '2026-10-06', '2026-10-07', '2026-10-09'].map(k => (idx.get(k) || []).length),
+    ['2026-10-03', '2026-10-04', '2026-10-06', '2026-10-07', '2026-10-09'].map(k => runsOnDay(all, k, now).length));
+  check('history: counts per day', runCounts(all, ['2026-10-03', '2026-10-07', '2026-10-10'], now), { '2026-10-03': 1, '2026-10-07': 2, '2026-10-10': 0 });
+  const past = runsOnDay([startRun(mk('p', L(2026, 10, 7, 9)), L(2026, 10, 7, 9), TWO_H_R)], '2026-10-07', now)[0];
+  check('history: past its plan, not written down — it reads ended at the plan', [past.kind, past.to], ['ended', Date.parse(L(2026, 10, 7, 11))]);
+  check('history: a phrase for every way a run ends', Object.keys(END_WORDS).sort(), ['auto', 'extended-manual', 'manual', 'skipped', 'superseded']);
+
+  // three years of three daily missions: the month's index stays cheap
+  const big = [];
+  for (let d = 0; d < 3 * 365; d++) for (const ev of ['a', 'b', 'c']) {
+    const ann = new Date(2023, 9, 1 + d, 9).toISOString();
+    big.push(endRun(startRun(newRun('tev_' + ev, ann, {}, ann), ann, TWO_H_R), new Date(Date.parse(ann) + 3600000).toISOString(), 'manual', new Date(Date.parse(ann) + 3600000).toISOString()));
+  }
+  const t0 = Date.now();
+  for (let i = 0; i < 20; i++) runsIndex(big, '2026-09-28', '2026-11-08', now);
+  const per = (Date.now() - t0) / 20;
+  ok(`history: a month over ${big.length} runs indexes in ${per.toFixed(1)} ms`, per < 25);
 }
 
 // --- determinism: nothing reads the wall clock ----------------------------------

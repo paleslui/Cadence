@@ -35,8 +35,17 @@ const REFUSALS = {
   'bad-duration': 'Its duration doesn’t work — edit the event.'
 };
 
-export function TaskEventsPanel({ events, runs, now = new Date(), initialEditing = null, actions }) {
-  const [editing, setEditing] = useState(initialEditing);   // null | 'new' | event id
+// `focus` ({ id, n }, a fresh object per request) asks from outside for an
+// event to be opened — a run tapped in the calendar. It is applied while
+// rendering, and never over an editor already open: a half-filled draft is
+// not thrown away by a tap somewhere else.
+export function TaskEventsPanel({ events, runs, now = new Date(), initialEditing = null, focus = null, actions }) {
+  const [editing, setEditing] = useState(() => initialEditing ?? (focus && focus.id) ?? null);   // null | 'new' | event id
+  const [askedFocus, setAskedFocus] = useState(focus);
+  if (focus !== askedFocus) {
+    setAskedFocus(focus);
+    if (focus && focus.id && !editing) setEditing(focus.id);
+  }
   const [busy, setBusy] = useState(false);
   // A line of feedback, shown next to what it is about: a run card's under
   // the cards, the editor's under its buttons.
