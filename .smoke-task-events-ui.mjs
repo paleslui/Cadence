@@ -21,7 +21,7 @@ import { EventList } from './src/modules/taskEvents/EventList.jsx';
 import { RunCard } from './src/modules/taskEvents/RunCard.jsx';
 import { TaskEventsPanel } from './src/modules/taskEvents/TaskEventsPanel.jsx';
 import {
-  draftChanges, draftOf, endRun, eventPatchOf, extendRun, newEvent, newRun, nextOccurrence, startRun, updateEvent
+  draftChanges, draftOf, endRun, eventPatchOf, extendRun, newEvent, newRun, nextOccurrence, skipRun, startRun, updateEvent
 } from './src/modules/taskEvents/model.js';
 import { ITEMS, RUNS, deleteTaskEvent, saveTaskEvent, startTaskRun } from './src/modules/taskEvents/store.js';
 import { localInputOf, whenLabel } from './src/modules/taskEvents/labels.js';
@@ -279,6 +279,7 @@ async function main() {
     ok(panel.indexOf('class="tev-now"') < panel.indexOf('Task events'), 'panel: …above the list');
     // set up after this Monday's 09:00, so next Monday's is the one it owes
     const afterMonday = (id, title) => ({ ...newEvent({ title, schedule: rec('week', 1, 'start'), defaultDuration: { value: 2, unit: 'hours' } }, L(2026, 10, 5, 10)), id });
+    has(render(h(TaskEventsPanel, { events: [ev], runs: [base], now, focus: { id: 'tev_r' }, actions: {} })), 'Edit task event', 'panel: a focus request opens the event');
     const quiet = render(h(TaskEventsPanel, { events: [afterMonday('tev_q', 'Quiet')], runs: [newRun('tev_q', iso(L(2026, 10, 12, 9).getTime()), {}, iso(ann.getTime()))], now, actions: {} }));
     hasNot(quiet, 'class="tev-now"', 'panel: nothing going or due → no Now section');
     const own = render(h(TaskEventsPanel, { events: [afterMonday('tev_s', 'Second')], runs: [newRun('tev_s', iso(L(2026, 10, 12, 9).getTime()), {}, iso(ann.getTime()))], now, initialEditing: 'tev_s', actions: {} }));
@@ -290,6 +291,87 @@ async function main() {
     const orphan = startRun(newRun('tev_gone', iso(L(2026, 10, 5, 9).getTime()), { title: 'Gone' }, iso(L(2026, 10, 5, 9).getTime())), L(2026, 10, 5, 13), { value: 3, unit: 'hours' });
     const withOrphan = render(h(TaskEventsPanel, { events: [], runs: [orphan], now, actions: {} }));
     has(withOrphan, '>Gone<', 'panel: a running run whose event is gone can still be ended');
+  }
+
+  // --- the calendar's history (Phase 5) ---------------------------------------------
+  {
+    // a planner task and task-event runs on the same days
+    const { newItem } = await import('./src/modules/planner/model.js');
+    const task = { ...newItem({ title: 'Dentist', date: '2026-10-05', start: '16:00', area: 'private' }), id: 'it_1' };
+    const ev = make(rec('day', 1, 'start'), { id: 'tev_c', title: 'Workout' });
+    const gone = make(rec('day', 1, 'start'), { id: 'tev_gone', title: 'Old mission' });
+    const r = (id, d) => newRun(id === 'gone' ? 'tev_gone' : 'tev_c', iso(L(2026, 10, d, 9).getTime()), { id, title: id === 'gone' ? 'Old mission' : 'Workout' }, iso(L(2026, 10, d, 9).getTime()));
+    const early = endRun(startRun(r('early', 1), L(2026, 10, 1, 9, 2), { value: 2, unit: 'hours' }), L(2026, 10, 1, 10, 15), 'manual', L(2026, 10, 1, 10, 15));
+    const auto = startRun(r('auto', 2), L(2026, 10, 2, 9), { value: 1, unit: 'hours' });
+    const typed = endRun(extendRun(startRun(r('typed', 3), L(2026, 10, 3, 9), { value: 1, unit: 'hours' }), L(2026, 10, 3, 9, 30)), L(2026, 10, 3, 12, 40), 'extended-manual', L(2026, 10, 4));
+    const skippedR = skipRun(r('skip', 4), L(2026, 10, 4, 10));
+    const going = startRun(r('going', 5), L(2026, 10, 5, 13), { value: 3, unit: 'hours' });
+    const history = { ...endRun(startRun(r('gone', 2), L(2026, 10, 2, 7), { value: 1, unit: 'hours' }), L(2026, 10, 2, 7, 30), 'manual', L(2026, 10, 2, 7, 30)) };
+    const runs = [early, auto, typed, skippedR, going, history];
+    const events = [ev, { ...gone, deleted: true }];
+    const cal = (props = {}) => render(h(CalendarView, { items: [task], runs, events, now, todayKey: '2026-10-05', onPlanDay: noop, onOpenEvent: noop, ...props }));
+
+    const month = cal();
+    has(month, 'aria-label="2026-10-01: 0 entries, 1 task event run"', 'calendar: a run marks its day');
+    ok(/aria-label="2026-10-05: 1 entry, 1 task event run"[^>]*>.*?class="cal-dot".*?class="cal-ring is-running"/.test(month), 'calendar: a task is a dot, a run a ring — on the same day (green while it runs)');
+    eq((month.match(/class="cal-ring /g) || []).length, 6, 'calendar: one ring per run day this month (five days, two on the 2nd)');
+    has(month, '1 on 1 day · 1 open · 5 runs', 'calendar: the month counts the runs that ran (not the skipped one) beside its tasks');
+    has(render(h(CalendarView, { items: [], runs: [], events: [], now, todayKey: '2026-10-05', onPlanDay: noop })), 'nothing dated', 'calendar: …and an empty month still says nothing is dated');
+
+    // the selected day's agenda: today — the task and the run going
+    has(month, '<div class="eyebrow cal-runs-h">Task events<span class="eyebrow-count">1</span></div>', 'agenda: runs under their own eyebrow');
+    has(month, 'class="cal-run is-running"', 'agenda: the running run, as a run row');
+    has(month, 'since 13:00 · planned end 16:00', 'agenda: its span so far and its plan');
+    has(month, 'class="cal-entry"', 'agenda: and the planner task, as a task row');
+    has(month, '<span class="eyebrow-count">2 entries</span>', 'agenda: both counted');
+
+    // every way of ending is readable in the agenda
+    const dayOf = d => cal({ day: `2026-10-0${d}` });
+    has(dayOf(1), '→', 'agenda: an ended run shows its span');
+    has(dayOf(1), '09:02 → 10:15 · ended early', 'agenda: …ended early by hand');
+    has(dayOf(2), '· ran its plan', 'agenda: …ran its plan (auto, worked out though never written down)');
+    has(dayOf(3), '· extended · end set by hand', 'agenda: …extended, end set by hand');
+    has(dayOf(4), 'came round', 'agenda: a skipped one');
+    has(dayOf(4), 'class="cal-run is-skipped"', 'agenda: …marked skipped');
+    has(dayOf(2), '<div class="cal-run is-ended end-manual is-gone">', 'agenda: history of a deleted event stays — not tappable');
+    has(dayOf(2), '· ended early · event deleted', 'agenda: …and says why it leads nowhere');
+    has(dayOf(2), 'Old mission', 'agenda: …under the title it had');
+    ok(/<button class="cal-run is-ended end-auto">/.test(dayOf(2)), 'agenda: a run of a live event opens it');
+    hasNot(dayOf(4), 'Nothing lands on this day', 'agenda: a day with only runs is not empty');
+
+    // a run over midnight, seen on the day it started and the day it ended:
+    // the other day is named, never "yesterday" from today
+    const night = endRun(extendRun(startRun(r('night', 2), L(2026, 10, 2, 22), { value: 2, unit: 'hours' }), L(2026, 10, 2, 23)), L(2026, 10, 3, 1, 30), 'extended-manual', L(2026, 10, 4));
+    const nightCal = d => render(h(CalendarView, { items: [], runs: [night], events, now, todayKey: '2026-10-05', onPlanDay: noop, day: d }));
+    const sat = L(2026, 10, 3, 1, 30).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+    has(nightCal('2026-10-02'), `22:00 → ${sat} 01:30`, 'agenda: a span over midnight names the next day');
+    hasNot(nightCal('2026-10-02'), 'yesterday', 'agenda: …never relative to today');
+    ok(/class="cal-when">…<\/span>/.test(nightCal('2026-10-03')), 'agenda: …and the next day shows it carried in');
+
+    // a still-running run of a deleted event leads to Now; a skip ahead says so
+    const orphanGoing = startRun(newRun('tev_gone', iso(L(2026, 10, 5, 9).getTime()), { id: 'og', title: 'Old mission' }, iso(L(2026, 10, 5, 9).getTime())), L(2026, 10, 5, 12), { value: 1, unit: 'days' });
+    ok(/<button class="cal-run is-running is-gone">/.test(cal({ runs: [orphanGoing] })), 'agenda: a run still going whose event is gone can still be reached');
+    const skipAhead = skipRun(newRun('tev_c', iso(L(2026, 10, 9, 9).getTime()), { id: 'sa' }, iso(L(2026, 10, 5).getTime())), L(2026, 10, 5, 12));
+    has(cal({ runs: [skipAhead], day: '2026-10-09' }), 'skipped ahead of time', 'agenda: a skip in advance is not "came round"');
+
+    // a waiting announcement from an earlier day shows today too
+    const waitingOld = newRun('tev_c', iso(L(2026, 10, 3, 9).getTime()), { id: 'wo' }, iso(L(2026, 10, 3, 9).getTime()));
+    has(cal({ runs: [waitingOld] }), 'class="cal-run is-waiting"', 'agenda: waiting since Saturday is on today');
+
+    // four marks at most in a cell: a full day of tasks keeps room for a ring
+    const busy = [0, 1, 2, 3, 4].map(i => ({ ...newItem({ title: 'T' + i, date: '2026-10-07', start: `1${i}:00`, area: 'business' }), id: 'b' + i }));
+    const twoRuns = [r('x1', 7), r('x2', 7)].map((x, i) => startRun(x, L(2026, 10, 7, 9 + i), { value: 1, unit: 'hours' }));
+    const full = cal({ items: busy, runs: twoRuns });
+    const cell = full.match(/aria-label="2026-10-07[^"]*"[^>]*>.*?<\/button>/)[0];
+    eq([(cell.match(/class="cal-dot"/g) || []).length, (cell.match(/class="cal-ring/g) || []).length], [3, 1], 'month: three dots and a ring — four marks in all');
+    has(cell, '+3', 'month: …the rest counted (two tasks, one run)');
+
+    // the week
+    const lastWeek = cal({ initialView: 'week', day: '2026-10-01' });   // Mon 28 Sep – Sun 4 Oct
+    eq((lastWeek.match(/class="cal-run /g) || []).length, 5 + 1, 'week: every run of the week in its day, and the selected day\'s agenda');
+    const thisWeek = cal({ initialView: 'week' });
+    has(thisWeek, 'class="cal-entry"', 'week: runs sit beside the task');
+    ok(/class="cal-wlist">.*?class="cal-run is-running".*?class="cal-entry"/.test(thisWeek), 'week: …in the order of the day (the run at 13:00 before the 16:00 task)');
   }
 
   // --- what the editor saves ----------------------------------------------------------

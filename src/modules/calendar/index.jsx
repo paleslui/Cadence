@@ -93,6 +93,16 @@ function Screen({ ctx, params, onParamsUsed }) {
     };
   }, [ctx, reload]);
 
+  // A run tapped in the calendar opens its event in the Events tab (or just
+  // the tab, for a run whose event is gone) — a fresh request each time, an
+  // object, so tapping the same run twice asks twice.
+  const [focus, setFocus] = useState(null);
+  const openEvent = useCallback(id => {
+    setFocus({ id });
+    setTab({ id: 'events' });
+  }, []);
+  const view = useMemo(() => (te ? reconcile(te.events, te.runs, now).runs : []), [te, now]);
+
   if (!items || !te) return <p className="empty">Loading…</p>;
 
   return (
@@ -102,8 +112,12 @@ function Screen({ ctx, params, onParamsUsed }) {
         day={day}
         tab={tab}
         onPlanDay={key => ctx.navigate('planner', { day: key })}
-        eventsTab={<TaskEventsPanel events={te.events} runs={te.runs} now={now} actions={actions} />}
-        eventsNow={nowLine(te.events, reconcile(te.events, te.runs, now).runs, now)}
+        eventsTab={<TaskEventsPanel focus={focus} events={te.events} runs={te.runs} now={now} actions={actions} />}
+        eventsNow={nowLine(te.events, view, now)}
+        runs={view}
+        events={te.events}
+        now={now}
+        onOpenEvent={openEvent}
       />
     </div>
   );

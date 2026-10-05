@@ -15,6 +15,9 @@ import {
   accentFor, addDays, areaOf, dateKey, dayLabel, fromKey, isDone, subLabel
 } from '../planner/model.js';
 import { dayAgenda, monthCells, monthLoad, weekCells, weekRange } from './month.js';
+import { runsIndex } from '../taskEvents/history.js';
+import { RunEntry } from '../taskEvents/RunEntry.jsx';
+import { titleFor } from '../taskEvents/labels.js';
 
 const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 const VIEWS = [
@@ -60,20 +63,28 @@ function Entry({ item, planKey, onOpen }) {
 // `eventsNow` — a line saying what task events are running or waiting, when
 // any are — shows on Month and Week with one button to the Events tab, where
 // they are answered: the way from the dashboard to End and Extend.
+//
+// `runs` (reconciled, from the task events the Calendar hosts) are the other
+// half of what a day holds: shown beside the dated tasks, never mixed up with
+// them — a ring in the month where a task has a dot, their own row in the
+// week and the agenda, each saying what happened and, if it ended, how.
+// `tab` may be an id or { id } — a fresh object asks again for a tab that is
+// already open, which is how a run row reopens the Events tab on its event.
 export function CalendarView({
   items, day = null, todayKey = dateKey(), initialView = 'month', onPlanDay, eventsTab = null, tab = null,
-  eventsNow = null
+  eventsNow = null, runs = [], events = [], now = new Date(), onOpenEvent = null
 }) {
   const views = eventsTab ? [...VIEWS, { id: 'events', label: 'Events' }] : VIEWS;
+  const tabId = t => (t && typeof t === 'object' ? t.id : t);
   const known = id => views.some(v => v.id === id);
-  const [view, setView] = useState(() => (known(tab) ? tab : initialView));
+  const [view, setView] = useState(() => (known(tabId(tab)) ? tabId(tab) : initialView));
   // A tab asked for from outside after mount (a run tapped on the dashboard,
   // say) is applied while rendering, not in an effect: it is the prop changing
   // that matters, and only to a tab that exists.
   const [askedTab, setAskedTab] = useState(tab);
   if (tab !== askedTab) {
     setAskedTab(tab);
-    if (known(tab)) setView(tab);
+    if (known(tabId(tab))) setView(tabId(tab));
   }
   const [selected, setSelected] = useState(() => day || todayKey);
   // Any date inside the month on show; the grid only reads its year and month.
@@ -96,6 +107,45 @@ export function CalendarView({
   const load = useMemo(() => monthLoad(cells), [cells]);
   const week = useMemo(() => weekCells(items, selected, todayKey), [items, selected, todayKey]);
   const agenda = useMemo(() => dayAgenda(items, selected), [items, selected]);
+  // The task-event runs per day: the month's rings, the week's rows, the
+  // selected day's agenda.
+  // One index of the runs over every day on show — the grid, the week, the
+  // selected day — built once per tick rather than scanned per cell.
+  const runsOn = useMemo(() => {
+    const keys = [cells[0].key, cells[cells.length - 1].key, week[0].key, week[6].key, selected].sort();
+    const index = runsIndex(runs, keys[0], keys[keys.length - 1], now);
+    return key => index.get(key) || [];
+  }, [runs, now, cells, week, selected]);
+  const live = useMemo(() => new Set((events || []).filter(e => e && !e.deleted).map(e => e.id)), [events]);
+  // A row opens its event in the Events tab. One whose event is gone opens the
+  // tab's Now while it still needs an end, and is plain history once it has one.
+  const runRow = (entry, key) => {
+    const gone = !live.has(entry.run.eventId);
+    const open = !onOpenEvent ? null
+      : !gone ? () => onOpenEvent(entry.run.eventId)
+        : !entry.run.endedAt && entry.kind === 'running' ? () => onOpenEvent(null)
+          : null;
+    return (
+      <RunEntry key={entry.run.id + (entry.carried ? ':carried' : '')} entry={entry} title={titleFor(events, entry.run)}
+        day={fromKey(key)} now={now} onOpen={open} gone={gone} />
+    );
+  };
+  const agendaRuns = runsOn(selected);
+  // the runs this month saw happen, for the line under its name (one spanning
+  // several days counts once; ones ahead, waiting or skipped never ran)
+  const monthRuns = useMemo(() => new Set(cells.filter(c => !c.outside)
+    .flatMap(c => runsOn(c.key).filter(e => e.kind === 'running' || e.kind === 'ended').map(e => e.run.id))).size,
+  [cells, runsOn]);
+  // A week day is one timeline: tasks and runs by the clock, a run carried in
+  // from the day before first, untimed tasks last.
+  const minutesOf = hhmm => { const [h, m] = (hhmm || '').split(':').map(Number); return h * 60 + m; };
+  const dayList = (d, entries) => [
+    ...entries.map(it => ({ at: it.start ? minutesOf(it.start) : 24 * 60, node: <Entry key={it.id} item={it} planKey={d.key} onOpen={() => onPlanDay(d.key)} /> })),
+    ...runsOn(d.key).map(e => {
+      const t = new Date(e.from);
+      return { at: e.continues || e.carried ? -1 : t.getHours() * 60 + t.getMinutes(), node: runRow(e, d.key) };
+    })
+  ].sort((a, b) => a.at - b.at).map(x => x.node);
 
   const range = weekRange(selected);
   const thisWeek = range.startKey === weekRange(todayKey).startKey;
@@ -161,10 +211,11 @@ export function CalendarView({
           <div className="cal-sub">
             {view === 'week'
               ? `${shortDate(range.startKey)} – ${shortDate(range.endKey)}`
-              : load.entries === 0
-                ? 'nothing dated'
+              : (load.entries === 0
+                ? (monthRuns ? '' : 'nothing dated')
                 : `${load.entries} on ${load.days} day${load.days === 1 ? '' : 's'}`
-                  + (load.open ? ` · ${load.open} open` : ' · all done')}
+                  + (load.open ? ` · ${load.open} open` : ' · all done'))
+                + (monthRuns ? `${load.entries ? ' · ' : ''}${monthRuns} run${monthRuns === 1 ? '' : 's'}` : '')}
           </div>
         </div>
         <button className="iconbtn"
@@ -184,27 +235,40 @@ export function CalendarView({
       {view === 'month' ? (
         <div className="cal-grid">
           {WEEKDAYS.map(w => <div key={w} className="cal-wd">{w}</div>)}
-          {cells.map(c => (
-            <button
-              key={c.key}
-              className={
-                'cal-day' + (c.outside ? ' out' : '') + (c.total ? ' has' : '') +
-                (c.planned ? ' planned' : '') + (c.key === selected ? ' sel' : '') +
-                (c.today ? ' today' : '')
-              }
-              onClick={() => choose(c.key)}
-              aria-label={`${c.key}: ${c.total} ${c.total === 1 ? 'entry' : 'entries'}`}
-              aria-pressed={c.key === selected}
-            >
-              <span className="cal-num">{c.day}</span>
-              <span className="cal-dots">
-                {c.dots.map((hex, i) => (
-                  <span key={i} className="cal-dot" style={{ background: hex }} />
-                ))}
-                {c.more > 0 && <span className="cal-more">+{c.more}</span>}
-              </span>
-            </button>
-          ))}
+          {cells.map(c => {
+            const ran = runsOn(c.key).length;
+            // a dot per task, a ring per run — and four marks in all is what a
+            // cell holds: with runs on the day, at most three dots, so a ring
+            // always shows; whatever doesn't fit is counted in "+n"
+            const dots = ran ? c.dots.slice(0, 3) : c.dots;
+            const rings = Math.min(ran, 4 - dots.length);
+            const more = c.more + (c.dots.length - dots.length) + (ran - rings);
+            return (
+              <button
+                key={c.key}
+                className={
+                  'cal-day' + (c.outside ? ' out' : '') + (c.total || ran ? ' has' : '') +
+                  (c.planned ? ' planned' : '') + (c.key === selected ? ' sel' : '') +
+                  (c.today ? ' today' : '')
+                }
+                onClick={() => choose(c.key)}
+                aria-label={`${c.key}: ${c.total} ${c.total === 1 ? 'entry' : 'entries'}`
+                  + (ran ? `, ${ran} task event ${ran === 1 ? 'run' : 'runs'}` : '')}
+                aria-pressed={c.key === selected}
+              >
+                <span className="cal-num">{c.day}</span>
+                <span className="cal-dots">
+                  {dots.map((hex, i) => (
+                    <span key={i} className="cal-dot" style={{ background: hex }} />
+                  ))}
+                  {runsOn(c.key).slice(0, rings).map(e => (
+                    <span key={'r' + e.run.id} className={'cal-ring is-' + e.kind} />
+                  ))}
+                  {more > 0 && <span className="cal-more">+{more}</span>}
+                </span>
+              </button>
+            );
+          })}
         </div>
       ) : (
         <ul className="cal-week">
@@ -212,18 +276,15 @@ export function CalendarView({
             <li key={d.key}
               className={'cal-wrow' + (d.key === selected ? ' sel' : '') + (d.today ? ' today' : '')}>
               <button className="cal-wday" onClick={() => choose(d.key)}
-                aria-label={`${d.key}: ${d.entries.length} entries`}>
+                aria-label={`${d.key}: ${d.entries.length} ${d.entries.length === 1 ? 'entry' : 'entries'}`
+                  + (runsOn(d.key).length ? `, ${runsOn(d.key).length} task event ${runsOn(d.key).length === 1 ? 'run' : 'runs'}` : '')}>
                 <span>{d.date.toLocaleDateString([], { weekday: 'short' })}</span>
                 <b>{d.day}</b>
               </button>
-              {d.entries.length === 0 ? (
+              {d.entries.length === 0 && runsOn(d.key).length === 0 ? (
                 <span className="cal-wnone">—</span>
               ) : (
-                <ul className="cal-wlist">
-                  {d.entries.map(it => (
-                    <Entry key={it.id} item={it} planKey={d.key} onOpen={() => onPlanDay(d.key)} />
-                  ))}
-                </ul>
+                <ul className="cal-wlist">{dayList(d, d.entries)}</ul>
               )}
             </li>
           ))}
@@ -234,13 +295,13 @@ export function CalendarView({
         <div className="eyebrow">
           {selected === todayKey ? 'Today' : dayLabel(selected)}
           <span className="eyebrow-count">
-            {agenda.entries.length === 0
+            {agenda.entries.length + agendaRuns.length === 0
               ? 'clear'
-              : `${agenda.entries.length} ${agenda.entries.length === 1 ? 'entry' : 'entries'}`}
+              : `${agenda.entries.length + agendaRuns.length} ${agenda.entries.length + agendaRuns.length === 1 ? 'entry' : 'entries'}`}
           </span>
         </div>
 
-        {agenda.entries.length === 0 ? (
+        {agenda.entries.length === 0 && agendaRuns.length > 0 ? null : agenda.entries.length === 0 ? (
           <div className="empty-state">
             Nothing lands on this day.<br />
             <span className="hint">A task with a date turns up here — plan the day to fill it.</span>
@@ -251,6 +312,15 @@ export function CalendarView({
               <Entry key={it.id} item={it} planKey={selected} onOpen={() => onPlanDay(selected)} />
             ))}
           </ul>
+        )}
+
+        {agendaRuns.length > 0 && (
+          <>
+            <div className="eyebrow cal-runs-h">Task events<span className="eyebrow-count">{agendaRuns.length}</span></div>
+            <ul className="list cal-entries">
+              {agendaRuns.map(entry => runRow(entry, selected))}
+            </ul>
+          </>
         )}
 
         <button className="btn ghost wide cal-plan-btn" onClick={() => onPlanDay(selected)}>
