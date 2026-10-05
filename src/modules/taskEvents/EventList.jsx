@@ -10,10 +10,21 @@ import { whenLabel } from './labels.js';
 
 // The short word at the row's corner — only where the event asks for
 // something or is happening; the time itself goes on its own line.
-const CHIPS = { waiting: 'Ready', running: 'Running' };
+const chipOf = up => (up.kind === 'waiting' ? 'Ready'
+  : up.kind === 'running' ? (up.run.extended ? 'Extended' : 'Running') : null);
+
+// What comes after a run that is going. Its next occurrence may already have
+// passed (a daily run extended past tomorrow's) — then it is owed the moment
+// this one ends, and a bare clock time would read as still to come.
+export function thenText(up, now) {
+  if (!up.next) return '';
+  return new Date(up.next) <= now ? 'next one owed when it ends' : `then ${whenLabel(up.next, now)}`;
+}
 
 function whenLine(up, now) {
-  if (up.kind === 'running') return `since ${whenLabel(up.since, now)}` + (up.next ? ` · then ${whenLabel(up.next, now)}` : '');
+  if (up.kind === 'running') {
+    return `since ${whenLabel(up.since, now)}` + (up.run.extended ? ' · extended' : '') + (up.next ? ` · ${thenText(up, now)}` : '');
+  }
   if (up.kind === 'waiting') return `waiting since ${whenLabel(up.since, now)}`;
   if (up.kind === 'next') return `next · ${whenLabel(up.at, now)}`;
   return 'nothing ahead';
@@ -23,15 +34,15 @@ function Row({ event, runs, now, onEdit }) {
   const up = upcomingOf(event, runs, now);
   return (
     <li>
-      <button className={'tev-row ' + up.kind} onClick={() => onEdit(event.id)}>
+      <button className={'tev-row is-' + up.kind} onClick={() => onEdit(event.id)}>
         <span className="tev-row-top">
           <span className="tev-row-title">{event.title || 'Untitled event'}</span>
-          {CHIPS[up.kind] && <span className={'tev-state ' + up.kind}>{CHIPS[up.kind]}</span>}
+          {chipOf(up) && <span className={'tev-state is-' + up.kind}>{chipOf(up)}</span>}
         </span>
         <span className="tev-row-sub">
           {scheduleLabel(event.schedule)} · {durationLabel(event.defaultDuration)}
         </span>
-        <span className={'tev-row-when ' + up.kind}>{whenLine(up, now)}</span>
+        <span className={'tev-row-when is-' + up.kind}>{whenLine(up, now)}</span>
       </button>
     </li>
   );

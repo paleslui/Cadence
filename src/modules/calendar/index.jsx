@@ -23,10 +23,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CalendarView } from './CalendarView.jsx';
 import { TaskEventsPanel } from '../taskEvents/TaskEventsPanel.jsx';
-import { deleteTaskEvent, loadTaskEvents, saveTaskEvent } from '../taskEvents/store.js';
+import {
+  deleteTaskEvent, endTaskRun, extendTaskRun, loadTaskEvents, saveTaskEvent, skipTaskRun, startTaskRun
+} from '../taskEvents/store.js';
 import { dateKey, dayLabel, isDone, liveItems } from '../planner/model.js';
 import { dayAgenda, nextUp, todayTimeline } from './month.js';
-import { taskEventAlerts, taskEventReconcile, taskEventSummary } from '../taskEvents/hooks.js';
+import { nowLine, taskEventAlerts, taskEventReconcile, taskEventSummary } from '../taskEvents/hooks.js';
+import { reconcile } from '../taskEvents/model.js';
 
 const ACCENT = '#B5657A';        // rose — the one hue in the palette no module wore
 const ITEMS = 'planner.items';   // read, never written: the planner owns this key
@@ -52,8 +55,14 @@ function Screen({ ctx, params, onParamsUsed }) {
     return () => { alive = false; };
   }, [ctx]);
 
+  // Every 20 s, and on each new minute — an end time typed as "this minute"
+  // must not be refused as still to come by a clock that is lagging behind it.
+  // The check runs every second; the screen only re-renders when one is due.
   useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 20000);
+    const t = setInterval(() => setNow(prev => {
+      const d = new Date();
+      return d - prev >= 20000 || d.getMinutes() !== prev.getMinutes() ? d : prev;
+    }), 1000);
     return () => clearInterval(t);
   }, []);
 
@@ -76,7 +85,11 @@ function Screen({ ctx, params, onParamsUsed }) {
     const run = fn => async (...args) => { const res = await fn(ctx, ...args); await reload(); return res; };
     return {
       save: run(saveTaskEvent),
-      remove: run(deleteTaskEvent)
+      remove: run(deleteTaskEvent),
+      start: run(startTaskRun),
+      end: run((c, id, when) => endTaskRun(c, id, { when })),
+      extend: run(extendTaskRun),
+      skip: run(skipTaskRun)
     };
   }, [ctx, reload]);
 
@@ -90,6 +103,7 @@ function Screen({ ctx, params, onParamsUsed }) {
         tab={tab}
         onPlanDay={key => ctx.navigate('planner', { day: key })}
         eventsTab={<TaskEventsPanel events={te.events} runs={te.runs} now={now} actions={actions} />}
+        eventsNow={nowLine(te.events, reconcile(te.events, te.runs, now).runs, now)}
       />
     </div>
   );

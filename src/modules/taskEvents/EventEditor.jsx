@@ -54,7 +54,9 @@ function Seg({ value, options, onChange, label }) {
 // The answer line: what the event is waiting on, in words.
 function upcomingText(up, now) {
   if (up.kind === 'running') {
-    return <>Running since <strong>{whenLabel(up.since, now)}</strong>{up.next ? <> · then <strong>{whenLabel(up.next, now)}</strong></> : null}</>;
+    const owed = up.next && new Date(up.next) <= now;
+    return <>Running since <strong>{whenLabel(up.since, now)}</strong>{up.run.extended ? ' (extended)' : ''}
+      {up.next ? (owed ? ' · the next one is owed when it ends' : <> · then <strong>{whenLabel(up.next, now)}</strong></>) : null}</>;
   }
   if (up.kind === 'waiting') return <>Came round <strong>{whenLabel(up.since, now)}</strong> — waiting to be started</>;
   if (up.kind === 'next') return <>Next: <strong>{whenLabel(up.at, now)}</strong></>;

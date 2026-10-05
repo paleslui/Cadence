@@ -1,8 +1,13 @@
 // modules/taskEvents/TaskEventsPanel.jsx — the Calendar's Events tab.
 //
-// The list of task events, and the editor in its place while one is open.
-// It owns only UI state (which event is open, whether a save is under way, a
-// line of feedback); every write goes through `actions`, which the Calendar
+// Two things, top to bottom: NOW — every run that is going or waiting for an
+// answer, each with the buttons that move it on (RunCard) — and the list of
+// task events, which opens the editor in its place. An event open in the
+// editor shows its own open run above the form: that is where an upcoming one
+// can be started early, or skipped.
+//
+// It owns only UI state (which event is open, whether an action is under way,
+// a line of feedback); every write goes through `actions`, which the Calendar
 // binds to the store — so the whole tab renders, and can be checked, with
 // nothing but data and a few functions handed in.
 //
@@ -10,41 +15,91 @@
 // not just what storage holds — so a run whose plan ran out a minute ago
 // already reads as ended here, before anything has written it down.
 import { useState } from 'react';
-import { reconcile, statusOf } from './model.js';
+import { reconcile, statusOf, toMs } from './model.js';
 import { EventList } from './EventList.jsx';
 import { EventEditor } from './EventEditor.jsx';
+import { RunCard } from './RunCard.jsx';
+import { titleFor, whenLabel } from './labels.js';
 
 // What a refusal from the store means, in a sentence.
 const REFUSALS = {
   'no-event': 'That event is gone — deleted on the other device?',
+  'no-run': 'That run is gone — answered on the other device?',
+  'not-announced': 'It was already started or answered.',
+  'not-running': 'It had already ended.',
   running: 'It’s running now — end it first.',
-  'once-at': 'That time has just passed — pick one still ahead.'
+  'once-at': 'That time has just passed — pick one still ahead.',
+  'before-start': 'That’s before it started.',
+  'in-future': 'That hasn’t happened yet.',
+  'bad-time': 'Pick a date and time.',
+  'bad-duration': 'Its duration doesn’t work — edit the event.'
 };
 
 export function TaskEventsPanel({ events, runs, now = new Date(), initialEditing = null, actions }) {
   const [editing, setEditing] = useState(initialEditing);   // null | 'new' | event id
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState('');
+  // A line of feedback, shown next to what it is about: a run card's under
+  // the cards, the editor's under its buttons.
+  const [note, setNote] = useState(null);                   // { text, warn, at: 'card' | 'form' }
 
   const live = (events || []).filter(e => e && !e.deleted);
+  const liveIds = new Set(live.map(e => e.id));
   const view = reconcile(events || [], runs || [], now).runs;
   const event = editing && editing !== 'new' ? live.find(e => e.id === editing) || null : null;
 
-  // One action at a time: a second tap on Save while the first is still
-  // writing would otherwise create a second event.
-  async function act(fn, done) {
+  // One action at a time: a second tap while the first is still writing
+  // would otherwise create a second event, or end a run twice.
+  // The buttons stay held a moment after a write lands: a card changes under
+  // the finger — Start becomes End now in the same place — and the second tap
+  // of an impatient double tap must not end the run it just started.
+  async function act(fn, done, at = 'card', refusals = {}) {
     if (busy) return;
     setBusy(true);
-    setNote('');
+    setNote(null);
     try {
       const res = await fn();
-      if (res && res.ok === false) setNote(REFUSALS[res.code] || 'That didn’t work.');
+      if (res && res.ok === false) setNote({ text: refusals[res.code] || REFUSALS[res.code] || 'That didn’t work.', warn: true, at });
       else if (done) done(res);
     } catch {
-      setNote('That didn’t work.');
+      setNote({ text: 'That didn’t work.', warn: true, at });
     }
-    setBusy(false);
+    setTimeout(() => setBusy(false), 600);
   }
+  // A success line says what just happened — and then goes, before it can
+  // read as the state of a run that has since moved on. Warnings stay.
+  const say = text => () => {
+    const n = { text, warn: false, at: 'card' };
+    setNote(n);
+    setTimeout(() => setNote(cur => (cur === n ? null : cur)), 6000);
+  };
+  const kindOf = run => ((events || []).find(e => e && e.id === run.eventId) || {}).schedule?.kind;
+
+  // One run's card, wired to the store.
+  const card = run => (
+    <RunCard
+      // a card per state: when Start turns into End now, keyboard focus must
+      // not ride along onto the new button
+      key={run.id + ':' + statusOf(run, now)}
+      run={run}
+      title={titleFor(events, run)}
+      now={now}
+      busy={busy}
+      onStart={() => act(() => actions.start(run.id),
+        res => say(`Started — planned end ${whenLabel(res.result.plannedEnd, new Date())}.`)())}
+      onSkip={() => act(() => actions.skip(run.id),
+        say(kindOf(run) === 'recurring' ? 'Skipped — the next one will be announced.' : 'Skipped.'))}
+      onExtend={() => act(() => actions.extend(run.id), say('Extended — it runs until you end it.'))}
+      onEnd={when => act(() => actions.end(run.id, when), say('Ended.'), 'card',
+        // End now on a run the other device extended meanwhile: it needs a time
+        when ? {} : { 'bad-time': 'It was extended on the other device — end it with the time you stopped.' })}
+    />
+  );
+  // Always there, empty or not: a live region is only announced reliably when
+  // its text changes, not when it appears with the text already in it.
+  const noteAt = at => {
+    const mine = note && note.at === at ? note : null;
+    return <p className={(mine && mine.warn ? 'hint warn' : 'statusline') + ' tev-note'} role="status">{mine ? mine.text : ''}</p>;
+  };
 
   // The event being edited went away under the editor (deleted on the other
   // device, and synced in): say so, and never turn the form into a new one.
@@ -55,15 +110,25 @@ export function TaskEventsPanel({ events, runs, now = new Date(), initialEditing
           This event was deleted, on this device or the other.<br />
           <span className="hint">Its past runs stay in the calendar.</span>
         </div>
-        <button className="btn ghost wide" onClick={() => { setEditing(null); setNote(''); }}>Back to task events</button>
+        <button className="btn ghost wide" onClick={() => { setEditing(null); setNote(null); }}>Back to task events</button>
       </section>
     );
   }
 
   if (editing) {
-    const running = !!event && view.some(r => !r.deleted && r.eventId === event.id && statusOf(r, now) === 'running');
+    const own = event
+      ? view.find(r => !r.deleted && r.eventId === event.id && !r.endedAt && statusOf(r, now) !== 'ended')
+      : null;
+    const running = !!own && statusOf(own, now) === 'running';
     return (
       <section className="tev-panel">
+        {own && (
+          <section className="tev-now">
+            <div className="eyebrow">{running ? 'Going now' : toMs(own.announcedAt) <= toMs(now) ? 'Ready to start' : 'Coming up'}</div>
+            {card(own)}
+          </section>
+        )}
+        {noteAt('card')}
         <div className="eyebrow">{event ? 'Edit task event' : 'New task event'}</div>
         <EventEditor
           key={editing}
@@ -72,19 +137,39 @@ export function TaskEventsPanel({ events, runs, now = new Date(), initialEditing
           now={now}
           running={running}
           busy={busy}
-          onCancel={() => { setEditing(null); setNote(''); }}
-          onSave={patch => act(() => actions.save(event ? event.id : null, patch), () => setEditing(null))}
-          onDelete={event ? () => act(() => actions.remove(event.id), () => setEditing(null)) : null}
+          onCancel={() => { setEditing(null); setNote(null); }}
+          onSave={patch => act(() => actions.save(event ? event.id : null, patch), () => setEditing(null), 'form')}
+          onDelete={event ? () => act(() => actions.remove(event.id), () => setEditing(null), 'form') : null}
         />
-        {note && <p className="hint warn">{note}</p>}
+        {noteAt('form')}
       </section>
     );
   }
 
+  // Going first, then what has waited longest. An announcement still to come
+  // isn't "now" — it is in the list, and in its event.
+  const current = view
+    // a running run always (even one whose event is gone — it still needs an
+    // end); an announcement only for an event that still exists
+    .filter(r => !r.deleted && !r.endedAt && (r.startedAt || liveIds.has(r.eventId)))
+    .filter(r => {
+      const s = statusOf(r, now);
+      return s === 'running' || (s === 'announced' && toMs(r.announcedAt) <= toMs(now));
+    })
+    .sort((a, b) => (a.startedAt ? 0 : 1) - (b.startedAt ? 0 : 1)
+      || toMs(a.startedAt || a.announcedAt) - toMs(b.startedAt || b.announcedAt));
+
   return (
     <section className="tev-panel">
-      <EventList events={live} runs={view} now={now} onEdit={setEditing} onCreate={() => setEditing('new')} />
-      {note && <p className="hint warn">{note}</p>}
+      {current.length > 0 && (
+        <section className="tev-now">
+          <div className="eyebrow">Now<span className="eyebrow-count">{current.length}</span></div>
+          {current.map(card)}
+        </section>
+      )}
+      {noteAt('card')}
+      <EventList events={live} runs={view} now={now} onEdit={id => { setEditing(id); setNote(null); }}
+        onCreate={() => { setEditing('new'); setNote(null); }} />
     </section>
   );
 }

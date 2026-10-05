@@ -52,18 +52,30 @@ export async function taskEventAlerts(ctx) {
   });
 }
 
-// One line for the Calendar tile, and only when there is something to say:
-// what is running, and how many announcements wait for an answer.
+// What is running and what waits for Start, in one line — or null when
+// nothing does. The Calendar tile shows it, and so does the banner the
+// Calendar opens with, which takes you to the Events tab where it is answered.
+// `runs`: the reconciled view.
+export function nowLine(events, runs, now = new Date()) {
+  const live = new Set((events || []).filter(e => e && !e.deleted).map(e => e.id));
+  const running = (runs || []).filter(r => !r.deleted && statusOf(r, now) === 'running');
+  const due = dueAnnouncements(runs, now).filter(r => live.has(r.eventId));
+  const parts = [];
+  if (running.length === 1) {
+    parts.push(`${titleFor(events, running[0])} running since ${whenLabel(running[0].startedAt, now)}`
+      + (running[0].extended ? ' (extended)' : ''));
+  } else if (running.length > 1) parts.push(`${running.length} events running`);
+  if (due.length === 1 && !running.length) parts.push(`${titleFor(events, due[0])} ready to start`);
+  else if (due.length) parts.push(`${due.length} to start`);
+  return parts.length ? parts.join(' · ') : null;
+}
+
+// One line for the Calendar tile, and only when there is something to say.
 export async function taskEventSummary(ctx) {
   const now = new Date();
   const { events, runs } = await preview(ctx, now);
-  const running = runs.filter(r => !r.deleted && statusOf(r, now) === 'running');
-  const due = dueAnnouncements(runs, now);
-  const parts = [];
-  if (running.length === 1) parts.push(`${titleFor(events, running[0])} running since ${whenLabel(running[0].startedAt, now)}`);
-  else if (running.length > 1) parts.push(`${running.length} events running`);
-  if (due.length) parts.push(`${due.length} to start`);
-  return parts.length ? [parts.join(' · ')] : [];
+  const line = nowLine(events, runs, now);
+  return line ? [line] : [];
 }
 
 // The skeleton calls this when the app starts, comes back to the foreground,

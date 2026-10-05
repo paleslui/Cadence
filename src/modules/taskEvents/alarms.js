@@ -44,7 +44,7 @@ export function announceAlarm(event, run) {
     largeBody: [
       `${title} can be started now.`,
       planned ? `It runs for ${planned} from the moment you tap Start.` : null,
-      'It waits on the home screen until you start it.'
+      'It waits on the home screen until you start it — or skip it under Calendar → Events.'
     ].filter(Boolean).join('\n'),
     summaryText: event ? scheduleLabel(event.schedule) : 'Task event'
   };
