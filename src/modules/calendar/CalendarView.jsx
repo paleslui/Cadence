@@ -1,7 +1,9 @@
-// modules/calendar/CalendarView.jsx — the calendar's two views and the agenda
-// under them. Presentational: it is handed the planner's live items and never
-// touches storage, which is what lets the whole surface be rendered and checked
-// without a device.
+// modules/calendar/CalendarView.jsx — the calendar's views and the agenda
+// under them: Month and Week, and — when the Calendar hands one in — a third
+// tab, Events, where the task events it hosts are listed and edited.
+// Presentational: it is handed the planner's live items (and the Events tab
+// ready-made) and never touches storage, which is what lets the whole surface
+// be rendered and checked without a device.
 //
 // Month is the shape of the weeks: one dot per still-open entry in its area's
 // colour, so where the work sits reads before a single word does. Week is the
@@ -52,8 +54,23 @@ function Entry({ item, planKey, onOpen }) {
   );
 }
 
-export function CalendarView({ items, day = null, todayKey = dateKey(), initialView = 'month', onPlanDay }) {
-  const [view, setView] = useState(initialView);
+// `eventsTab`, when given, is a third tab beside Month and Week — the task
+// events, which the Calendar hosts (see index.jsx). `tab` asks for one of the
+// tabs from outside, the way `day` asks for a day.
+export function CalendarView({
+  items, day = null, todayKey = dateKey(), initialView = 'month', onPlanDay, eventsTab = null, tab = null
+}) {
+  const views = eventsTab ? [...VIEWS, { id: 'events', label: 'Events' }] : VIEWS;
+  const known = id => views.some(v => v.id === id);
+  const [view, setView] = useState(() => (known(tab) ? tab : initialView));
+  // A tab asked for from outside after mount (a run tapped on the dashboard,
+  // say) is applied while rendering, not in an effect: it is the prop changing
+  // that matters, and only to a tab that exists.
+  const [askedTab, setAskedTab] = useState(tab);
+  if (tab !== askedTab) {
+    setAskedTab(tab);
+    if (known(tab)) setView(tab);
+  }
   const [selected, setSelected] = useState(() => day || todayKey);
   // Any date inside the month on show; the grid only reads its year and month.
   const [cursor, setCursor] = useState(() => fromKey(day || todayKey));
@@ -66,6 +83,7 @@ export function CalendarView({ items, day = null, todayKey = dateKey(), initialV
     setSelected(day);
     setCursor(fromKey(day));
   }, [day]);
+
 
   const cells = useMemo(
     () => monthCells(items, cursor.getFullYear(), cursor.getMonth(), todayKey),
@@ -107,11 +125,18 @@ export function CalendarView({ items, day = null, todayKey = dateKey(), initialV
   return (
     <>
       <div className="tabs">
-        {VIEWS.map(v => (
+        {views.map(v => (
           <button key={v.id} className={'tab' + (view === v.id ? ' on' : '')}
             onClick={() => setView(v.id)}>{v.label}</button>
         ))}
       </div>
+
+      {/* Kept mounted while another tab is on show, so a half-filled editor
+          survives a look at the month. */}
+      {eventsTab && <div className="cal-events" hidden={view !== 'events'}>{eventsTab}</div>}
+
+      {view !== 'events' && (
+      <>
 
       <div className="cal-head">
         <button className="iconbtn"
@@ -230,6 +255,8 @@ export function CalendarView({ items, day = null, todayKey = dateKey(), initialV
           </p>
         )}
       </section>
+      </>
+      )}
     </>
   );
 }

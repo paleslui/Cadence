@@ -1144,3 +1144,156 @@ export function scheduleLabel(schedule) {
       : null;
   return [head, where, parseTime(schedule.time) ? schedule.time : null].filter(Boolean).join(' · ');
 }
+
+// --- the editor's draft -----------------------------------------------------------
+//
+// The definition editor works on a DRAFT — flat, every value a string the way
+// form controls hold them — and turns it into an event only on save. Keeping
+// the translation here makes "what does the form mean" testable without
+// rendering anything, and keeps every toggle's half alive while you flip: set
+// "every 2 weeks", look at One-off, come back, and the 2 is still there.
+
+const localInput = ms => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+/** A draft for `event`, or for a new one when `event` is null. */
+export function draftOf(event, now = new Date()) {
+  const s = event && event.schedule;
+  const recurring = s && s.kind === 'recurring' ? s : null;
+  const once = s && s.kind === 'once' ? s : null;
+  const d = normalizeDuration(event && event.defaultDuration) || { value: 1, unit: 'hours' };
+  // a one-off that hasn't got a time yet is offered the next full hour — a
+  // LOCAL hour, which in India or Newfoundland is not a UTC one
+  const nextHour = (() => { const x = new Date(toMs(now) + 60000); x.setMinutes(60, 0, 0); return x.getTime(); })();
+  const base = recurring || { every: 'week', n: 1, anchor: 'start', time: '09:00' };
+  return {
+    title: (event && event.title) || '',
+    kind: once ? 'once' : 'recurring',
+    at: localInput(once && !Number.isNaN(toMs(once.at)) ? toMs(once.at) : nextHour),
+    every: EVERY.includes(base.every) ? base.every : 'week',
+    n: String(Number.isInteger(Number(base.n)) && Number(base.n) >= 1 ? Number(base.n) : 1),
+    anchor: base.anchor === 'end' ? 'end' : 'start',
+    time: parseTime(base.time) ? base.time : '09:00',
+    // empty for a new event: the model picks the first occurrence's day
+    // (firstDayOf) — shown as a placeholder until somebody chooses
+    startsOn: recurring && parseKey(recurring.startsOn) ? recurring.startsOn : '',
+    tz: (recurring && recurring.tz) || null,
+    value: String(d.value),
+    unit: d.unit
+  };
+}
+
+/** The schedule a draft describes (startsOn may still be empty). */
+export function scheduleOfDraft(draft) {
+  if (draft.kind === 'once') {
+    const ms = toMs(draft.at ? new Date(draft.at) : NaN);
+    return { kind: 'once', at: Number.isNaN(ms) ? null : iso(ms) };
+  }
+  const out = {
+    kind: 'recurring',
+    every: draft.every,
+    n: Number(draft.n),
+    anchor: draft.every === 'day' ? 'start' : draft.anchor,
+    time: draft.time
+  };
+  if (draft.startsOn) out.startsOn = draft.startsOn;
+  if (draft.tz) out.tz = draft.tz;
+  return out;
+}
+
+export const durationOfDraft = draft => ({ value: Number(draft.value), unit: draft.unit });
+
+/**
+ * Why a draft can't be saved, or null:
+ *   'title'      nothing to call it
+ *   'once-at'    a one-off with no time, or one moved into the past
+ *   'n'          "every" isn't a whole number from 1 to 99
+ *   'time'       no time of day
+ *   'starts-on'  a start date that isn't a date
+ *   'duration'   a duration outside a minute … ten years
+ *
+ * `base` is the draft the editor opened with (null for a new event). A
+ * one-off's time must lie ahead only when it is being SET: one whose time has
+ * come can still be renamed, or given another duration before it's started.
+ */
+export function draftProblem(draft, now = new Date(), base = null) {
+  if (!String(draft.title || '').trim()) return 'title';
+  if (draft.kind === 'once') {
+    const ms = toMs(draft.at ? new Date(draft.at) : NaN);
+    const kept = base && base.kind === 'once' && draft.at === base.at;
+    if (Number.isNaN(ms) || (ms <= toMs(now) && !kept)) return 'once-at';
+  } else {
+    const n = Number(draft.n);
+    if (!Number.isInteger(n) || n < 1 || n > 99) return 'n';
+    if (!parseTime(draft.time)) return 'time';
+    if (draft.startsOn && !parseKey(draft.startsOn)) return 'starts-on';
+  }
+  return normalizeDuration(durationOfDraft(draft)) ? null : 'duration';
+}
+
+/** The patch a valid draft makes: title, schedule and duration. */
+export function eventPatchOf(draft) {
+  return {
+    title: String(draft.title).trim(),
+    schedule: scheduleOfDraft(draft),
+    defaultDuration: normalizeDuration(durationOfDraft(draft))
+  };
+}
+
+/**
+ * What saving `draft` should write: for a new event (`base` null) the whole
+ * patch; for an edit, ONLY the fields that differ from what the editor opened
+ * with. Sending the untouched ones too would stamp them as edited now — and a
+ * rename the other device synced in while this editor was open would be
+ * reverted by a save that never touched the title.
+ */
+export function draftChanges(base, draft) {
+  const next = eventPatchOf(draft);
+  if (!base) return next;
+  const was = eventPatchOf(base);
+  return Object.fromEntries(Object.entries(next).filter(([k, v]) => stable(v) !== stable(was[k])));
+}
+
+/**
+ * What a definition is waiting on, in one answer — the list row and the
+ * editor both read it, so they can't disagree:
+ *   { kind: 'running', run, since, next }  a run is going (next: what comes after it)
+ *   { kind: 'waiting', run, since }        an announcement waits for an answer
+ *   { kind: 'next', run, at }              the next announcement, still ahead
+ *   { kind: 'none' }                        nothing ahead on this schedule
+ * Read it against reconciled runs (reconcile's preview), as the screens do.
+ */
+export function upcomingOf(event, runs, now = new Date()) {
+  const open = (runs || []).find(r => r && !r.deleted && r.eventId === event.id && !r.endedAt
+    && statusOf(r, now) !== 'ended');
+  if (open && open.startedAt) {
+    return { kind: 'running', run: open, since: open.startedAt, next: expectedNextAt(event, runs) };
+  }
+  if (open) {
+    return toMs(open.announcedAt) <= toMs(now)
+      ? { kind: 'waiting', run: open, since: open.announcedAt }
+      : { kind: 'next', run: open, at: open.announcedAt };
+  }
+  const at = expectedNextAt(event, runs);
+  return at ? { kind: 'next', run: null, at } : { kind: 'none' };
+}
+
+/**
+ * The start date the editor shows — and therefore saves. Picked by hand
+ * (`touched`), it stands. Otherwise it follows the schedule: a new event
+ * starts on its first occurrence (firstDayOf); an existing one keeps its
+ * phase — unless its period itself changed (every, n, first/last day), when
+ * the old phase means nothing and could hold the first run back for weeks.
+ * '' while the schedule half of the draft doesn't make sense yet.
+ */
+export function startsOnOf(base, draft, touched, now = new Date()) {
+  if (draft.kind !== 'recurring') return '';
+  if (touched && parseKey(draft.startsOn)) return draft.startsOn;
+  const shape = x => [x.every, x.n, x.every === 'day' ? 'start' : x.anchor].join();
+  if (base && base.kind === 'recurring' && shape(base) === shape(draft) && parseKey(base.startsOn)) return base.startsOn;
+  const probe = { ...draft, title: 'x', value: '1', unit: 'hours', startsOn: '' };
+  if (draftProblem(probe, now, base)) return '';
+  return firstDayOf(scheduleOfDraft(probe), now);
+}
