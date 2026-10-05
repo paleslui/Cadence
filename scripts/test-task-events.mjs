@@ -12,8 +12,9 @@ import {
   addDuration, dayKeyIn, deriveRun, dueAnnouncements, endProblem, endRun, expectedNextAt, extendRun,
   factsOf, firstDayOf, joinFacts, mergeEvent, mergeEvents, mergeRun, mergeRuns, newEvent, newRun,
   nextOccurrence, normalizeDuration, runIdFor, settleRun, skipRun, startRun, statusOf,
-  supersedeRun, tombstoneEvent, tombstoneRun, updateEvent
+  canEvaluate, reconcile, scheduleLabel, durationLabel, supersedeRun, tombstoneEvent, tombstoneRun, updateEvent
 } from '../src/modules/taskEvents/model.js';
+import { announceAlarm, checkBook, desiredAlarms, endAlarm, planAlarms, signature } from '../src/modules/taskEvents/alarms.js';
 
 let failures = 0;
 let passes = 0;
@@ -793,6 +794,212 @@ const TWO_H = { value: 2, unit: 'hours' };
     if ((starts[0] || null) !== m.startedAt) report('not the first start', { starts, m });
   }
   if (bad) { failures += bad; } else passes++;
+}
+
+// --- reconcile: what the clock has already decided ---------------------------------
+var TWO_H_R = { value: 2, unit: 'hours' };
+{
+  const H = 3600000;
+  const at = (d, h = 9, mi = 0) => L(2026, 10, d, h, mi);
+  const daily = newEvent({ id: 'tev_r', title: 'Run', defaultDuration: TWO_H_R, schedule: rec('day', 1, 'start', '09:00', '2026-10-01') }, at(1, 8));
+  const open = list => list.filter(r => !r.deleted && !r.endedAt);
+
+  // An overdue run, found days later: ended at its plan, next one announced.
+  const started = startRun(newRun(daily.id, at(5), { title: 'Run' }, at(5)), at(5, 9, 5), TWO_H_R);
+  const r1 = reconcile([daily], [started], at(9, 18));
+  const ended = r1.runs.find(r => r.id === started.id);
+  check('reconcile: the overdue run ends at its planned end', [ended.endedAt, ended.endReason], [started.plannedEnd, 'auto']);
+  ok('reconcile: …not when the app looked', Date.parse(ended.endedAt) < Date.parse(at(9, 18)));
+  check('reconcile: one follow-up, the day after the start', open(r1.runs).map(r => r.announcedAt), [at(6)]);
+  check('reconcile: its id is derived', open(r1.runs)[0].id, runIdFor(daily.id, at(6)));
+  check('reconcile: reports what it did', [r1.changed, r1.ended, r1.created.length], [true, [started.id], 1]);
+  check('reconcile: the follow-up is overdue and due at once (no expiry)', dueAnnouncements(r1.runs, at(9, 18)).length, 1);
+  const again = reconcile([daily], r1.runs, at(9, 19));
+  ok('reconcile: idempotent — the very same array back', again.runs === r1.runs && !again.changed);
+  ok('reconcile: a standing announcement survives any wait', reconcile([daily], r1.runs, L(2027, 6, 1)).runs === r1.runs);
+
+  // Two devices, reconciling the same data at different times, agree.
+  const a = reconcile([daily], [started], at(5, 12)).runs;
+  const b = reconcile([daily], [started], at(8, 7)).runs;
+  const ids = l => l.map(r => r.id).sort();
+  check('reconcile: two devices make the same records', ids(a), ids(b));
+  const both = mergeRuns(a, b);
+  check('reconcile: …which sync folds into one open run', open(both).length, 1);
+  same('reconcile: …in either direction', [...mergeRuns(a, b)].sort((x, y) => (x.id < y.id ? -1 : 1)), [...mergeRuns(b, a)].sort((x, y) => (x.id < y.id ? -1 : 1)));
+
+  // A fresh definition gets its first announcement.
+  const fresh = reconcile([daily], [], at(1, 8, 30));
+  check('reconcile: a fresh definition announces its first occurrence', open(fresh.runs).map(r => r.announcedAt), [at(1)]);
+  check('reconcile: …titled from the definition', open(fresh.runs)[0].title, 'Run');
+
+  // Running + waiting (a duplicate from elsewhere): the waiting one goes.
+  const waitingDup = newRun(daily.id, at(6), {}, at(5));
+  const rw = reconcile([daily], [startRun(newRun(daily.id, at(5), {}, at(5)), at(5, 9), { value: 2, unit: 'days' }), waitingDup], at(5, 10));
+  check('reconcile: no announcement beside a running run', open(rw.runs).map(r => !!r.startedAt), [true]);
+  check('reconcile: …it is tombstoned, not dropped', rw.runs.find(r => r.id === waitingDup.id).deleted, true);
+
+  // Two waiting announcements: the one the schedule calls for stays.
+  const w1 = newRun(daily.id, at(6), {}, at(5));
+  const w2 = newRun(daily.id, at(7), {}, at(5));
+  const done5 = endRun(startRun(newRun(daily.id, at(5), {}, at(5)), at(5, 9), TWO_H_R), at(5, 10), 'manual', at(5, 10));
+  const rr = reconcile([daily], [done5, w2, w1], at(5, 11));
+  check('reconcile: one waiting run — the scheduled one', open(rr.runs).map(r => r.id), [w1.id]);
+
+  // The schedule moved (here or on the other device): the waiting run follows.
+  const moved = updateEvent(daily, { schedule: rec('day', 1, 'start', '18:00', '2026-10-01') }, at(5, 11));
+  const rm = reconcile([moved], rr.runs, at(5, 11, 1));
+  check('reconcile: an edited schedule replaces the waiting run', open(rm.runs).map(r => r.announcedAt), [at(5, 18)]);
+  ok('reconcile: …the old one is a tombstone', rm.runs.find(r => r.id === w1.id).deleted);
+  const back = updateEvent(moved, { schedule: rec('day', 1, 'start', '09:00', '2026-10-01') }, at(5, 11, 2));
+  const rb = reconcile([back], rm.runs, at(5, 11, 3));
+  check('reconcile: moved back, the derived id is taken by a tombstone — a suffix', open(rb.runs).map(r => r.id), [`${runIdFor(daily.id, at(6))}#2`]);
+  check('reconcile: …and nothing else changed', rb.runs.filter(r => r.deleted).length, rm.runs.filter(r => r.deleted).length + 1);
+
+  // A deleted definition: its announcement goes, its running run stays.
+  const dead = tombstoneEvent(daily, at(5, 12));
+  const rd = reconcile([dead], [w1], at(5, 12));
+  check('reconcile: a deleted definition announces nothing', open(rd.runs).length, 0);
+  const goingOn = startRun(newRun(daily.id, at(5), {}, at(5)), at(5, 9), { value: 1, unit: 'days' });
+  const rd2 = reconcile([dead], [goingOn], at(5, 12));
+  ok('reconcile: …and leaves a running run alone', rd2.runs === rd2.runs && open(rd2.runs).length === 1 && !rd2.runs[0].deleted);
+
+  // A one-off: announced once, nothing after it ran.
+  const once = newEvent({ id: 'tev_o', title: 'Once', schedule: { kind: 'once', at: at(7, 15) } }, at(5, 8));
+  const ro = reconcile([once], [], at(5, 9));
+  check('reconcile: a one-off is announced at its time', open(ro.runs).map(r => r.announcedAt), [at(7, 15)]);
+  const oneDone = endRun(startRun(ro.runs[0], at(7, 15), TWO_H_R), at(7, 16), 'manual', at(7, 16));
+  check('reconcile: …and after it ran, nothing more', reconcile([once], [oneDone], at(8)).runs.length, 1);
+
+  // A schedule this device can't read (a newer version's period, a zone its
+  // Intl doesn't know) is left alone: the device that can read it decides.
+  const broken = { ...daily, schedule: { kind: 'recurring', every: 'fortnight', n: 1, time: '09:00' } };
+  ok('reconcile: an unreadable schedule is left exactly as it is', reconcile([broken], [w1], at(5, 11)).runs.length === 1 && !reconcile([broken], [w1], at(5, 11)).changed);
+  check('reconcile: …and nothing is invented for it', reconcile([broken], [], at(5, 11)).runs.length, 0);
+  const unknownZone = { ...daily, schedule: { ...daily.schedule, tz: 'Mars/Olympus_Mons' } };
+  ok('reconcile: an unknown zone is left to a device that knows it', !reconcile([unknownZone], [w1], at(5, 11)).changed);
+  check('canEvaluate', [canEvaluate(daily.schedule), canEvaluate(broken.schedule), canEvaluate(unknownZone.schedule),
+    canEvaluate({ kind: 'once', at: at(9) }), canEvaluate({ kind: 'once', at: 'soon' }), canEvaluate({ kind: 'yearly' }), canEvaluate(null),
+    canEvaluate({ ...daily.schedule, tz: 'Europe/Zurich' }), canEvaluate({ ...daily.schedule, n: 0 })],
+    [true, false, false, true, false, false, false, true, false]);
+  ok('reconcile: a running run still drops a waiting duplicate, whatever the schedule', open(reconcile([broken], [startRun(newRun(daily.id, at(5), {}, at(5)), at(5, 9), { value: 1, unit: 'days' }), w1], at(5, 11)).runs).length === 1);
+
+  // Two copies of the SAME occurrence, both started (the id suffix path).
+  const occ = at(6);
+  const copy1 = startRun(newRun(daily.id, occ, {}, at(5)), at(6, 9, 1), TWO_H_R, 'B');
+  const copy2 = startRun(newRun(daily.id, occ, { id: runIdFor(daily.id, occ) + '#2' }, at(5)), at(6, 9, 2), TWO_H_R, 'A');
+  const rc = reconcile([daily], [copy1, copy2], at(6, 9, 3));
+  check('reconcile: two copies of one occurrence — one keeps going', open(rc.runs).map(r => r.id), [copy2.id]);
+  check('reconcile: …the first gives way where the second began', [rc.runs[0].endedAt, rc.runs[0].endReason], [copy2.startedAt, 'superseded']);
+  ok('reconcile: …same answer whichever order they come in', stable(reconcile([daily], [copy2, copy1], at(6, 9, 3)).runs.slice().sort((x, y) => (x.id < y.id ? -1 : 1))) === stable(rc.runs.slice().sort((x, y) => (x.id < y.id ? -1 : 1))));
+
+  // Answered early under the OLD schedule: says nothing about the new one.
+  const monthly = newEvent({ id: 'tev_m', title: 'M', schedule: rec('month', 1, 'end', '18:00', '2026-10-01') }, at(5, 8));
+  const m31 = newRun(monthly.id, L(2026, 10, 31, 18), {}, at(5, 8));
+  const skippedEarly = skipRun(m31, at(10));
+  const weekly = updateEvent(monthly, { schedule: rec('week', 1, 'start', '09:00', '2026-10-05') }, at(12, 8));
+  check('next: an early answer under the old schedule doesn\'t swallow the new one', expectedNextAt(weekly, [skippedEarly]), at(12, 9));
+  const startedEarly = endRun(startRun(m31, at(10), TWO_H_R), at(10, 10), 'manual', at(10, 10));
+  check('next: …started early, the same', expectedNextAt(weekly, [startedEarly]), at(12, 9));
+  check('next: …while under the SAME schedule an early answer still counts its occurrence', expectedNextAt(monthly, [skippedEarly]), L(2026, 11, 30, 18));
+
+  // The merge-review scenario: the phone extended R1 offline, the laptop
+  // auto-ended it, announced R2 and started it the next morning.
+  const R1 = startRun(newRun(daily.id, at(5), { title: 'Run' }, at(5)), at(5, 9, 5), TWO_H_R, 'both');
+  const phone = extendRun(R1, at(5, 10, 30), 'phone');
+  const laptop = reconcile([daily], [R1], at(5, 11, 10)).runs;
+  const R2id = runIdFor(daily.id, at(6));
+  const laptop2 = laptop.map(r => (r.id === R2id ? startRun(r, at(6, 9, 2), TWO_H_R, 'laptop') : r));
+  const merged = mergeRuns(laptop2, [phone]);
+  check('reconcile: the merge leaves two runs going', merged.filter(r => statusOf(r, at(6, 9, 3)) === 'running').length, 2);
+  const repaired = reconcile([daily], merged, at(6, 9, 3));
+  const r1x = repaired.runs.find(r => r.id === R1.id);
+  check('reconcile: the reopened run is closed where the next began', [r1x.endedAt, r1x.endReason], [at(6, 9, 2), 'superseded']);
+  check('reconcile: …one run going, nothing waiting', open(repaired.runs).map(r => r.id), [R2id]);
+  check('reconcile: …reported', repaired.superseded, [R1.id]);
+  ok('reconcile: …and that is stable', reconcile([daily], repaired.runs, at(6, 9, 4)).runs === repaired.runs);
+  // The skip variant: the laptop skipped R1 and announced R2; the phone started R1.
+  const skipped = reconcile([daily], [skipRun(newRun(daily.id, at(5), {}, at(5)), at(5, 9, 2), 'laptop')], at(5, 9, 2)).runs;
+  const phoneStart = startRun(newRun(daily.id, at(5), {}, at(5)), at(5, 9, 5), TWO_H_R, 'phone');
+  const mergedSkip = mergeRuns(skipped, [phoneStart]);
+  const repairedSkip = reconcile([daily], mergedSkip, at(5, 9, 6));
+  check('reconcile: start beats skip, and the successor waits for it', open(repairedSkip.runs).map(r => [r.id, !!r.startedAt]), [[R1.id, true]]);
+  check('reconcile: …no announcement due beside it', dueAnnouncements(repairedSkip.runs, at(6, 9, 3)).length, 0);
+}
+
+// --- alarms: which ones should exist, and what to do about the ones that do ------
+{
+  const at = (d, h = 9, mi = 0) => L(2026, 10, d, h, mi);
+  const ev = newEvent({ id: 'tev_a', title: 'Books', defaultDuration: { value: 90, unit: 'hours' }, schedule: rec('month', 1, 'start', '09:00', '2026-10-01') }, at(1, 8));
+  const waiting = newRun(ev.id, at(10), { title: 'Books' }, at(5));
+  const running = startRun(newRun(ev.id, at(5), { title: 'Books' }, at(5)), at(5, 9), { value: 2, unit: 'hours' });
+  const extended = extendRun(running, at(5, 10));
+  const desired = desiredAlarms([ev], [waiting, running], at(5, 10));
+  check('alarms: an announcement and an auto-end', desired.map(a => [a.kind, a.at]), [['announce', at(10)], ['end', running.plannedEnd]]);
+  check('alarms: an extended run has no auto-end', desiredAlarms([ev], [extended], at(5, 10)).length, 0);
+  check('alarms: an ended run has none', desiredAlarms([ev], [settleRun(running, at(6))], at(6)).length, 0);
+  check('alarms: a deleted event\'s announcement has none', desiredAlarms([tombstoneEvent(ev, at(5))], [waiting], at(5, 10)).length, 0);
+  check('alarms: a running orphan keeps its auto-end', desiredAlarms([], [running], at(5, 10)).map(a => a.kind), ['end']);
+
+  const ann = announceAlarm(ev, waiting);
+  check('alarms: the body names the event (it is the spine label too)', ann.body, 'Books can be started now');
+  ok('alarms: the expanded text says how long', ann.largeBody.includes('90 h') && ann.largeBody.includes('Books can be started now.'));
+  check('alarms: the summary line is the schedule', ann.summaryText, 'Monthly · 1st · 09:00');
+  const end = endAlarm(ev, running);
+  ok('alarms: the auto-end says when, and that it counts as the end', end.body === 'Books — planned end' && end.largeBody.includes('recorded as finished then'));
+
+  // planAlarms
+  const sigA = signature(ann);
+  const book = { [ann.key]: { id: 11, kind: 'announce', at: ann.at, sig: sigA } };
+  const p0 = planAlarms({}, [ann], at(5));
+  check('plan: a new alarm is scheduled', [p0.schedule.map(a => a.key), p0.cancel.length], [[ann.key], 0]);
+  const p1 = planAlarms(book, [ann], at(5));
+  check('plan: an unchanged one is kept', [p1.schedule.length, p1.cancel.length, Object.keys(p1.keep)], [0, 0, [ann.key]]);
+  const renamed = announceAlarm({ ...ev, title: 'Bookkeeping' }, waiting);
+  const p2 = planAlarms(book, [renamed], at(5));
+  check('plan: a pending one whose text changed is set again', [p2.cancel.map(c => c.id), p2.schedule.length], [[11], 1]);
+  const p3 = planAlarms(book, [renamed], at(10, 9, 1));
+  check('plan: a FIRED one still wanted is left alone (no pulling it from the tray)', [p3.cancel.length, p3.schedule.length], [0, 0]);
+  const p4 = planAlarms(book, [], at(5));
+  check('plan: a pending one no longer wanted is cancelled', p4.cancel.map(c => c.id), [11]);
+  const p5 = planAlarms(book, [], at(10, 10));
+  check('plan: a fired announcement that was answered is cleared', p5.cancel.map(c => c.id), [11]);
+  const endBook = { [end.key]: { id: 12, kind: 'end', at: end.at, sig: signature(end) } };
+  const p6 = planAlarms(endBook, [], at(5, 12));
+  check('plan: a fired auto-end is forgotten but NOT cancelled (it stays true)', [p6.cancel.length, Object.keys(p6.keep).length], [0, 0]);
+  const p7 = planAlarms(endBook, [], at(5, 10));
+  check('plan: an auto-end no longer wanted before it fires is cancelled', p7.cancel.map(c => c.id), [12]);
+  const p8 = planAlarms({}, [announceAlarm(ev, newRun(ev.id, at(4), {}, at(4)))], at(5));
+  check('plan: nothing is ever scheduled in the past', p8.schedule.length, 0);
+  check('plan: junk in the book is ignored', planAlarms({ x: null, y: 'z' }, [], at(5)).cancel.length, 0);
+
+  // the book against the OS queue
+  const fullBook = { ...book, ...endBook };            // announce at(10) pending; end at 11:00 on the 5th
+  const q = [{ id: 11, at: new Date(at(10)), extra: { taskEvent: 'announce' } }, { id: 12, at: new Date(end.at), extra: { taskEvent: 'end' } }];
+  const c0 = checkBook(fullBook, q, at(5, 10));
+  check('book: entries the OS holds are kept', [Object.keys(c0.book).length, c0.cancel.length], [2, 0]);
+  const c1 = checkBook(fullBook, [], at(5, 10));
+  check('book: an upcoming alarm the OS lost is dropped, to be set again', [Object.keys(c1.book), c1.cancel.map(c => c.id)], [[], [11, 12]]);
+  const c2 = checkBook(fullBook, [], at(5, 12));
+  check('book: …but one already due is kept (delivered, not pending)', Object.keys(c2.book), [end.key]);
+  const c3 = checkBook(book, [...q, { id: 99, at: new Date(at(12)), extra: { taskEvent: 'announce' } }, { id: 7, at: new Date(at(12)), extra: { module: 'planner' } }], at(5, 10));
+  check('book: an orphan task-event alarm is cancelled, other modules\' are not', c3.cancel.map(c => c.id), [12, 99]);
+  check('book: unreadable queue → the book is trusted', checkBook(fullBook, null, at(5, 10)).book, fullBook);
+  // the restore case end to end: the book survives, the OS queue doesn't
+  const afterRestore = planAlarms(checkBook(book, [], at(5)).book, [ann], at(5));
+  check('book: after a restore the announcement is set again', afterRestore.schedule.map(a => a.key), [ann.key]);
+}
+
+// --- labels -----------------------------------------------------------------------
+{
+  check('labels: durations', [durationLabel({ value: 0.75, unit: 'hours' }), durationLabel({ value: 2, unit: 'hours' }), durationLabel({ value: 1.5, unit: 'hours' }), durationLabel({ value: 1, unit: 'days' }), durationLabel({ value: 3, unit: 'days' }), durationLabel({ value: -1, unit: 'days' })],
+    ['45 min', '2 h', '1.5 h', '1 day', '3 days', '']);
+  check('labels: schedules', [
+    scheduleLabel(rec('month', 1, 'start', '09:00')), scheduleLabel(rec('month', 2, 'end', '18:00')),
+    scheduleLabel(rec('week', 1, 'end', '20:00')), scheduleLabel(rec('week', 3, 'start', '07:30')),
+    scheduleLabel(rec('day', 1, 'end', '07:00')), scheduleLabel(rec('day', 3, 'start', '07:00')),
+    scheduleLabel({ kind: 'once', at: L(2026, 10, 5) }), scheduleLabel(rec('year', 1, 'start', '09:00'))
+  ], ['Monthly · 1st · 09:00', 'Every 2 months · last day · 18:00', 'Weekly · Sunday · 20:00', 'Every 3 weeks · Monday · 07:30',
+    'Daily · 07:00', 'Every 3 days · 07:00', 'One-off', '']);
 }
 
 // --- determinism: nothing reads the wall clock ----------------------------------

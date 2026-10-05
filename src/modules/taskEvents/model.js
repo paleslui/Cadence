@@ -878,10 +878,15 @@ export function dueAnnouncements(runs, now = new Date()) {
 // instant, hence the same derived run id.
 
 /** The instant a started or finished run used its schedule up to. */
-export function consumedMark(run) {
+export function consumedMark(run, since = -Infinity) {
   const a = toMs(run.announcedAt);
   const b = toMs(run.startedAt || run.endedAt);
-  return Number.isNaN(b) ? a : Math.max(a, b);
+  if (Number.isNaN(b)) return a;
+  // Answered before the schedule last changed: its announcement belonged to
+  // the schedule that was replaced, and must not swallow the new one's
+  // occurrences — a monthly announcement for the 31st, skipped early, says
+  // nothing about the Mondays of a weekly schedule set up since.
+  return b >= since ? Math.max(a, b) : b;
 }
 
 /** When the event's schedule was last set — creating it counts. */
@@ -911,12 +916,31 @@ export function expectedNextAt(event, runs) {
   if (!event || event.deleted) return null;
   let mark = toMs(scheduleStamp(event));
   if (Number.isNaN(mark)) mark = 0;
+  const since = mark;
   for (const r of runs || []) {
     if (!r || r.deleted || r.eventId !== event.id || !(r.endedAt || r.startedAt)) continue;
-    const m = consumedMark(r);
+    const m = consumedMark(r, since);
     if (!Number.isNaN(m) && m > mark) mark = m;
   }
   return nextOccurrence(event.schedule, mark);
+}
+
+/**
+ * Whether this device can work out `schedule` at all. False for a recurring
+ * schedule in a zone this engine's Intl doesn't know (a zone newer than its
+ * data), and for a kind, period or time it can't read — data from a newer
+ * version, say. Such a schedule must be left to a device that CAN read it:
+ * guessing (with the local clock, or by calling it "nothing ahead") would
+ * name a different instant than that device does, and the two would replace
+ * each other's announcement on every sync, for ever.
+ */
+export function canEvaluate(schedule) {
+  if (!schedule || typeof schedule !== 'object') return false;
+  if (schedule.kind === 'once') return !Number.isNaN(toMs(schedule.at));
+  if (schedule.kind !== 'recurring') return false;
+  const n = Number(schedule.n);
+  if (!PERIOD[schedule.every] || !Number.isInteger(n) || n < 1 || !parseTime(schedule.time)) return false;
+  return !schedule.tz || !!formatterFor(schedule.tz);
 }
 
 /**
@@ -982,4 +1006,141 @@ export function mergeRun(mine, theirs) {
 
 export function mergeRuns(mine, theirs) {
   return mergeById(mergeById([], mine, mergeRun), theirs, mergeRun);
+}
+
+// --- reconcile: what the clock has already decided ---------------------------
+//
+// Alarms only NOTIFY; nothing writes a run's state while the app is closed. So
+// whenever the app wakes (start, foreground, after a sync, on the clock tick
+// while open) this brings the runs up to date, purely from the data and the
+// clock:
+//
+//   1. a running run whose planned end has passed ends AT ITS PLANNED END —
+//      however long the app was asleep (the time-true end);
+//   2. a run still going while a LATER run of the same event has been started
+//      is closed where that one began ('superseded') — the one state a merge
+//      can produce that a merge can't repair (see supersedeRun);
+//   3. every live definition holds exactly ONE open run: if one is running,
+//      any waiting announcements beside it go (a duplicate from the other
+//      device, say); otherwise the waiting one must be the announcement the
+//      schedule calls for next, and a stale one (the schedule was edited, here
+//      or on the other device) is replaced;
+//   4. a definition with no open run gets its next announcement — which may
+//      lie in the past, and is then due at once: a monthly mission that
+//      finished late is still owed this month;
+//   5. a deleted definition's waiting announcements go; a run already started
+//      is left alone (history), and nothing new is announced;
+//   6. a definition whose schedule this device can't read (canEvaluate) is
+//      left exactly as it is — announcing it is the business of a device that
+//      can.
+//
+// Deterministic: the same events, runs and `now` give the same answer, and a
+// new run's id is derived from what it announces — so two devices reconciling
+// the same data independently create the SAME record and sync folds them into
+// one. Idempotent: reconciling the result again changes nothing. When nothing
+// changes, the very same `runs` array comes back.
+
+// A run id that is free in `taken`: the derived one, or — when a tombstone
+// already holds it (the schedule was moved away and back) — the next suffix.
+function freeId(eventId, at, taken) {
+  const base = runIdFor(eventId, at);
+  if (!taken.has(base)) return base;
+  for (let i = 2; ; i++) if (!taken.has(`${base}#${i}`)) return `${base}#${i}`;
+}
+
+export function reconcile(events, runs, now = new Date()) {
+  const list = Array.isArray(runs) ? runs : [];
+  let out = null;                                   // copy on first write
+  const write = (i, r) => { if (!out) out = list.slice(); out[i] = r; };
+  const cur = () => out || list;
+  const ended = [];
+  const created = [];
+  const removed = [];
+
+  list.forEach((r, i) => {
+    const s = settleRun(r, now);
+    if (s !== r) { write(i, s); ended.push(s.id); }
+  });
+
+  const taken = new Set(list.filter(Boolean).map(r => r.id));
+  const byId = (a, b) => (a.r.id < b.r.id ? -1 : a.r.id > b.r.id ? 1 : 0);
+  const superseded = [];
+  for (const ev of events || []) {
+    if (!ev || !ev.id) continue;
+
+    // "Later" by occurrence, then by start, then by id — a total order, so
+    // two copies of the SAME occurrence (a schedule moved away and back on one
+    // device while the other still held the original, each then started)
+    // resolve too: the copy started first gives way to the one started after.
+    const started = cur()
+      .map((r, i) => ({ r, i }))
+      .filter(({ r }) => r && !r.deleted && r.eventId === ev.id && r.startedAt);
+    const after = (y, x) => {
+      const d = toMs(y.announcedAt) - toMs(x.announcedAt) || toMs(y.startedAt) - toMs(x.startedAt);
+      return d > 0 || (d === 0 && y.id > x.id);
+    };
+    for (const x of started) {
+      if (x.r.endedAt) continue;
+      const later = started.filter(({ r }) => after(r, x.r)).map(({ r }) => toMs(r.startedAt));
+      if (!later.length) continue;
+      const s = supersedeRun(x.r, iso(Math.min(...later)), now);
+      if (s !== x.r) { write(x.i, s); superseded.push(s.id); }
+    }
+
+    const open = cur()
+      .map((r, i) => ({ r, i }))
+      .filter(({ r }) => r && !r.deleted && r.eventId === ev.id && !r.endedAt);
+    const waiting = open.filter(({ r }) => !r.startedAt).sort(byId);
+    const drop = ({ r, i }) => { write(i, tombstoneRun(r, now)); removed.push(r.id); };
+
+    if (ev.deleted || open.some(({ r }) => r.startedAt)) { waiting.forEach(drop); continue; }
+    // A schedule this device can't read is the other device's to announce.
+    if (!canEvaluate(ev.schedule)) continue;
+
+    const at = expectedNextAt(ev, cur());
+    const keep = at ? waiting.find(({ r }) => toMs(r.announcedAt) === toMs(at)) : null;
+    waiting.forEach(w => { if (w !== keep) drop(w); });
+    if (!keep && at) {
+      const run = newRun(ev.id, at, { id: freeId(ev.id, at, taken), title: ev.title || '' }, now);
+      if (!out) out = list.slice();
+      out.push(run);
+      taken.add(run.id);
+      created.push(run.id);
+    }
+  }
+  return { runs: out || list, changed: !!out, ended, superseded, created, removed };
+}
+
+// --- labels --------------------------------------------------------------------
+//
+// Short, fixed-format phrases for notifications and rows. Fixed rather than
+// locale-formatted: a notification's summary line is written once, when the
+// alarm is set, and should read the same wherever it is shown.
+
+const trimNum = v => String(Math.round(v * 100) / 100);
+
+/** '45 min', '2 h', '1.5 h', '1 day', '3 days'. */
+export function durationLabel(duration) {
+  const d = normalizeDuration(duration);
+  if (!d) return '';
+  if (d.unit === 'hours') return d.value < 1 ? `${Math.round(d.value * 60)} min` : `${trimNum(d.value)} h`;
+  return `${trimNum(d.value)} day${d.value === 1 ? '' : 's'}`;
+}
+
+const UNIT_WORDS = { month: ['Monthly', 'months'], week: ['Weekly', 'weeks'], day: ['Daily', 'days'] };
+
+/** 'Monthly · 1st · 09:00', 'Every 2 weeks · Sunday · 18:00', 'Daily · 07:00', 'One-off'. */
+export function scheduleLabel(schedule) {
+  if (!schedule) return '';
+  if (schedule.kind === 'once') return 'One-off';
+  const words = UNIT_WORDS[schedule.every];
+  const n = Number(schedule.n);
+  if (!words || !Number.isInteger(n) || n < 1) return '';
+  const head = n === 1 ? words[0] : `Every ${n} ${words[1]}`;
+  const where = schedule.every === 'month'
+    ? (schedule.anchor === 'end' ? 'last day' : '1st')
+    : schedule.every === 'week'
+      ? (schedule.anchor === 'end' ? 'Sunday' : 'Monday')
+      : null;
+  return [head, where, parseTime(schedule.time) ? schedule.time : null].filter(Boolean).join(' · ');
 }

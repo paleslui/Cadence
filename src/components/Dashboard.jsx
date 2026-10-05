@@ -18,12 +18,30 @@ import { getConfig, isConfigured } from '../services/sync.js';
 // the registry is static for the life of the app.
 const OFF_SPINE = new Set(MODULES.filter(m => m.offSpine).map(m => m.id));
 
+// One prompt and its one button. Its own component so the strip can be
+// rendered — and checked — without the dashboard's data loading around it.
+export function AlertStrip({ alert, busy, onRun }) {
+  return (
+    <div className="alert-strip" style={{ '--accent': alert.accent }}>
+      <span>{alert.label}</span>
+      <button className="btn tiny" disabled={busy} onClick={onRun}>
+        {busy ? '…' : alert.action}
+      </button>
+    </div>
+  );
+}
+
 export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme, onOpenSettings, alarmState, onFixAlarms }) {
   const [summaries, setSummaries] = useState({});
   const [alerts, setAlerts] = useState([]);
   const [running, setRunning] = useState(null);
   const [flash, setFlash] = useState('');
   const [syncOff, setSyncOff] = useState(false);
+  // The clock, by the minute. Some prompts become due without anything being
+  // written — an announcement whose time has come — so the hooks are asked
+  // again as the minutes pass, not only when data changes. (refresh() would
+  // also queue a sync; this doesn't.)
+  const minute = Math.floor(now.getTime() / 60000);
 
   useEffect(() => {
     let alive = true;
@@ -49,7 +67,7 @@ export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme
       setSyncOff(off);
     })();
     return () => { alive = false; };
-  }, [ctx, refreshKey]);
+  }, [ctx, refreshKey, minute]);
 
   // What the spine is allowed to show. An opted-out module's rows are dropped
   // here rather than never gathered, so the skeleton still knows nothing about
@@ -82,15 +100,18 @@ export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme
       </header>
 
       {alerts.map(a => (
-        <div className="alert-strip" key={a.moduleId + ':' + a.id} style={{ '--accent': a.accent }}>
-          <span>{a.label}</span>
-          <button
-            className="btn tiny"
-            disabled={running === a.id}
-            onClick={async () => {
-              setRunning(a.id); setFlash('');
-              try {
-                const res = await a.run(ctx);
+        <AlertStrip
+          key={a.moduleId + ':' + a.id}
+          alert={a}
+          busy={running === a.id}
+          onRun={async () => {
+            setRunning(a.id); setFlash('');
+            try {
+              const res = await a.run(ctx);
+              if (typeof res?.message === 'string') {
+                // A module that says what happened, in its own words.
+                setFlash(res.message);
+              } else {
                 const moved = res?.moved ?? 0;
                 const skipped = res?.skipped ?? 0;
                 // `skipped` means: from the other method, sent back to Lists —
@@ -100,14 +121,14 @@ export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme
                   : skipped
                     ? `${skipped} from the other method went back to Lists.`
                     : 'Nothing to carry over.');
-                ctx.refresh();
-              } catch {
-                setFlash('That didn’t work.');
               }
-              setRunning(null);
-            }}
-          >{running === a.id ? '…' : a.action}</button>
-        </div>
+              ctx.refresh();
+            } catch {
+              setFlash('That didn’t work.');
+            }
+            setRunning(null);
+          }}
+        />
       ))}
       {flash && <p className="statusline dash-flash">{flash}</p>}
 

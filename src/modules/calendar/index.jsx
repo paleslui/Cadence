@@ -1,10 +1,19 @@
 // modules/calendar/index.jsx — the Calendar.
 //
 // The *when* of the planner's records, given its own front door. A task with a
-// date is a calendar entry — same record, different view — so this module owns
-// no storage of its own: it reads planner.items and never writes them. Deciding
-// what a day holds is still the planner's job, and every "plan this day" hands
-// over there rather than growing a second way to do it.
+// date is a calendar entry — same record, different view — so this module
+// reads planner.items and never writes them. Deciding what a day holds is still
+// the planner's job, and every "plan this day" hands over there rather than
+// growing a second way to do it.
+//
+// It is also the home of TASK EVENTS — recurring missions that are announced,
+// started and ended (../taskEvents/). Those are records of their own, with
+// storage, sync and alarms of their own, and the calendar is where they live
+// because a mission is a thing that happens at a time: its runs are history,
+// and history belongs on a calendar. The logic stays in ../taskEvents/; this module only
+// hands its hooks to the skeleton — the dashboard's "Start …?" prompts, a line
+// on the tile, and the reconcile that writes down what the clock decided while
+// the app was asleep.
 //
 // This file is the shell: load the items, keep the module's hooks, hand the
 // rest to CalendarView. The views and the day's agenda live there; the pure
@@ -13,6 +22,7 @@ import { useEffect, useState } from 'react';
 import { CalendarView } from './CalendarView.jsx';
 import { dateKey, dayLabel, isDone, liveItems } from '../planner/model.js';
 import { dayAgenda, nextUp, todayTimeline } from './month.js';
+import { taskEventAlerts, taskEventReconcile, taskEventSummary } from '../taskEvents/hooks.js';
 
 const ACCENT = '#B5657A';        // rose — the one hue in the palette no module wore
 const ITEMS = 'planner.items';   // read, never written: the planner owns this key
@@ -74,7 +84,10 @@ async function summary(ctx) {
   } else if (!entries.length && !repeats) {
     lines.push('nothing dated ahead');
   }
-  return lines;
+  // What the task events are doing, when they are doing anything: one line.
+  let events = [];
+  try { events = await taskEventSummary(ctx); } catch { /* the planner lines stand on their own */ }
+  return [...lines, ...events].slice(0, 3);
 }
 
 // Feeds the dashboard day-spine with today's timed entries. This hook used to
@@ -95,5 +108,7 @@ export default {
   glyph: 'calendar',
   summary,
   timeline,
+  alerts: taskEventAlerts,
+  reconcile: taskEventReconcile,
   Screen
 };
