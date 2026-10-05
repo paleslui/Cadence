@@ -57,8 +57,12 @@ function Entry({ item, planKey, onOpen }) {
 // `eventsTab`, when given, is a third tab beside Month and Week — the task
 // events, which the Calendar hosts (see index.jsx). `tab` asks for one of the
 // tabs from outside, the way `day` asks for a day.
+// `eventsNow` — a line saying what task events are running or waiting, when
+// any are — shows on Month and Week with one button to the Events tab, where
+// they are answered: the way from the dashboard to End and Extend.
 export function CalendarView({
-  items, day = null, todayKey = dateKey(), initialView = 'month', onPlanDay, eventsTab = null, tab = null
+  items, day = null, todayKey = dateKey(), initialView = 'month', onPlanDay, eventsTab = null, tab = null,
+  eventsNow = null
 }) {
   const views = eventsTab ? [...VIEWS, { id: 'events', label: 'Events' }] : VIEWS;
   const known = id => views.some(v => v.id === id);
@@ -137,6 +141,12 @@ export function CalendarView({
 
       {view !== 'events' && (
       <>
+      {eventsTab && eventsNow && (
+        <div className="plan-banner cal-now">
+          <span>{eventsNow}</span>
+          <button className="btn tiny" onClick={() => setView('events')}>Open</button>
+        </div>
+      )}
 
       <div className="cal-head">
         <button className="iconbtn"

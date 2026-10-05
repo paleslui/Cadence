@@ -943,6 +943,7 @@ var TWO_H_R = { value: 2, unit: 'hours' };
   const ann = announceAlarm(ev, waiting);
   check('alarms: the body names the event (it is the spine label too)', ann.body, 'Books can be started now');
   ok('alarms: the expanded text says how long', ann.largeBody.includes('90 h') && ann.largeBody.includes('Books can be started now.'));
+  ok('alarms: …and where it can be skipped', ann.largeBody.includes('skip it under Calendar → Events'));
   check('alarms: the summary line is the schedule', ann.summaryText, 'Monthly · 1st · 09:00');
   const end = endAlarm(ev, running);
   ok('alarms: the auto-end says when, and that it counts as the end', end.body === 'Books — planned end' && end.largeBody.includes('recorded as finished then'));

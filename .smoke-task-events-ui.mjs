@@ -18,12 +18,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { CalendarView } from './src/modules/calendar/CalendarView.jsx';
 import { EventEditor } from './src/modules/taskEvents/EventEditor.jsx';
 import { EventList } from './src/modules/taskEvents/EventList.jsx';
+import { RunCard } from './src/modules/taskEvents/RunCard.jsx';
 import { TaskEventsPanel } from './src/modules/taskEvents/TaskEventsPanel.jsx';
 import {
-  draftChanges, draftOf, endRun, eventPatchOf, newEvent, newRun, nextOccurrence, startRun, updateEvent
+  draftChanges, draftOf, endRun, eventPatchOf, extendRun, newEvent, newRun, nextOccurrence, startRun, updateEvent
 } from './src/modules/taskEvents/model.js';
 import { ITEMS, RUNS, deleteTaskEvent, saveTaskEvent, startTaskRun } from './src/modules/taskEvents/store.js';
-import { whenLabel } from './src/modules/taskEvents/labels.js';
+import { localInputOf, whenLabel } from './src/modules/taskEvents/labels.js';
 
 let failed = 0;
 const ok = (cond, name) => { if (!cond) { failed++; console.log('FAIL  ' + name); } else console.log('ok    ' + name); };
@@ -146,11 +147,11 @@ async function main() {
     eq((html.match(/class="tev-row /g) || []).length, 3, 'list: one row per live event');
     hasNot(html, 'Deleted', 'list: a deleted one is not listed');
     ok(html.indexOf('Alpha') < html.indexOf('Beta') && html.indexOf('Beta') < html.indexOf('Gamma'), 'list: by title');
-    has(html, 'class="tev-state waiting">Ready<', 'list: a due announcement says so');
+    has(html, 'class="tev-state is-waiting">Ready<', 'list: a due announcement says so');
     has(html, `waiting since ${whenLabel(L(2026, 10, 5, 9), now)}`, 'list: …and since when');
-    has(html, 'class="tev-state running">Running<', 'list: a running one says so');
+    has(html, 'class="tev-state is-running">Running<', 'list: a running one says so');
     has(html, `since ${whenLabel(L(2026, 10, 5, 13), now)} · then`, 'list: …since when, and what comes after');
-    has(html, 'class="tev-row-when none">nothing ahead', 'list: a one-off in the past has nothing ahead');
+    has(html, 'class="tev-row-when is-none">nothing ahead', 'list: a one-off in the past has nothing ahead');
     const future = make(rec('week', 1, 'end', '18:00'), { id: 'tev_f', title: 'Future' });
     const fhtml = render(h(EventList, { events: [future], runs: [newRun('tev_f', iso(L(2026, 10, 11, 18).getTime()), {}, iso(L(2026, 10, 4, 18).getTime()))], now, onEdit: noop, onCreate: noop }));
     has(fhtml, `next · ${whenLabel(L(2026, 10, 11, 18), now)}`, 'list: a waiting run still ahead shows its time');
@@ -164,7 +165,7 @@ async function main() {
     has(list, 'Plants', 'panel: lists the events');
     // set up on Thursday 1 Oct; its first Sunday 09:00 is behind Monday's now —
     // storage holds no run yet, the preview reconcile works out that one is due
-    has(list, 'class="tev-state waiting">Ready<', 'panel: reads the clock\'s decisions before anything is written');
+    has(list, 'class="tev-state is-waiting">Ready<', 'panel: reads the clock\'s decisions before anything is written');
     const gone = render(h(TaskEventsPanel, { events: [{ ...ev, deleted: true }], runs: [], now, initialEditing: 'tev_p', actions: {} }));
     has(gone, 'This event was deleted', 'panel: an event deleted under the editor says so');
     hasNot(gone, '>Create<', 'panel: …and never becomes a new one');
@@ -185,10 +186,110 @@ async function main() {
     has(onEvents, 'Plants', 'calendar: …showing the panel');
     hasNot(onEvents, 'class="cal-grid"', 'calendar: …instead of the month');
     hasNot(onEvents, 'hidden=""', 'calendar: …not hidden');
+    const banner = render(h(CalendarView, { items: [], onPlanDay: noop, eventsTab: panel, eventsNow: 'Plants running since 14:00' }));
+    has(banner, 'class="plan-banner cal-now"><span>Plants running since 14:00</span><button class="btn tiny">Open</button>', 'calendar: a running event shows a way to its controls');
+    hasNot(render(h(CalendarView, { items: [], onPlanDay: noop, eventsTab: panel })), 'cal-now', 'calendar: …and nothing when nothing is');
     const unknown = render(h(CalendarView, { items: [], onPlanDay: noop, tab: 'events' }));
     has(unknown, 'class="tab on">Month<', 'calendar: a tab that doesn\'t exist is not opened');
     const plain = render(h(CalendarView, { items: [], onPlanDay: noop }));
     eq((plain.match(/class="tab( on)?"/g) || []).length, 2, 'calendar: without task events, the two tabs it had');
+  }
+
+  // --- run control (Phase 4) -----------------------------------------------------
+  {
+    const ann = L(2026, 10, 5, 9);
+    const base = newRun('tev_r', iso(ann.getTime()), { title: 'Run' }, iso(ann.getTime()));
+    const btns = html => (html.match(/<button[^>]*>([^<]*)<\/button>/g) || []).map(b => b.replace(/<[^>]+>/g, ''));
+
+    const due = render(h(RunCard, { run: base, title: 'Bookkeeping', now }));
+    has(due, `ready since ${whenLabel(ann, now)}`, 'card: a due run says since when');
+    eq(btns(due), ['Start', 'Skip'], 'card: due → Start, Skip');
+    has(due, 'role="group" aria-labelledby="tev-run-', 'card: a named group — its buttons say which event they act on');
+    has(due, 'class="tev-run is-announced is-due"', 'card: …marked due');
+
+    const ahead = render(h(RunCard, { run: newRun('tev_r', iso(L(2026, 10, 6, 9).getTime()), {}, iso(ann.getTime())), title: 'B', now }));
+    eq(btns(ahead), ['Start early', 'Skip'], 'card: one still ahead → Start early, Skip');
+    has(ahead, `comes round ${whenLabel(L(2026, 10, 6, 9), now)}`, 'card: …and when it comes round');
+
+    const going = startRun(base, L(2026, 10, 5, 13), { value: 2, unit: 'hours' });
+    const run = render(h(RunCard, { run: going, title: 'Bookkeeping', now }));
+    has(run, `running since ${whenLabel(L(2026, 10, 5, 13), now)} · planned end ${whenLabel(L(2026, 10, 5, 15), now)}`, 'card: running → since when, planned end');
+    eq(btns(run), ['End now', 'Extend'], 'card: running → End now, Extend');
+
+    const ext = extendRun(going, L(2026, 10, 5, 14));
+    const extHtml = render(h(RunCard, { run: ext, title: 'Bookkeeping', now }));
+    has(extHtml, `running since ${whenLabel(L(2026, 10, 5, 13), now)} · extended, no planned end`, 'card: extended → since when, no plan');
+    eq(btns(extHtml), ['End…'], 'card: extended → End… only (no extending twice)');
+    has(extHtml, 'class="tev-run is-running is-extended"', 'card: …marked extended');
+
+    const form = render(h(RunCard, { run: ext, title: 'Bookkeeping', now, initialEnding: true }));
+    has(form, 'type="datetime-local"', 'end form: a date and time');
+    has(form, `value="${localInputOf(now)}"`, 'end form: starts at now');
+    has(form, `min="${localInputOf(L(2026, 10, 5, 13))}"`, 'end form: …can go back to the start');
+    has(form, `max="${localInputOf(now)}"`, 'end form: …and no further ahead than now');
+    has(form, 'so a forgotten stop doesn’t stretch the event', 'end form: says why the time is asked for');
+    eq(btns(form), ['End then', 'Not yet'], 'end form: End then, Not yet');
+    hasNot(form, 'disabled=""', 'end form: a valid time can be ended at');
+    // the field follows the screen's clock until edited — a card on screen
+    // since this morning must not offer this morning as "now"
+    const later = new Date(now.getTime() + 3 * 3600000);
+    has(render(h(RunCard, { run: ext, title: 'B', now: later, initialEnding: true })), `value="${localInputOf(later)}"`, 'end form: the default is now, as the clock moves');
+    has(form, 'aria-describedby="tev-run-', 'end form: the field is tied to why the time is asked for');
+
+    const early = render(h(RunCard, { run: ext, title: 'B', now, initialEnding: true, initialWhen: '2026-10-05T12:30' }));
+    has(early, 'That’s before it started.', 'end form: a time before the start is refused');
+    has(early, 'aria-invalid="true"', 'end form: …and the field says so');
+    ok(/<button class="btn primary" disabled="">End then/.test(early), 'end form: …and End is disabled');
+    const atStart = render(h(RunCard, { run: { ...ext, startedAt: new Date(L(2026, 10, 5, 13).getTime() + 30000).toISOString() }, title: 'B', now, initialEnding: true, initialWhen: '2026-10-05T13:00' }));
+    hasNot(atStart, 'before it started', 'end form: the start\'s own minute means the start (seconds don\'t refuse it)');
+    const ahead2 = render(h(RunCard, { run: ext, title: 'B', now, initialEnding: true, initialWhen: '2026-10-05T15:00' }));
+    has(ahead2, 'That hasn’t happened yet.', 'end form: a time ahead is refused');
+
+    // extended, outside the card: says so, and a next occurrence already
+    // passed reads as owed, not as a time to come
+    const evX = make(rec('day', 1, 'start'), { id: 'tev_x', title: 'Deep clean' });
+    const extY = extendRun(startRun(newRun('tev_x', iso(L(2026, 10, 4, 9).getTime()), {}, iso(L(2026, 10, 4, 9).getTime())), L(2026, 10, 4, 9, 12), { value: 2, unit: 'hours' }), L(2026, 10, 4, 10));
+    const lx = render(h(EventList, { events: [evX], runs: [extY], now, onEdit: noop, onCreate: noop }));
+    has(lx, 'class="tev-state is-running">Extended<', 'list: an extended run says Extended');
+    has(lx, '· extended · next one owed when it ends', 'list: …and that the next is owed, not a past clock time');
+
+    // The repeated autumn hour (Europe: 25 Oct 2026, 02:00–02:59 twice).
+    // Only meaningful where the clocks change then — checked in Zurich.
+    if (Intl.DateTimeFormat().resolvedOptions().timeZone === 'Europe/Zurich') {
+      const second = '2026-10-25T00:40:00.000Z';              // 02:40, the second pass (CET)
+      const lateRun = extendRun(startRun(newRun('tev_r', second, {}, second), new Date(second), { value: 2, unit: 'hours' }), new Date('2026-10-25T00:50:00.000Z'));
+      const nowFold = new Date('2026-10-25T00:55:00.000Z');    // 02:55, second pass
+      const def = render(h(RunCard, { run: lateRun, title: 'F', now: nowFold, initialEnding: true }));
+      hasNot(def, 'before it started', 'fold: the default (now, second pass) is not taken for the first pass');
+      const typedFold = render(h(RunCard, { run: lateRun, title: 'F', now: nowFold, initialEnding: true, initialWhen: '2026-10-25T02:45' }));
+      hasNot(typedFold, 'before it started', 'fold: 02:45 typed after a second-pass start means the second pass');
+      // the spring gap: 28 Mar 2027, 02:00–02:59 never happened
+      const spring = extendRun(startRun(newRun('tev_r', '2027-03-28T00:00:00.000Z', {}, '2027-03-28T00:00:00.000Z'), new Date('2027-03-28T00:00:00.000Z'), { value: 2, unit: 'hours' }), new Date('2027-03-28T00:30:00.000Z'));
+      const gap = render(h(RunCard, { run: spring, title: 'S', now: new Date('2027-03-28T02:00:00.000Z'), initialEnding: true, initialWhen: '2027-03-28T02:30' }));
+      has(gap, 'the clocks went forward over it', 'gap: a time the clocks skipped says so');
+    }
+
+    // the Now section and an event's own card
+    const ev = make(rec('day', 1, 'start'), { id: 'tev_r', title: 'Run' });
+    const ev2 = make(rec('week', 1, 'start'), { id: 'tev_s', title: 'Second' });
+    const second = startRun(newRun('tev_s', iso(L(2026, 10, 5, 9).getTime()), {}, iso(L(2026, 10, 5, 9).getTime())), L(2026, 10, 5, 13), { value: 3, unit: 'hours' });
+    const panel = render(h(TaskEventsPanel, { events: [ev, ev2], runs: [base, second], now, actions: {} }));
+    has(panel, '<div class="eyebrow">Now<span class="eyebrow-count">2</span>', 'panel: Now holds what is going and waiting');
+    ok(panel.indexOf('tev-run is-running') < panel.indexOf('tev-run is-announced'), 'panel: …going first');
+    ok(panel.indexOf('class="tev-now"') < panel.indexOf('Task events'), 'panel: …above the list');
+    // set up after this Monday's 09:00, so next Monday's is the one it owes
+    const afterMonday = (id, title) => ({ ...newEvent({ title, schedule: rec('week', 1, 'start'), defaultDuration: { value: 2, unit: 'hours' } }, L(2026, 10, 5, 10)), id });
+    const quiet = render(h(TaskEventsPanel, { events: [afterMonday('tev_q', 'Quiet')], runs: [newRun('tev_q', iso(L(2026, 10, 12, 9).getTime()), {}, iso(ann.getTime()))], now, actions: {} }));
+    hasNot(quiet, 'class="tev-now"', 'panel: nothing going or due → no Now section');
+    const own = render(h(TaskEventsPanel, { events: [afterMonday('tev_s', 'Second')], runs: [newRun('tev_s', iso(L(2026, 10, 12, 9).getTime()), {}, iso(ann.getTime()))], now, initialEditing: 'tev_s', actions: {} }));
+    has(own, '<div class="eyebrow">Coming up</div>', 'panel: the editor shows the event\'s own upcoming run');
+    has(own, '>Start early<', 'panel: …which can be started early from the event');
+    const ownRunning = render(h(TaskEventsPanel, { events: [ev2], runs: [second], now, initialEditing: 'tev_s', actions: {} }));
+    has(ownRunning, '<div class="eyebrow">Going now</div>', 'panel: …or its run going');
+    ok(/<button class="btn tiny danger" disabled="">Delete event/.test(ownRunning), 'panel: …and then it can\'t be deleted');
+    const orphan = startRun(newRun('tev_gone', iso(L(2026, 10, 5, 9).getTime()), { title: 'Gone' }, iso(L(2026, 10, 5, 9).getTime())), L(2026, 10, 5, 13), { value: 3, unit: 'hours' });
+    const withOrphan = render(h(TaskEventsPanel, { events: [], runs: [orphan], now, actions: {} }));
+    has(withOrphan, '>Gone<', 'panel: a running run whose event is gone can still be ended');
   }
 
   // --- what the editor saves ----------------------------------------------------------

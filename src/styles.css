@@ -174,6 +174,7 @@ body {
 .btn:active { transform: translateY(1px); }
 .btn.primary { background: var(--brass); color: #1c160c; border-color: var(--brass); font-weight: 600; }
 .btn.primary:disabled { opacity: 0.4; cursor: default; }
+.btn.ghost:disabled { opacity: 0.4; cursor: default; }
 .btn.ghost { background: transparent; color: var(--ink); }
 .btn.ghost:hover { border-color: var(--muted); }
 .btn.tiny { padding: 7px 12px; font-size: 12px; background: transparent; color: var(--muted); }
@@ -1046,11 +1047,11 @@ body {
 /* the corner word — only where the event asks for something (ready) or is
    happening (running); a mono eyebrow, like the app's other small labels */
 .tev-state { flex: none; font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; }
-.tev-state.waiting { color: var(--brass); }
-.tev-state.running { color: var(--lv-good); }
+.tev-state.is-waiting { color: var(--brass); }
+.tev-state.is-running { color: var(--lv-good); }
 /* when — mono, like every other time in the app */
 .tev-row-when { font-family: var(--mono); font-size: var(--fs-micro); color: var(--ink); }
-.tev-row-when.none { color: var(--muted); }
+.tev-row-when.is-none { color: var(--muted); }
 .tev-new.wide { margin-top: var(--sp-4); }
 
 .tev-editor { display: flex; flex-direction: column; gap: var(--sp-3); }
@@ -1077,6 +1078,35 @@ body {
 .tev-danger { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); margin-top: var(--sp-5); padding-top: var(--sp-4); border-top: 1px solid var(--line); }
 .tev-danger .btn.tiny.danger { margin-left: 0; }
 
+/* (State modifiers here are all `is-…`: the planner already owns a bare
+   `.due` badge, and a card that matched it came out in its mono 10px.) */
+
+/* NOW — the runs going or waiting, each a card with the buttons that move it
+   on. Waiting wears a brass wash (it asks for an answer, as the dashboard's
+   prompt does); going wears the green edge of a thing in progress. Washes stay
+   under ~10% so muted text on them still clears 4.5:1. */
+.tev-now { display: flex; flex-direction: column; gap: var(--sp-2); margin-bottom: var(--sp-6); }
+.tev-now > .eyebrow { margin-bottom: var(--sp-1); }
+.tev-run { display: flex; flex-direction: column; gap: var(--sp-3); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-4); }
+.tev-run.is-due { background: color-mix(in srgb, var(--brass) 7%, var(--panel)); border-color: color-mix(in srgb, var(--brass) 38%, var(--line)); }
+/* the edge takes 2px from the padding, so a running card's text lines up with
+   the waiting card's beneath it; extended says so in words, not in a dash */
+.tev-run.is-running { border-left: 3px solid var(--lv-good); padding-left: calc(var(--sp-4) - 2px); }
+.tev-run-head { display: flex; flex-direction: column; gap: 3px; }
+.tev-run-title { font-size: var(--fs-title); font-weight: 600; line-height: 1.3; }
+.tev-run-when { font-family: var(--mono); font-size: var(--fs-label); color: var(--muted); }
+.tev-run .row-btns { margin-top: 0; }
+.tev-run .row-btns .btn { flex: 1; }
+.tev-endform { display: flex; flex-direction: column; gap: var(--sp-2); }
+.tev-endform .field { margin-bottom: 0; }
+/* the refusal line is always there (a live region must exist before it
+   speaks), so it takes no room of its own until it has something to say */
+.tev-endform .hint.warn { margin: 0; }
+.tev-endform .hint.warn:empty { margin-top: calc(-1 * var(--sp-2)); }
+.tev-note:empty { display: block; margin: 0; min-height: 0; }
+.tev-endform input[type="datetime-local"] { color-scheme: var(--scheme); font-family: var(--mono); font-size: var(--fs-mono); min-height: 42px; }
+.tev-note { margin: 0 2px var(--sp-4); }
+
 /* ==========================================================================
    LIGHT THEME — component restatements.
    Colour tokens flip above; these are only the places where the dark build
@@ -1093,7 +1123,8 @@ body {
 [data-theme="light"] .plang-row,
 [data-theme="light"] .habit-row,
 [data-theme="light"] .cal-entry,
-[data-theme="light"] .tev-row {
+[data-theme="light"] .tev-row,
+[data-theme="light"] .tev-run:not(.is-due) {
   background: var(--panel);
   box-shadow: var(--elev-1);
 }
@@ -1136,10 +1167,12 @@ body {
 [data-theme="light"] .rank { color: color-mix(in srgb, var(--brass) 78%, #241f18); }
 [data-theme="light"] .statusline { color: color-mix(in srgb, var(--brass) 75%, #241f18); }
 [data-theme="light"] .eyebrow-count { color: color-mix(in srgb, var(--brass) 75%, #241f18); }
-[data-theme="light"] .tev-state.waiting { color: color-mix(in srgb, var(--brass) 75%, #241f18); }
+[data-theme="light"] .tev-state.is-waiting { color: color-mix(in srgb, var(--brass) 75%, #241f18); }
 /* the selected segment's word is its selection state — on paper it darkens
    like every other accent used as text (3.85:1 undarkened) */
 [data-theme="light"] .seg.on { color: color-mix(in srgb, var(--brass) 75%, #241f18); }
+/* the waiting card keeps its brass wash on paper, so it takes the lift on its own */
+[data-theme="light"] .tev-run.is-due { box-shadow: var(--elev-1); }
 
 /* the left edge of a row is the colour cue — keep it saturated, not washed */
 [data-theme="light"] .task { border-left-width: 3px; }
