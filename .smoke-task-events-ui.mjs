@@ -1,0 +1,248 @@
+// Task Events on screen: the definition editor in every toggle position, the
+// list and its states, the Calendar's Events tab, and what the editor saves.
+// Rendered to markup on the first paint (useState initialisers, no effects),
+// the way every other surface in this app is checked.
+//
+// Run from the repo root (CJS bundle: react-dom/server's dynamic require
+// dies in an ESM one; every @capacitor/* plugin aliased to the stub):
+//   npx esbuild .smoke-task-events-ui.mjs --bundle --platform=node --format=cjs \
+//     --jsx=automatic --loader:.js=jsx --loader:.json=json \
+//     --alias:@capacitor/preferences=./.smoke-capacitor.mjs \
+//     --alias:@capacitor/local-notifications=./.smoke-capacitor.mjs \
+//     --alias:@capacitor/core=./.smoke-capacitor.mjs \
+//     --alias:@capacitor/filesystem=./.smoke-capacitor.mjs \
+//     --alias:@capacitor/share=./.smoke-capacitor.mjs \
+//     --outfile=/tmp/smoke-task-events-ui.cjs && node /tmp/smoke-task-events-ui.cjs
+import { createElement as h } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { CalendarView } from './src/modules/calendar/CalendarView.jsx';
+import { EventEditor } from './src/modules/taskEvents/EventEditor.jsx';
+import { EventList } from './src/modules/taskEvents/EventList.jsx';
+import { TaskEventsPanel } from './src/modules/taskEvents/TaskEventsPanel.jsx';
+import {
+  draftChanges, draftOf, endRun, eventPatchOf, newEvent, newRun, nextOccurrence, startRun, updateEvent
+} from './src/modules/taskEvents/model.js';
+import { ITEMS, RUNS, deleteTaskEvent, saveTaskEvent, startTaskRun } from './src/modules/taskEvents/store.js';
+import { whenLabel } from './src/modules/taskEvents/labels.js';
+
+let failed = 0;
+const ok = (cond, name) => { if (!cond) { failed++; console.log('FAIL  ' + name); } else console.log('ok    ' + name); };
+const eq = (a, b, name) => ok(JSON.stringify(a) === JSON.stringify(b), `${name}  (${JSON.stringify(a)} vs ${JSON.stringify(b)})`);
+// React separates adjacent text with <!-- -->; strip it before matching prose.
+const render = el => renderToStaticMarkup(el).replace(/<!-- -->/g, '');
+const has = (html, needle, name) => ok(html.includes(needle), name + (html.includes(needle) ? '' : `  — no "${needle}"`));
+const hasNot = (html, needle, name) => ok(!html.includes(needle), name + (html.includes(needle) ? `  — found "${needle}"` : ''));
+// the seg whose label is `label` is pressed
+const pressed = (html, label) => new RegExp(`class="seg on" aria-pressed="true">${label}<`).test(html);
+const noop = () => {};
+const HOUR = 3600000;
+const iso = ms => new Date(ms).toISOString();
+const L = (y, mo, d, hh = 9, mi = 0) => new Date(y, mo - 1, d, hh, mi);
+
+function device() {
+  const data = new Map();
+  const pending = new Map();
+  return {
+    data, pending,
+    storage: {
+      async get(k, d = null) { return data.has(k) ? JSON.parse(data.get(k)) : d; },
+      async set(k, v) { data.set(k, JSON.stringify(v)); }
+    },
+    scheduler: {
+      async permission() { return 'granted'; },
+      async requestPermission() { return true; },
+      async schedule(t) { pending.set(t.id, t); return t.id; },
+      async cancel(id) { pending.delete(id); },
+      async pending() { return [...pending.values()].map(t => ({ id: t.id, at: new Date(t.at), extra: t.extra || {} })); }
+    },
+    navigate() {}, refresh() {}, modules: []
+  };
+}
+
+async function main() {
+  const now = L(2026, 10, 5, 14, 20);
+  const make = (schedule, extra = {}) => newEvent({ title: 'Books', schedule, defaultDuration: { value: 2, unit: 'hours' }, ...extra }, L(2026, 10, 1));
+  // no zone: this device's clock, so the expected local times hold in any TZ the test runs in
+  const rec = (every, n, anchor, time = '09:00') => ({ kind: 'recurring', every, n, anchor, time, startsOn: '2026-10-01' });
+
+  // --- the editor, every toggle position ---------------------------------------
+  {
+    const fresh = render(h(EventEditor, { now, onSave: noop, onCancel: noop }));
+    has(fresh, 'class="tev-editor"', 'editor: renders for a new event');
+    ok(pressed(fresh, 'Recurring'), 'editor: new → Recurring');
+    ok(pressed(fresh, 'Week'), 'editor: new → every week');
+    ok(pressed(fresh, 'Monday'), 'editor: new → on Monday');
+    ok(pressed(fresh, 'Hours'), 'editor: new → hours');
+    has(fresh, 'value="1"', 'editor: every 1');
+    has(fresh, '>Create<', 'editor: a new one is created, not saved');
+    hasNot(fresh, 'Delete event', 'editor: nothing to delete yet');
+    // Monday 5 Oct 14:20: the first Monday 09:00 still to come is the 12th —
+    // shown before a title is typed, and the start date with it
+    has(fresh, `Next: <strong>${whenLabel(L(2026, 10, 12, 9), now)}</strong>`, 'editor: new → the real next date, before any title');
+    has(fresh, 'type="date" value="2026-10-12"', 'editor: new → starting on that day (shown = saved)');
+    has(fresh, 'autofocus=""', 'editor: new → the title has the focus');
+
+    const once = render(h(EventEditor, { event: make({ kind: 'once', at: iso(L(2026, 10, 9, 15, 30).getTime()) }), now, onSave: noop, onCancel: noop }));
+    ok(pressed(once, 'Once'), 'editor: once → Once');
+    has(once, 'type="datetime-local"', 'editor: once → a date and time');
+    has(once, 'value="2026-10-09T15:30"', 'editor: once → its time, in local time');
+    hasNot(once, 'Every how many', 'editor: once → no "every"');
+    has(once, `Next: <strong>${whenLabel(L(2026, 10, 9, 15, 30), now)}</strong>`, 'editor: once → says when');
+
+    for (const [every, label, words] of [['month', 'Months', ['First day', 'Last day']], ['week', 'Weeks', ['Monday', 'Sunday']]]) {
+      for (const anchor of ['start', 'end']) {
+        const html = render(h(EventEditor, { event: make(rec(every, 2, anchor)), now, onSave: noop, onCancel: noop }));
+        ok(pressed(html, label), `editor: ${every}/${anchor} → ${label} (plural for 2)`);
+        ok(pressed(html, anchor === 'start' ? words[0] : words[1]), `editor: ${every}/${anchor} → ${anchor === 'start' ? words[0] : words[1]}`);
+        has(html, 'value="2"', `editor: ${every}/${anchor} → every 2`);
+        has(html, 'role="group" aria-label="On"', `editor: ${every}/${anchor} → the first/last toggle is there`);
+      }
+    }
+    const day = render(h(EventEditor, { event: make(rec('day', 3, 'end')), now, onSave: noop, onCancel: noop }));
+    ok(pressed(day, 'Days'), 'editor: day → Days');
+    hasNot(day, 'role="group" aria-label="On"', 'editor: day → no first/last toggle');
+    has(day, 'value="3"', 'editor: day → every 3');
+    const single = render(h(EventEditor, { event: make(rec('day', 1, 'start')), now, onSave: noop, onCancel: noop }));
+    ok(pressed(single, 'Day'), 'editor: every 1 → singular "Day"');
+
+    const days = render(h(EventEditor, { event: make(rec('week', 1, 'start'), { defaultDuration: { value: 3, unit: 'days' } }), now, onSave: noop, onCancel: noop }));
+    ok(pressed(days, 'Days') && days.includes('aria-label="Runs for" value="3"'), 'editor: duration in days');
+
+    const existing = render(h(EventEditor, { event: make(rec('month', 1, 'start')), now, onSave: noop, onCancel: noop, onDelete: noop }));
+    has(existing, '>Save<', 'editor: an existing one is saved');
+    has(existing, 'Delete event', 'editor: and can be deleted');
+    has(existing, 'value="Books"', 'editor: with its title');
+    // monthly on the 1st, set up on 1 Oct at 08:00: its 1 Oct 09:00 came round
+    // (no run answered it), so the editor says so — as the list does
+    const dueEv = newEvent({ title: 'Books', schedule: rec('month', 1, 'start'), defaultDuration: { value: 2, unit: 'hours' } }, L(2026, 10, 1, 8));
+    const due = render(h(EventEditor, { event: dueEv, now, onSave: noop, onCancel: noop }));
+    has(due, `Came round <strong>${whenLabel(L(2026, 10, 1, 9), now)}</strong> — waiting to be started`, 'editor: a due event says it is waiting, not "next"');
+    // (set up at 09:00 exactly, that 09:00 is not after it — the next is November)
+    has(existing, `Next: <strong>${whenLabel(L(2026, 11, 1, 9), now)}</strong>`, 'editor: strictly after the moment it was set up');
+    const answered = endRun(startRun(newRun(make(rec('month', 1, 'start')).id, L(2026, 10, 1, 9).toISOString(), {}, L(2026, 10, 1, 9).toISOString()), L(2026, 10, 1, 9, 5), { value: 2, unit: 'hours' }), L(2026, 10, 1, 10), 'manual', L(2026, 10, 1, 10));
+    const ev1 = make(rec('month', 1, 'start'));
+    const afterRun = render(h(EventEditor, { event: ev1, runs: [{ ...answered, eventId: ev1.id }], now, onSave: noop, onCancel: noop }));
+    has(afterRun, `Next: <strong>${whenLabel(L(2026, 11, 1, 9), now)}</strong>`, 'editor: once answered, the next 1st');
+    const running = render(h(EventEditor, { event: make(rec('month', 1, 'start')), now, running: true, onSave: noop, onCancel: noop, onDelete: noop }));
+    ok(/<button class="btn tiny danger" disabled="">Delete event/.test(running), 'editor: no deleting while a run is going');
+    has(running, 'Can’t delete while it’s running.', 'editor: …and says why');
+    const pastOnce = render(h(EventEditor, { event: make({ kind: 'once', at: iso(L(2026, 10, 2, 10).getTime()) }), now, onSave: noop, onCancel: noop }));
+    hasNot(pastOnce, 'Pick a time that’s still ahead', 'editor: a past one-off is not an error before anything is changed');
+  }
+
+  // --- the list -------------------------------------------------------------------
+  {
+    const empty = render(h(EventList, { events: [], runs: [], now, onEdit: noop, onCreate: noop }));
+    has(empty, 'class="empty-state"', 'list: the considered nothing');
+    has(empty, '+ New task event', 'list: and the way in');
+
+    const a = make(rec('day', 1, 'start'), { id: 'tev_a', title: 'Alpha' });
+    const b = make(rec('week', 1, 'start'), { id: 'tev_b', title: 'Beta' });
+    const c = make({ kind: 'once', at: iso(L(2026, 10, 1).getTime()) }, { id: 'tev_c', title: 'Gamma' });
+    const dead = { ...make(rec('day', 1, 'start'), { id: 'tev_d', title: 'Deleted' }), deleted: true };
+    const due = newRun('tev_a', iso(L(2026, 10, 5).getTime()), {}, iso(L(2026, 10, 5).getTime()));
+    const going = startRun(newRun('tev_b', iso(L(2026, 10, 5).getTime()), {}, iso(L(2026, 10, 5).getTime())), L(2026, 10, 5, 13), { value: 2, unit: 'hours' });
+    const html = render(h(EventList, { events: [a, b, c, dead], runs: [due, going], now, onEdit: noop, onCreate: noop }));
+    eq((html.match(/class="tev-row /g) || []).length, 3, 'list: one row per live event');
+    hasNot(html, 'Deleted', 'list: a deleted one is not listed');
+    ok(html.indexOf('Alpha') < html.indexOf('Beta') && html.indexOf('Beta') < html.indexOf('Gamma'), 'list: by title');
+    has(html, 'class="tev-state waiting">Ready<', 'list: a due announcement says so');
+    has(html, `waiting since ${whenLabel(L(2026, 10, 5, 9), now)}`, 'list: …and since when');
+    has(html, 'class="tev-state running">Running<', 'list: a running one says so');
+    has(html, `since ${whenLabel(L(2026, 10, 5, 13), now)} · then`, 'list: …since when, and what comes after');
+    has(html, 'class="tev-row-when none">nothing ahead', 'list: a one-off in the past has nothing ahead');
+    const future = make(rec('week', 1, 'end', '18:00'), { id: 'tev_f', title: 'Future' });
+    const fhtml = render(h(EventList, { events: [future], runs: [newRun('tev_f', iso(L(2026, 10, 11, 18).getTime()), {}, iso(L(2026, 10, 4, 18).getTime()))], now, onEdit: noop, onCreate: noop }));
+    has(fhtml, `next · ${whenLabel(L(2026, 10, 11, 18), now)}`, 'list: a waiting run still ahead shows its time');
+    has(html, 'Daily · 09:00 · 2 h', 'list: schedule and duration in a line');
+  }
+
+  // --- the panel and the Calendar's third tab ----------------------------------------
+  {
+    const ev = make(rec('week', 1, 'end'), { id: 'tev_p', title: 'Plants' });
+    const list = render(h(TaskEventsPanel, { events: [ev], runs: [], now, actions: {} }));
+    has(list, 'Plants', 'panel: lists the events');
+    // set up on Thursday 1 Oct; its first Sunday 09:00 is behind Monday's now —
+    // storage holds no run yet, the preview reconcile works out that one is due
+    has(list, 'class="tev-state waiting">Ready<', 'panel: reads the clock\'s decisions before anything is written');
+    const gone = render(h(TaskEventsPanel, { events: [{ ...ev, deleted: true }], runs: [], now, initialEditing: 'tev_p', actions: {} }));
+    has(gone, 'This event was deleted', 'panel: an event deleted under the editor says so');
+    hasNot(gone, '>Create<', 'panel: …and never becomes a new one');
+    const editing = render(h(TaskEventsPanel, { events: [ev], runs: [], now, initialEditing: 'tev_p', actions: {} }));
+    has(editing, 'Edit task event', 'panel: opens the editor for one');
+    has(editing, 'value="Plants"', 'panel: …on that one');
+    const creating = render(h(TaskEventsPanel, { events: [ev], runs: [], now, initialEditing: 'new', actions: {} }));
+    has(creating, 'New task event', 'panel: and for a new one');
+
+    const panel = h(TaskEventsPanel, { events: [ev], runs: [], now, actions: {} });
+    const cal = render(h(CalendarView, { items: [], onPlanDay: noop, eventsTab: panel }));
+    eq((cal.match(/class="tab( on)?"/g) || []).length, 3, 'calendar: three tabs with task events');
+    has(cal, '>Events<', 'calendar: the third is Events');
+    has(cal, 'class="cal-grid"', 'calendar: opens on the month as before');
+    has(cal, '<div class="cal-events" hidden="">', 'calendar: the Events tab stays mounted, hidden (a draft survives a look at the month)');
+    const onEvents = render(h(CalendarView, { items: [], onPlanDay: noop, eventsTab: panel, tab: 'events' }));
+    has(onEvents, 'class="tab on">Events<', 'calendar: can open on Events');
+    has(onEvents, 'Plants', 'calendar: …showing the panel');
+    hasNot(onEvents, 'class="cal-grid"', 'calendar: …instead of the month');
+    hasNot(onEvents, 'hidden=""', 'calendar: …not hidden');
+    const unknown = render(h(CalendarView, { items: [], onPlanDay: noop, tab: 'events' }));
+    has(unknown, 'class="tab on">Month<', 'calendar: a tab that doesn\'t exist is not opened');
+    const plain = render(h(CalendarView, { items: [], onPlanDay: noop }));
+    eq((plain.match(/class="tab( on)?"/g) || []).length, 2, 'calendar: without task events, the two tabs it had');
+  }
+
+  // --- what the editor saves ----------------------------------------------------------
+  {
+    const D = device();
+    // every field the editor has, through the draft → patch → store path
+    const draft = { ...draftOf(null, new Date()), title: 'Bookkeeping', every: 'month', n: '2', anchor: 'end', time: '18:00', value: '3', unit: 'days' };
+    const created = await saveTaskEvent(D, null, eventPatchOf(draft));
+    ok(created.ok, 'save: a new event');
+    const [stored] = await D.storage.get(ITEMS);
+    eq([stored.title, stored.schedule.every, stored.schedule.n, stored.schedule.anchor, stored.schedule.time, stored.defaultDuration],
+      ['Bookkeeping', 'month', 2, 'end', '18:00', { value: 3, unit: 'days' }], 'save: every field persists in taskEvents.items');
+    ok(stored.schedule.startsOn && stored.schedule.tz, 'save: with its phase and zone filled in');
+    const runs = await D.storage.get(RUNS);
+    eq(runs.length, 1, 'save: the first announcement is made');
+    eq(runs[0].announcedAt, nextOccurrence(stored.schedule, stored.createdAt), 'save: …at the next occurrence');
+    ok([...D.pending.values()].some(t => t.extra.taskEvent === 'announce'), 'save: …with its alarm');
+
+    // edit: every 2 → every 1, end → start, days → hours
+    const edited = await saveTaskEvent(D, stored.id, eventPatchOf({ ...draftOf(stored, new Date()), n: '1', anchor: 'start', unit: 'hours', value: '1.5' }));
+    ok(edited.ok, 'save: an edit');
+    const [after] = await D.storage.get(ITEMS);
+    eq([after.schedule.n, after.schedule.anchor, after.defaultDuration], [1, 'start', { value: 1.5, unit: 'hours' }], 'save: the toggles persist');
+    eq(after.schedule.startsOn, stored.schedule.startsOn, 'save: the phase is kept');
+    const open = (await D.storage.get(RUNS)).filter(r => !r.deleted && !r.endedAt);
+    eq(open.map(r => r.announcedAt), [nextOccurrence(after.schedule, after.fieldAt.schedule)], 'save: the waiting announcement follows the new schedule');
+    const untouched = await saveTaskEvent(D, stored.id, draftChanges(draftOf(after, new Date()), draftOf(after, new Date())));
+    ok(untouched.ok && !untouched.changed, 'save: an unchanged save writes nothing');
+
+    // The editor opened; meanwhile the other device renamed it (synced in).
+    const opened = draftOf(after, new Date());
+    const [cur] = await D.storage.get(ITEMS);
+    await D.storage.set(ITEMS, [updateEvent(cur, { title: 'Renamed elsewhere' }, new Date(Date.now() + 1000), 'other')]);
+    await new Promise(r => setTimeout(r, 5));
+    const mine = await saveTaskEvent(D, stored.id, draftChanges(opened, { ...opened, value: '2' }), new Date(Date.now() + 2000));
+    const [both] = await D.storage.get(ITEMS);
+    ok(mine.ok, 'save: an edit while the other device renamed it');
+    eq([both.title, both.defaultDuration], ['Renamed elsewhere', { value: 2, unit: 'hours' }], 'save: …keeps their rename and my duration');
+
+    // delete: refused while running, then allowed; history stays
+    await startTaskRun(D, open[0].id);
+    const refused = await deleteTaskEvent(D, stored.id);
+    eq([refused.ok, refused.code], [false, 'running'], 'delete: refused while a run is going');
+    const D2 = device();
+    await saveTaskEvent(D2, null, eventPatchOf({ ...draft, title: 'Gone' }));
+    const [gone] = await D2.storage.get(ITEMS);
+    ok((await deleteTaskEvent(D2, gone.id)).ok, 'delete: a definition with nothing running');
+    const [tomb] = await D2.storage.get(ITEMS);
+    eq([tomb.deleted, !!tomb.deletedAt], [true, true], 'delete: a tombstone, not a removal');
+    eq((await D2.storage.get(RUNS)).filter(r => !r.deleted).length, 0, 'delete: its waiting announcement goes');
+    eq(D2.pending.size, 0, 'delete: …and its alarm');
+  }
+
+  console.log(failed ? `\n${failed} FAILED` : '\nall passed');
+  process.exit(failed ? 1 : 0);
+}
+main().catch(e => { console.error(e); process.exit(1); });

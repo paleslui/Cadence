@@ -10,16 +10,20 @@
 // started and ended (../taskEvents/). Those are records of their own, with
 // storage, sync and alarms of their own, and the calendar is where they live
 // because a mission is a thing that happens at a time: its runs are history,
-// and history belongs on a calendar. The logic stays in ../taskEvents/; this module only
-// hands its hooks to the skeleton — the dashboard's "Start …?" prompts, a line
-// on the tile, and the reconcile that writes down what the clock decided while
-// the app was asleep.
+// and history belongs on a calendar. The logic stays in ../taskEvents/; this
+// module hands its hooks to the skeleton — the dashboard's "Start …?" prompts,
+// a line on the tile, and the reconcile that writes down what the clock decided while
+// the app was asleep — and it hosts their list and editor as its third tab.
 //
-// This file is the shell: load the items, keep the module's hooks, hand the
-// rest to CalendarView. The views and the day's agenda live there; the pure
-// arithmetic behind them lives in month.js.
-import { useEffect, useState } from 'react';
+// This file is the shell: load the planner's items and the task events, bind
+// the task-event store to the Events tab, keep a clock for the states that
+// move with time, keep the module's hooks, and hand the rest to CalendarView.
+// The views and the day's agenda live there; the pure arithmetic behind them
+// lives in month.js (planner items) and ../taskEvents/model.js.
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CalendarView } from './CalendarView.jsx';
+import { TaskEventsPanel } from '../taskEvents/TaskEventsPanel.jsx';
+import { deleteTaskEvent, loadTaskEvents, saveTaskEvent } from '../taskEvents/store.js';
 import { dateKey, dayLabel, isDone, liveItems } from '../planner/model.js';
 import { dayAgenda, nextUp, todayTimeline } from './month.js';
 import { taskEventAlerts, taskEventReconcile, taskEventSummary } from '../taskEvents/hooks.js';
@@ -29,33 +33,63 @@ const ITEMS = 'planner.items';   // read, never written: the planner owns this k
 
 const load = async ctx => liveItems((await ctx.storage.get(ITEMS, [])) || []);
 
+const NO_EVENTS = { events: [], runs: [] };
+
 function Screen({ ctx, params, onParamsUsed }) {
   const [items, setItems] = useState(null);
+  const [te, setTe] = useState(null);           // { events, runs } — task events
   const [day, setDay] = useState(null);
+  const [tab, setTab] = useState(null);
+  // Task events are states in time — waiting, running, past their plan — so
+  // the tab reads them against a clock that moves.
+  const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
     let alive = true;
-    load(ctx)
-      .then(list => { if (alive) setItems(list); })
-      .catch(() => { if (alive) setItems([]); });
+    Promise.all([load(ctx), loadTaskEvents(ctx).catch(() => NO_EVENTS)])
+      .then(([list, events]) => { if (alive) { setItems(list); setTe(events); } })
+      .catch(() => { if (alive) { setItems([]); setTe(NO_EVENTS); } });
     return () => { alive = false; };
   }, [ctx]);
 
   useEffect(() => {
-    if (params && params.day) {
-      setDay(params.day);
+    const t = setInterval(() => setNow(new Date()), 20000);
+    return () => clearInterval(t);
+  }, []);
+
+  useEffect(() => {
+    if (params && (params.day || params.tab)) {
+      if (params.day) setDay(params.day);
+      if (params.tab) setTab(params.tab);
       onParamsUsed?.();
     }
   }, [params, onParamsUsed]);
 
-  if (!items) return <p className="empty">Loading…</p>;
+  // Every task-event write goes through the store, then the tab re-reads and
+  // the rest of the app hears about it (the dashboard's prompts, a sync).
+  const reload = useCallback(async () => {
+    setTe(await loadTaskEvents(ctx).catch(() => NO_EVENTS));
+    setNow(new Date());
+    ctx.refresh();
+  }, [ctx]);
+  const actions = useMemo(() => {
+    const run = fn => async (...args) => { const res = await fn(ctx, ...args); await reload(); return res; };
+    return {
+      save: run(saveTaskEvent),
+      remove: run(deleteTaskEvent)
+    };
+  }, [ctx, reload]);
+
+  if (!items || !te) return <p className="empty">Loading…</p>;
 
   return (
     <div className="module calendar" style={{ '--accent': ACCENT }}>
       <CalendarView
         items={items}
         day={day}
+        tab={tab}
         onPlanDay={key => ctx.navigate('planner', { day: key })}
+        eventsTab={<TaskEventsPanel events={te.events} runs={te.runs} now={now} actions={actions} />}
       />
     </div>
   );

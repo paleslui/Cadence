@@ -27,7 +27,8 @@ import { makeId } from '../../services/scheduler.js';
 import { deviceIdSync } from '../../services/device.js';
 import { purgeTombstones } from '../../services/merge.js';
 import {
-  endRun, extendRun, mergeEvents, mergeRuns, reconcile, skipRun, startRun, toMs
+  endRun, extendRun, mergeEvents, mergeRuns, newEvent, reconcile, skipRun, startRun, statusOf,
+  toMs, tombstoneEvent, updateEvent
 } from './model.js';
 import { checkBook, desiredAlarms, planAlarms, signature } from './alarms.js';
 
@@ -262,3 +263,42 @@ export function skipTaskRun(ctx, runId, now = new Date()) {
   }, { now });
 }
 
+/**
+ * Create a definition (`id` null) or edit one, from the editor's patch
+ * (title, schedule, defaultDuration). The first announcement — or, for an
+ * edited schedule, the replacement of the waiting one — is the reconcile that
+ * every transact ends with; this only writes the definition.
+ */
+export function saveTaskEvent(ctx, id, patch, now = new Date()) {
+  return transact(ctx, ({ events, now: at }) => {
+    // A one-off being SET must lie ahead on this clock, not on the screen's:
+    // one that passed in between would be saved and never announced.
+    const s = patch && patch.schedule;
+    if (s && s.kind === 'once' && !(toMs(s.at) > toMs(at))) throw new Error('once-at');
+    if (!id) {
+      const ev = newEvent({ ...patch, updatedBy: deviceIdSync() }, at);
+      return { events: [...events, ev], result: ev };
+    }
+    const i = events.findIndex(e => e && e.id === id && !e.deleted);
+    if (i < 0) throw new Error('no-event');
+    const ev = updateEvent(events[i], patch, at, deviceIdSync());
+    return ev === events[i] ? { result: ev } : { events: replace(events, i, ev), result: ev };
+  }, { now, ask: true });
+}
+
+/**
+ * Delete a definition. Refused while one of its runs is running — that run is
+ * history in the making, and ending it is a decision with a time attached.
+ * Its waiting announcement goes with it (reconcile tombstones it, alarms
+ * follow); runs that already happened stay, as history.
+ */
+export function deleteTaskEvent(ctx, id, now = new Date()) {
+  return transact(ctx, ({ events, runs, now: at }) => {
+    const i = events.findIndex(e => e && e.id === id && !e.deleted);
+    if (i < 0) throw new Error('no-event');
+    if (runs.some(r => r && !r.deleted && r.eventId === id && statusOf(r, at) === 'running')) {
+      throw new Error('running');
+    }
+    return { events: replace(events, i, tombstoneEvent(events[i], at, deviceIdSync())), result: true };
+  }, { now });
+}

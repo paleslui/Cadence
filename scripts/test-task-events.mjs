@@ -12,7 +12,7 @@ import {
   addDuration, dayKeyIn, deriveRun, dueAnnouncements, endProblem, endRun, expectedNextAt, extendRun,
   factsOf, firstDayOf, joinFacts, mergeEvent, mergeEvents, mergeRun, mergeRuns, newEvent, newRun,
   nextOccurrence, normalizeDuration, runIdFor, settleRun, skipRun, startRun, statusOf,
-  canEvaluate, reconcile, scheduleLabel, durationLabel, supersedeRun, tombstoneEvent, tombstoneRun, updateEvent
+  canEvaluate, draftChanges, draftOf, draftProblem, eventPatchOf, scheduleOfDraft, startsOnOf, upcomingOf, reconcile, scheduleLabel, durationLabel, supersedeRun, tombstoneEvent, tombstoneRun, updateEvent
 } from '../src/modules/taskEvents/model.js';
 import { announceAlarm, checkBook, desiredAlarms, endAlarm, planAlarms, signature } from '../src/modules/taskEvents/alarms.js';
 
@@ -1000,6 +1000,95 @@ var TWO_H_R = { value: 2, unit: 'hours' };
     scheduleLabel({ kind: 'once', at: L(2026, 10, 5) }), scheduleLabel(rec('year', 1, 'start', '09:00'))
   ], ['Monthly · 1st · 09:00', 'Every 2 months · last day · 18:00', 'Weekly · Sunday · 20:00', 'Every 3 weeks · Monday · 07:30',
     'Daily · 07:00', 'Every 3 days · 07:00', 'One-off', '']);
+}
+
+// --- the editor's draft ------------------------------------------------------------
+{
+  const now = L(2026, 10, 5, 14, 20);
+  const fresh = draftOf(null, now);
+  check('draft: a new event — weekly, Monday, 09:00, one hour', [fresh.kind, fresh.every, fresh.n, fresh.anchor, fresh.time, fresh.value, fresh.unit, fresh.startsOn],
+    ['recurring', 'week', '1', 'start', '09:00', '1', 'hours', '']);
+  check('draft: a one-off is offered the next full hour', fresh.at, '2026-10-05T15:00');
+  check('draft: nothing to call it yet', draftProblem(fresh, now), 'title');
+
+  const ev = newEvent({ title: 'Books', defaultDuration: { value: 3, unit: 'days' }, schedule: rec('month', 2, 'end', '18:30', '2026-10-31') }, L(2026, 10, 1));
+  const d = draftOf(ev, now);
+  check('draft: an existing event reads back field by field', [d.title, d.kind, d.every, d.n, d.anchor, d.time, d.startsOn, d.value, d.unit],
+    ['Books', 'recurring', 'month', '2', 'end', '18:30', '2026-10-31', '3', 'days']);
+  check('draft: …and saves back to the same schedule', scheduleOfDraft(d), ev.schedule);
+  check('draft: …and duration', eventPatchOf(d).defaultDuration, { value: 3, unit: 'days' });
+  check('draft: a valid draft has no problem', draftProblem(d, now), null);
+
+  // toggles keep both halves: flip to Once and back, the recurring part stands
+  const flipped = { ...d, kind: 'once' };
+  check('draft: once — a one-off schedule', scheduleOfDraft(flipped).kind, 'once');
+  check('draft: …back to recurring, nothing lost', scheduleOfDraft({ ...flipped, kind: 'recurring' }), ev.schedule);
+  check('draft: days ignore the anchor', scheduleOfDraft({ ...d, every: 'day', anchor: 'end' }).anchor, 'start');
+
+  const problems = [
+    [{ ...d, title: '   ' }, 'title'],
+    [{ ...d, kind: 'once', at: '2026-10-05T14:00' }, 'once-at'],
+    [{ ...d, kind: 'once', at: '' }, 'once-at'],
+    [{ ...d, n: '0' }, 'n'], [{ ...d, n: '1.5' }, 'n'], [{ ...d, n: '100' }, 'n'], [{ ...d, n: '' }, 'n'],
+    [{ ...d, time: '' }, 'time'],
+    [{ ...d, startsOn: '2026-02-31' }, 'starts-on'],
+    [{ ...d, value: '0' }, 'duration'], [{ ...d, value: 'abc' }, 'duration'], [{ ...d, value: '99999', unit: 'days' }, 'duration'],
+    [{ ...d, kind: 'once', at: '2026-10-06T09:00' }, null]
+  ];
+  check('draft: every problem is named', problems.map(([x]) => draftProblem(x, now)), problems.map(([, p]) => p));
+  const once = eventPatchOf({ ...d, kind: 'once', at: '2026-10-06T09:00' });
+  check('draft: a one-off saves its local time as an instant', once.schedule, { kind: 'once', at: L(2026, 10, 6, 9) });
+  check('draft: the title is trimmed', eventPatchOf({ ...d, title: '  Books  ' }).title, 'Books');
+  check('draft: the next full LOCAL hour', draftOf(null, L(2026, 10, 5, 14, 59, 30)).at, '2026-10-05T16:00');
+
+  // Only what changed is saved — a field the other device edited meanwhile
+  // must not be stamped over by a save that never touched it.
+  check('changes: a new event saves everything', Object.keys(draftChanges(null, d)).sort(), ['defaultDuration', 'schedule', 'title']);
+  check('changes: an untouched edit saves nothing', draftChanges(d, { ...d }), {});
+  check('changes: a rename saves only the title', draftChanges(d, { ...d, title: 'Ledger' }), { title: 'Ledger' });
+  check('changes: a new duration only the duration', Object.keys(draftChanges(d, { ...d, value: '5' })), ['defaultDuration']);
+  check('changes: a schedule edit only the schedule', Object.keys(draftChanges(d, { ...d, n: '3' })), ['schedule']);
+
+  // A one-off whose time has come can still be renamed.
+  const pastOnce = newEvent({ title: 'Dentist', schedule: { kind: 'once', at: L(2026, 10, 2, 10) } }, L(2026, 9, 28));
+  const po = draftOf(pastOnce, now);
+  check('once: an untouched past time is history, not a problem', draftProblem({ ...po, title: 'Dentist (done)' }, now, po), null);
+  check('once: …but moving it into the past is', draftProblem({ ...po, at: '2026-10-03T10:00' }, now, po), 'once-at');
+  check('once: …and a new one in the past too', draftProblem({ ...po, title: 'x' }, now, null), 'once-at');
+}
+
+// --- the start date the editor shows (and saves) ------------------------------------
+{
+  const now = L(2026, 10, 5, 14, 20);                    // a Monday afternoon
+  const fresh = { ...draftOf(null, now), title: '' };
+  check('start: a new weekly event starts on its first Monday — before any title', startsOnOf(null, fresh, false, now), '2026-10-12');
+  check('start: …and follows the period while untouched', startsOnOf(null, { ...fresh, every: 'month', anchor: 'end' }, false, now), '2026-10-31');
+  check('start: picked by hand, it stands', startsOnOf(null, { ...fresh, startsOn: '2026-11-02' }, true, now), '2026-11-02');
+  check('start: cleared by hand, back to the rule', startsOnOf(null, { ...fresh, startsOn: '' }, true, now), '2026-10-12');
+  check('start: nothing while the schedule makes no sense', startsOnOf(null, { ...fresh, n: '0' }, false, now), '');
+  const ev = newEvent({ title: 'E', schedule: rec('week', 2, 'start', '09:00', '2026-09-28') }, L(2026, 9, 20));
+  const base = draftOf(ev, now);
+  check('start: an existing event keeps its phase', startsOnOf(base, { ...base, time: '10:30' }, false, now), '2026-09-28');
+  check('start: …until its period changes', startsOnOf(base, { ...base, every: 'month', anchor: 'end' }, false, now), '2026-10-31');
+  check('start: …or its n', startsOnOf(base, { ...base, n: '3' }, false, now), '2026-10-12');
+  check('start: one-offs have none', startsOnOf(null, { ...fresh, kind: 'once' }, false, now), '');
+}
+
+// --- what an event is waiting on -------------------------------------------------------
+{
+  const now = L(2026, 10, 5, 14, 20);
+  const ev = newEvent({ id: 'tev_u', title: 'U', schedule: rec('day', 1, 'start', '09:00', '2026-10-01') }, L(2026, 10, 1, 8));
+  const view = r => reconcile([ev], r, now).runs;
+  check('upcoming: an unanswered announcement waits', [upcomingOf(ev, view([]), now).kind, upcomingOf(ev, view([]), now).since], ['waiting', L(2026, 10, 1, 9)]);
+  const going = startRun(newRun(ev.id, L(2026, 10, 5, 9), {}, L(2026, 10, 5, 9)), L(2026, 10, 5, 14), TWO_H_R);
+  const u = upcomingOf(ev, view([going]), now);
+  check('upcoming: a run going, and what comes after it', [u.kind, u.since, u.next], ['running', L(2026, 10, 5, 14), L(2026, 10, 6, 9)]);
+  const done = endRun(going, L(2026, 10, 5, 14, 10), 'manual', L(2026, 10, 5, 14, 10));
+  const n = upcomingOf(ev, view([done]), now);
+  check('upcoming: after a run, the next announcement', [n.kind, n.at], ['next', L(2026, 10, 6, 9)]);
+  const once = newEvent({ id: 'tev_o2', schedule: { kind: 'once', at: L(2026, 10, 5, 9) } }, L(2026, 10, 1));
+  const oneDone = endRun(startRun(newRun(once.id, L(2026, 10, 5, 9), {}, L(2026, 10, 5, 9)), L(2026, 10, 5, 9), TWO_H_R), L(2026, 10, 5, 10), 'manual', L(2026, 10, 5, 10));
+  check('upcoming: a one-off that ran has nothing ahead', upcomingOf(once, reconcile([once], [oneDone], now).runs, now).kind, 'none');
 }
 
 // --- determinism: nothing reads the wall clock ----------------------------------

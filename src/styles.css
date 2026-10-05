@@ -1020,6 +1020,64 @@ body {
 .note-saved { margin: var(--sp-1) 2px 0; }
 
 /* ==========================================================================
+   TASK EVENTS — the Calendar's third tab
+   A mission that comes round on a schedule. Rows speak the task idiom (panel,
+   line border, the accent edge — the Calendar's own rose, since a task event
+   belongs to no planner area) with the state on the right in mono, the way a
+   time reads everywhere else. The editor is the app's ordinary form: labelled
+   fields, segmented toggles, one line under it that answers the question the
+   form exists for — when does it come round next.
+   ========================================================================== */
+
+.tev-panel { display: flex; flex-direction: column; }
+.tev-row {
+  width: 100%; display: flex; flex-direction: column; gap: var(--sp-1); text-align: left; cursor: pointer;
+  /* a <button> inherits nothing but the UA's font — the row's title is prose */
+  font-family: var(--sans);
+  background: var(--panel); color: var(--ink);
+  border: 1px solid var(--line); border-left: 3px solid var(--accent, var(--brass));
+  border-radius: var(--r-md); padding: 11px 13px;
+}
+.tev-row:active { transform: translateY(1px); }
+/* title and state share the first line; the schedule gets the whole second */
+.tev-row-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); }
+.tev-row-title { flex: 1; min-width: 0; font-size: var(--fs-body); line-height: 1.3; overflow-wrap: anywhere; }
+.tev-row-sub { font-family: var(--mono); font-size: var(--fs-micro); color: var(--muted); }
+/* the corner word — only where the event asks for something (ready) or is
+   happening (running); a mono eyebrow, like the app's other small labels */
+.tev-state { flex: none; font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; }
+.tev-state.waiting { color: var(--brass); }
+.tev-state.running { color: var(--lv-good); }
+/* when — mono, like every other time in the app */
+.tev-row-when { font-family: var(--mono); font-size: var(--fs-micro); color: var(--ink); }
+.tev-row-when.none { color: var(--muted); }
+.tev-new.wide { margin-top: var(--sp-4); }
+
+.tev-editor { display: flex; flex-direction: column; gap: var(--sp-3); }
+.tev-segs { display: flex; gap: var(--sp-2); }
+/* one height for every control in the form: inputs, the number boxes and
+   the toggle rows beside them all line up at 42px */
+.tev-segs .seg { padding: 9px 6px; min-height: 42px; }
+.tev-every { display: flex; align-items: stretch; gap: var(--sp-2); }
+.tev-every .tev-n {
+  flex: none; width: 76px; text-align: center;
+  font-family: var(--mono); font-size: var(--fs-body);
+}
+.tev-every .tev-segs { flex: 1; min-width: 0; }
+.tev-form .field input { min-height: 42px; }
+.tev-form input[type="datetime-local"], .tev-form input[type="date"], .tev-form input[type="time"] {
+  color-scheme: var(--scheme); font-family: var(--mono); font-size: var(--fs-mono);
+}
+/* the answer the form exists for — set off from the fields by a hairline */
+.tev-next { margin: var(--sp-1) 0 0; padding: var(--sp-3) 2px 0; border-top: 1px solid var(--line); font-size: var(--fs-note); color: var(--muted); line-height: 1.5; }
+.tev-next strong { color: var(--ink); font-family: var(--mono); font-weight: 500; }
+.tev-next.warn { color: var(--danger); }
+.tev-actions { margin-top: 0; }
+.tev-actions .btn { flex: 1; }
+.tev-danger { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); margin-top: var(--sp-5); padding-top: var(--sp-4); border-top: 1px solid var(--line); }
+.tev-danger .btn.tiny.danger { margin-left: 0; }
+
+/* ==========================================================================
    LIGHT THEME — component restatements.
    Colour tokens flip above; these are only the places where the dark build
    used a gradient or where an accent lands as *text* and must darken to hold
@@ -1034,7 +1092,8 @@ body {
 [data-theme="light"] .prog-day,
 [data-theme="light"] .plang-row,
 [data-theme="light"] .habit-row,
-[data-theme="light"] .cal-entry {
+[data-theme="light"] .cal-entry,
+[data-theme="light"] .tev-row {
   background: var(--panel);
   box-shadow: var(--elev-1);
 }
@@ -1077,6 +1136,10 @@ body {
 [data-theme="light"] .rank { color: color-mix(in srgb, var(--brass) 78%, #241f18); }
 [data-theme="light"] .statusline { color: color-mix(in srgb, var(--brass) 75%, #241f18); }
 [data-theme="light"] .eyebrow-count { color: color-mix(in srgb, var(--brass) 75%, #241f18); }
+[data-theme="light"] .tev-state.waiting { color: color-mix(in srgb, var(--brass) 75%, #241f18); }
+/* the selected segment's word is its selection state — on paper it darkens
+   like every other accent used as text (3.85:1 undarkened) */
+[data-theme="light"] .seg.on { color: color-mix(in srgb, var(--brass) 75%, #241f18); }
 
 /* the left edge of a row is the colour cue — keep it saturated, not washed */
 [data-theme="light"] .task { border-left-width: 3px; }
