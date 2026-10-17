@@ -578,9 +578,11 @@ body {
    as its title — with the picker above the words and the words below */
 .week-glance { margin-bottom: var(--sp-6); }
 .glance-card { background: linear-gradient(180deg, var(--panel-2), var(--panel)); border: 1px solid var(--line); border-left: 3px solid var(--accent, var(--brass)); border-radius: var(--r-lg); padding: var(--sp-3) var(--sp-4) var(--sp-4); }
-/* the loading frame holds the height of the default reading (four words), so
-   for most the tiles below don't move when the words arrive */
-.week-glance.is-pending .glance-card { min-height: 192px; border-left-color: var(--line); }
+/* the loading frame holds the height of the default reading — four words and
+   the day's topic on two lines, as 19 of the 28 defaults take on a 360px
+   phone — so there the tiles below mostly don't move when it arrives. A
+   one-line topic (most of them at 412px) comes in 17.5px shorter */
+.week-glance.is-pending .glance-card { min-height: 255px; border-left-color: var(--line); }
 .glance-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 .glance-pick {
   display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 40px; min-width: 0;
@@ -625,6 +627,16 @@ body {
 .glance-word { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 .glance-w { flex: none; max-width: 60%; font-size: var(--fs-body); font-weight: 600; overflow-wrap: anywhere; }
 .glance-def { flex: 1; min-width: 0; color: var(--muted); font-size: var(--fs-note); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the day's writing topic under the words: small, in the week's colour —
+   mixed a fifth toward ink, since a raw accent at this size would not hold
+   4.5:1 on the dark card — and three lines at most; Today shows all of it */
+.glance-topic { display: flex; flex-direction: column; gap: 2px; min-width: 0; margin-top: 5px; }
+.glance-topic-label { font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.glance-topic-text {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+  color: color-mix(in srgb, var(--accent) 80%, var(--ink)); font-size: var(--fs-note); line-height: 1.4;
+  white-space: pre-line; overflow-wrap: anywhere;
+}
 
 /* the Week tab: this week's language large, in its own colour, and the next
    ones as quiet rows — a calendar of turns, nothing to press */
@@ -639,6 +651,15 @@ body {
 .lex-week-row-lang { flex: 1; min-width: 0; font-size: var(--fs-body); }
 .lex-week-row-when { flex: none; font-family: var(--mono); font-size: var(--fs-label); color: var(--muted); }
 
+/* today's writing topic, first on Today: a card like the Week tab's, the week's
+   colour on its edge, the topic at reading size. Line breaks you typed into
+   your own topic are kept (pre-line), runs of spaces are not */
+.lex-topic { background: linear-gradient(180deg, var(--panel-2), var(--panel)); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--r-lg); padding: 14px 16px 16px; margin: -2px 0 var(--sp-5); }
+.lex-topic-when { display: flex; justify-content: space-between; gap: var(--sp-3); font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.lex-topic-text { margin: 10px 0 0; font-size: clamp(19px, 5.4vw, 22px); font-weight: 500; line-height: 1.3; letter-spacing: -0.005em; white-space: pre-line; overflow-wrap: anywhere; text-wrap: pretty; }
+.lex-topic-text::after { content: ""; display: block; width: 40px; height: 2px; margin-top: 12px; background: var(--accent); opacity: 0.85; }
+.lex-topic-note { margin: 10px 0 0; font-size: var(--fs-note); color: var(--muted); text-wrap: pretty; }
+
 /* the rotation card on Today: the order the weeks take turns in, each row
    movable up or down — buttons, not dragging, so it works with a thumb and
    with a keyboard alike */
@@ -648,12 +669,44 @@ body {
 .lex-rot-n { flex: none; width: 12px; font-family: var(--mono); font-size: var(--fs-label); color: var(--muted); }
 .lex-rot-swatch { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--chip); }
 .lex-rot-lang { flex: 1; min-width: 0; font-size: var(--fs-body); }
-.lex-rot-now { flex: none; font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: 0.1em; text-transform: uppercase; color: var(--brass); }
+.lex-rot-now, .lex-topic-today { flex: none; font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: 0.1em; text-transform: uppercase; color: var(--brass); }
 .lex-rot-moves { flex: none; display: inline-flex; gap: 4px; }
 .lex-rot-move { width: 36px; height: 36px; padding: 0; align-items: center; justify-content: center; color: var(--muted); }
 .lex-rot-move:disabled { opacity: 0.35; cursor: default; }
 .lex-rot-move:disabled:active { transform: none; }
 .lex-rot-reset { margin-top: var(--sp-3); }
+
+/* the week's seven topics, under the rotation in the same card — a section
+   of it, so its heading is an eyebrow, not a second card title: a field a
+   day, its default in quieter ink until it is yours (then ink, and a brass
+   edge), a Reset in place of the word "default". The head row keeps the
+   Reset's height either way (nothing moves when it comes and goes) and sits
+   its words on the field's edge, as a .field label does */
+.lex-topics { margin-top: var(--sp-5); padding-top: var(--sp-4); border-top: 1px dashed var(--line); }
+.lex-topics-h { margin: 0 0 var(--sp-2); font-family: var(--mono); font-size: var(--fs-label); font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.lex-topic-fields { list-style: none; margin: var(--sp-2) 0 var(--sp-4); padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
+.lex-topic-field-head { display: flex; align-items: flex-end; gap: var(--sp-2); min-height: 34px; margin-bottom: 6px; }
+.lex-topic-field-head label { flex: 1; min-width: 0; font-family: var(--mono); font-size: var(--fs-label); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.lex-topic-default { flex: none; font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.lex-topic-reset { flex: none; min-height: 34px; }
+.lex-topic-input {
+  display: block; width: 100%; min-height: 70px; resize: vertical; field-sizing: content;
+  background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); border-radius: var(--r-md);
+  padding: 10px 12px; font-family: var(--sans); font-size: var(--fs-body); line-height: 1.4; overflow-wrap: anywhere;
+}
+.lex-topic-input:focus, .lex-topic-field.is-own .lex-topic-input { color: var(--ink); }
+.lex-topic-field.is-own .lex-topic-input { border-color: color-mix(in srgb, var(--brass) 45%, var(--line)); }
+.lex-topics-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-height: 31px; margin-top: var(--sp-3); }
+/* Reset all asks once: the tapped button turns into Keep, and the yes beside
+   it wears the danger colour — stated with .btn.tiny so a stuck :hover (an
+   Android tap leaves one) can't paint it back to ink */
+.btn.tiny.lex-topics-confirm, .btn.tiny.lex-topics-confirm:hover { color: var(--danger); border-color: var(--danger-line); }
+/* …and the button that turns into Keep holds its width: both labels share one
+   grid cell, the first one invisible, so Yes never lands under the first tap */
+.lex-topics-reset { display: inline-grid; justify-items: center; }
+.lex-topics-reset > span { grid-area: 1 / 1; }
+.lex-topics-sizer { visibility: hidden; }
+.lex-topics-cleared { margin: 0; }
 
 /* study furniture (shared by Cards and every game) */
 .deck-chips { margin: -4px 0 8px; }
@@ -1411,15 +1464,23 @@ button.cal-run:active { transform: translateY(1px); }
    the lift instead; the language as text, and its swatch as a solid fill,
    darken like every accent used that way */
 [data-theme="light"] .glance-card,
-[data-theme="light"] .lex-week-now { background: var(--panel); box-shadow: var(--elev-1); }
+[data-theme="light"] .lex-week-now,
+[data-theme="light"] .lex-topic { background: var(--panel); box-shadow: var(--elev-1); }
 [data-theme="light"] .lex-week-row { box-shadow: var(--elev-1); }
 [data-theme="light"] .glance-lang,
 [data-theme="light"] .lex-week-lang { color: color-mix(in srgb, var(--accent) 72%, #241f18); }
-[data-theme="light"] .lex-week-lang::after { background: color-mix(in srgb, var(--accent) 72%, #241f18); }
+[data-theme="light"] .lex-week-lang::after,
+[data-theme="light"] .lex-topic-text::after { background: color-mix(in srgb, var(--accent) 72%, #241f18); }
+/* the topic under the dashboard's words is small text, so it darkens further
+   than the ~70% rule: at 58% every language clears 4.5:1 on paper (Italian's
+   ochre is the one that needs it) */
+[data-theme="light"] .glance-topic-text { color: color-mix(in srgb, var(--accent) 58%, #241f18); }
 [data-theme="light"] .glance-swatch,
 [data-theme="light"] .lex-week-swatch,
 [data-theme="light"] .lex-rot-swatch { background: color-mix(in srgb, var(--chip, var(--accent)) 78%, #241f18); }
-[data-theme="light"] .lex-rot-now { color: color-mix(in srgb, var(--brass) 75%, #241f18); }
+[data-theme="light"] .lex-rot-now,
+[data-theme="light"] .lex-topic-today { color: color-mix(in srgb, var(--brass) 75%, #241f18); }
+[data-theme="light"] .lex-topic-field.is-own .lex-topic-input { border-color: color-mix(in srgb, var(--brass) 55%, var(--line)); }
 [data-theme="light"] .glance-option.on { background: color-mix(in srgb, var(--chip) 10%, transparent); }
 
 /* the arcade on paper: the table's colour is used as text and as a solid
