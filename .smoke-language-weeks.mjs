@@ -296,7 +296,32 @@ async function main() {
       eq(off.os.scheduled, 0, 'with notifications off, nothing');
     }
 
-    // 4. two rebuilds at once — the dashboard's pick still running when the
+    // 4. a rebuild the app never finished — killed after queuing everything
+    // but before writing the book down (here: that last write fails) — must
+    // not end up beside a second set when the next start rebuilds
+    {
+      const { ctx, store, live } = mk();
+      await ctx.storage.set('vocab.settings', { notify: true, hour: 23, count: 4 });
+      const realSet = ctx.storage.set;
+      let writes = 0;
+      ctx.storage.set = async (k, v) => {
+        if (k === 'vocab.alarms' && v && v.basis && writes++ === 0) throw new Error('killed');
+        return realSet(k, v);
+      };
+      let died = false;
+      try { await scheduleAlarms(ctx, { notify: true, hour: 23, count: 4 }); } catch { died = true; }
+      ok(died, 'the first rebuild dies before its last write');
+      const half = await ctx.storage.get('vocab.alarms');
+      ok(half.basis === undefined && half.ids.length >= live.size, 'what it left names every alarm it queued');
+      ctx.storage.set = realSet;
+      await vocab.reconcile(ctx);
+      const book = await ctx.storage.get('vocab.alarms');
+      eq(live.size, book.ids.length, `the next start leaves one tracked window (${live.size} live)`);
+      ok(live.size <= 14, 'not two');
+      void store;
+    }
+
+    // 5. two rebuilds at once — the dashboard's pick still running when the
     // Screen's top-up starts — must not leave an untracked window behind
     {
       const { ctx, live } = mk(3);

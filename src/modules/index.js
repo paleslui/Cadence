@@ -75,7 +75,11 @@
  *                                    return to the foreground, after every background sync and on
  *                                    its clock tick; it resolves true when it wrote something, so open views
  *                                    reload and a sync is queued. Must be idempotent: called again
- *                                    with nothing new, it writes nothing and resolves false.
+ *                                    with nothing new, it writes nothing and resolves false. A write
+ *                                    only the device's own bookkeeping reads (Lexicon rebuilding its
+ *                                    alarm book) resolves false too: no view shows it, nothing syncs it.
+ *                                    It runs on every tick, so it must be cheap when idle and must never
+ *                                    prompt for a permission.
  * @property {boolean} [offSpine]     Keep this module off the dashboard spine entirely —
  *                                    its `timeline` entries AND the OS triggers it schedules.
  *                                    For modules whose alarms are prompts rather than

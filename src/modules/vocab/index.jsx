@@ -218,8 +218,7 @@ async function rebuildAlarms(ctx, settings) {
   }
   const learned = (await ctx.storage.get(LEARNED, {})) || {};
   const count = countOf(settings);
-  const ids = [];
-  let through = null;
+  const plan = [];
   for (let i = 0; i < HORIZON; i++) {
     const day = addDays(new Date(), i);
     const key = dateKey(day);
@@ -227,7 +226,17 @@ async function rebuildAlarms(ctx, settings) {
     const at = new Date(day);
     at.setHours(settings.hour, 0, 0, 0);
     if (at <= new Date()) continue;
-    const id = makeId('vocab');
+    plan.push({ id: makeId('vocab'), day, key, at });
+  }
+  // Written down before the first one is queued, without a basis: if the app
+  // dies halfway, the book still names every alarm that may exist, so the
+  // next rebuild (reconcile's, since the basis is missing) cancels them rather
+  // than queuing a second set beside them. Cancelling an id that never got
+  // queued is harmless.
+  await ctx.storage.set(ALARMS, { ids: plan.map(p => p.id), through: null });
+  const ids = [];
+  let through = null;
+  for (const { id, day, key, at } of plan) {
     const lang = weekLangOf(settings, day);
     const words = wordsFor(settings, day);
     const title = alarmTitle(count, lang);
@@ -235,8 +244,8 @@ async function rebuildAlarms(ctx, settings) {
     try {
       await ctx.scheduler.schedule({
         id, title, body, at, extra: { module: 'vocab' },
-        // dropped by scheduler.js today — see alarmBody() for what they are and
-        // what forwarding them would take.
+        // forwarded by scheduler.js to the plugin's BigTextStyle — see
+        // alarmBody() for what they are.
         largeBody: body, summaryText: LABELS[lang] || lang
       });
       ids.push(id);
@@ -500,7 +509,8 @@ function Glance({ ctx, now = new Date(), refreshKey }) {
 // opened. Two reads and a comparison when nothing is wrong. It rebuilds only a
 // window whose basis differs from the stored settings — in practice once, the
 // first time this build meets alarms an older one queued in its fixed language,
-// or after a rebuild that never finished — and only with notification
+// or after a rebuild that never finished (whose planned ids it cancels first,
+// see rebuildAlarms) — and only with notification
 // permission already granted: a background check never prompts. It resolves
 // false either way: the alarm book is this device's own and no view reads it,
 // so there is nothing to reload and nothing to sync.

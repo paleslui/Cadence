@@ -6,8 +6,8 @@ exact-time native notification), and every feature is a module pointed at that c
 
 It began as the **skeleton + home screen** with the native notification pipeline
 wired end-to-end (a working Reminders module proved it). It now carries the
-planner, the calendar with its task events, notes, habits, Lexicon and
-reminders, synced between phone and laptop.
+planner, the calendar with its task events, notes, Lexicon and reminders,
+synced between phone and laptop.
 
 ## Architecture
 
@@ -30,9 +30,8 @@ skeleton (this app)
 │   ├── calendar/      the same records seen by date — month, week, the day's agenda
 │   ├── taskEvents/    recurring missions and their runs (hosted by the Calendar)
 │   ├── notes/         Keep-style notes, text or checklist
-│   ├── habits/        daily habits: streaks, check-ins, the week grid
 │   ├── reminders/     the seed module (functional)
-│   └── vocab/         Lexicon — your daily words in one language, plus the Arcade
+│   └── vocab/         Lexicon — your daily words, one language a week, plus the Arcade
 └── App.jsx            navigation + shared ModuleContext (dependency injection)
 
 Design tokens and primitives are documented in `DESIGN.md`; everything visual
@@ -46,10 +45,19 @@ boundary — see `docs/ADR-004`.
 
 ### The home screen
 
-Two things and no more: the **day spine** — the clock, and what the core will
-fire next — and one **tile per module**. The daily checklist used to live here
-too; it doesn't any more. The place you decide what today holds is the planner,
-and the home screen is the clock above the doors.
+Beyond its prompts (a module's one-decision alerts, a sync or exact-alarm
+warning), three things and no more: the **day spine** — the clock, and what the
+core will fire next — the **glances** modules offer, and one **tile per module**. The
+daily checklist used to live here too; it doesn't any more. The place you
+decide what today holds is the planner, and the home screen is the clock above
+the doors.
+
+A *glance* is a small live panel a module may put between the spine and the
+tiles (the contract's optional `Glance` component). Lexicon's is the one there
+is: this week's language, today's words in it, and a dropdown to swap the
+language **for this week only** (see *Language Weeks* below). The dashboard
+renders whatever glances the registry offers, inside an error boundary — a
+glance that throws disappears instead of taking the home screen with it.
 
 The spine shows appointments: the OS triggers queued for today plus whatever
 modules contribute through `timeline`. A module whose alarms are prompts rather
@@ -189,20 +197,64 @@ are later work.
 
 ### Lexicon (vocab)
 
-Advanced words a day in **one** language, each glossed in the other three. Five
-tabs: **Today** (the day's words and the daily notification), **Cards**
-(flashcards), **Arcade**, **Browse** (the whole bank, searchable), and
-**Progress** (the level distribution, a studied-days grid, and a per-language
-breakdown — pure aggregation in `progress.js`).
+Advanced words a day in **one** language, each glossed in the other three. Six
+tabs: **Today** (the day's words, the daily notification and the rotation),
+**Week** (whose week it is), **Cards** (flashcards), **Arcade**, **Browse** (the
+whole bank, searchable), and **Progress** (the level distribution, a
+studied-days grid, and a per-language breakdown — pure aggregation in
+`progress.js`).
 
-**Two toggles** at the top of Today decide what "a day" means: which language
-(exactly one — it/de/en/fr) and how many words of it (1–4). They live in
-`vocab.settings`, device-local, defaulting to German and four.
+**Language Weeks** decide *which* language. Every Monday-to-Sunday week belongs
+to one, and the four take turns — **Italiano → Deutsch → English → Français**
+by default, then round again. Nothing about it is stored: the week's language
+is computed from the date (`weeks.js`, pure) — whole weeks since a fixed Monday,
+12 October 2026 (ISO 2026-W42, Italian), modulo the rotation. So there is no
+timer to drift, a month away needs no catching up, and it turns over at your
+local Monday midnight like the words turn over at your local midnight.
 
-They decide it for the **notification** too, not just the screen: the alarm
-carries exactly the words the tab is showing, and turning either knob rebuilds
-the queued window — an alarm carries its text with it, so leaving it alone would
-deliver last week's answer to this week's question.
+- **This week only.** The dashboard's dropdown and the language chips on Today
+  set the same thing: an override `{ weekKey: '2026-W42', lang }` for the
+  current ISO week. It applies to that week and no other, so it lapses by
+  itself at Monday's midnight and the rotation carries on as if nothing had
+  happened — it never touches the order. Picking the rotation's own language
+  clears it.
+- **The order** is set on Today, under *Language weeks*: move a language up or
+  down, or reset to IT → DE → EN → FR. A new order counts at once, this week
+  included; the anchor stays put, so nothing else needs resetting. A reorder
+  that hands this week the very language it was swapped to drops the swap, so
+  no invisible pin is left behind.
+- **The Week tab** only shows: this week's language large in its own colour
+  (with a note when it was swapped), and the next three weeks of the rotation.
+
+**How many** is Today's other toggle, 1–4 words. Order, override and count live
+in `vocab.settings`, device-local like the notification hour — not synced, so
+another device keeps its own order and its own swap (the rotation itself,
+being computed, agrees everywhere with the same order). An older build's fixed
+`lang` is simply no longer read.
+
+They decide it for the **notification** too, not just the screen: `wordsFor()`
+in `vocab/index.jsx` is the one source for the Today tab, the dashboard, the
+planner's row and every queued alarm. Each alarm in the fortnight window carries
+the words of *its* day's week — this week's swap for the days still in it, the
+rotation's choice after — and changing the count, the order or this week's
+language rebuilds the window: an alarm carries its text with it, so leaving it
+alone would deliver last week's answer to this week's question. A swap running
+out on Monday needs no rebuild; the days after it were computed without it.
+
+The window is stamped with what it was built from (`vocab.alarms.basis`:
+order, swap, count, hour). Lexicon's `reconcile` — run at start, on every
+return and on the clock tick — compares the stamp and rebuilds a window built
+from anything else, without Lexicon being opened: in practice once, the first
+time this build meets the fortnight an older one queued in its fixed language.
+It only ever acts with notification permission already granted (a background
+check never prompts), and rebuilds run one at a time, so two of them — a
+dashboard pick and the Screen's top-up, say — can never leave a second,
+untracked set of alarms behind.
+
+The words themselves are chosen exactly as before (`engine.js`, untouched): the
+calendar day picks them, the week only picks the language they come from. So a
+language's words advance with the calendar while the other three have their
+weeks — its next week picks up where the calendar is, not where you left it.
 
 The alarm carries the words *with their meanings*, a line each, under a first
 line that is exactly what it always said:
@@ -326,8 +378,8 @@ export default { id: 'mymodule', /* … */, todayChecks };
 ```
 
 It then appears under **Planner → Today → Every day**, and tapping it opens that
-module. Lexicon and Habits already do this — and since the home screen stopped
-showing the checklist, the planner is the only place these rows appear.
+module. Lexicon already does this — and since the home screen stopped showing
+the checklist, the planner is the only place these rows appear.
 
 A module can also implement `timeline(ctx)` to put timed entries on the home
 day-spine, or set `offSpine: true` to stay off it entirely — its `timeline`
@@ -338,14 +390,25 @@ One more optional hook, and one extension of `alerts`, came with task events:
 
 - `reconcile(ctx) → Promise<boolean>` — write down what the clock has decided
   while the app was closed (a run that reached its planned end, the next
-  announcement), and say whether anything changed. The skeleton calls it at
-  start, on every return to the foreground, after every background sync (one
-  started by hand in Settings is caught on the next tick), and on its clock
-  tick; when it returns `true`, open views reload and a sync is queued. It is
-  the one hook that writes; keep it idempotent.
+  announcement), and say whether anything changed — anything a view shows or
+  sync carries; Lexicon rebuilding its own alarm book says no. The skeleton
+  calls it at start, on every return to the foreground, after every background
+  sync (one started by hand in Settings is caught on the next tick), and on its
+  clock tick; when it returns `true`, open views reload and a sync is queued.
+  It is the one hook that writes; keep it idempotent, cheap when there is
+  nothing to do, and never let it prompt for a permission.
 - An alert's `run` may resolve to `{ message }` — what happened, in the
   module's own words, which the dashboard shows under the alerts (where the
   planner's carry-over shows its count).
+
+And one component, with Language Weeks:
+
+- `Glance({ ctx, now, refreshKey })` — a small live panel on the home screen,
+  between the spine and the tiles, for a module whose "now" is worth reading
+  without opening it and that offers at most one quick decision there. It
+  loads its own data (again when `ctx` changes identity or `refreshKey` moves),
+  derives anything time-bound from `now`, writes only through its own module's
+  code and calls `ctx.refresh()` after it has. Lexicon's is the only one.
 
 ## Run it in the browser (fast dev loop)
 
@@ -474,15 +537,16 @@ requires an uninstall.
    }
 
    export default {
-     id: 'habits',
-     title: 'Habits',
-     tagline: 'Streaks and daily check-ins',
+     id: 'journal',
+     title: 'Journal',
+     tagline: 'A line a day',
      accent: '#7E9B6A',
-     glyph: 'check',
+     glyph: 'text',
      summary,      // optional: lines for the home-screen tile
      todayChecks,  // optional: rows in the shared "Every day" feed
      timeline,     // optional: timed entries on the day-spine
      reconcile,    // optional: catch up on what the clock decided (writes)
+     Glance,       // optional: a live panel on the home screen
      Screen
    };
    ```
@@ -490,8 +554,8 @@ requires an uninstall.
 2. Register it — one line in `src/modules/index.js`:
 
    ```js
-   import habits from './habits/index.jsx';
-   export const MODULES = [planner, calendar, vocab, notes, habits, reminders];
+   import journal from './journal/index.jsx';
+   export const MODULES = [planner, calendar, vocab, notes, journal, reminders];
    ```
 
 3. Ship it:
@@ -513,8 +577,8 @@ Nothing else changes: the home screen picks up the new tile, the planner surface
 ### If a module needs its data synced
 
 `src/services/sync.js` holds the `COLLECTIONS` registry. Add the module's
-storage key with a merge rule — see the `habits.items` line for the pattern
-(by id, tombstones, last-write-wins, check-ins unioned), the per-day
+storage key with a merge rule — see the `notes.items` line for the plain
+pattern (by id, tombstones, last-write-wins), the per-day
 completions merge in `src/modules/planner/model.js` for field-level rules, or
 `mergeEvent`/`mergeRun` in `src/modules/taskEvents/model.js` for per-field
 stamps and records that merge as facts. Whatever the rule, it must not care
@@ -576,21 +640,21 @@ day-spine fed by actual pending OS triggers · one functional module (Reminders)
 exercising permission → schedule → cancel · one stub module proving a second tile
 drops in cleanly · native build documented · decisions recorded in `docs/`.
 
-### Habits
+### Habits — removed (2026-10)
 
-Daily habits with one tick a day. Each habit keeps a `days` map of check-ins:
-the screen shows a streak (today is forgiven while unticked) and a Monday-first
-week grid where yesterday can still be ticked but the future can't. Habits
-surface in the planner's Today tab as tickable rows via `todayChecks`, and a
-one-line alert appears on the home screen when a streak of two or more is one
-miss from breaking.
-`habits.items` syncs like notes — per-habit last-write-wins with tombstones —
-except check-ins, which union on merge — so un-ticking a day can still be undone
-by the other device holding the tick. The planner's completions made the same
-trade until it turned out un-ticking a task was permanently impossible, and now
-carry a timestamp per day (see `docs/ADR-008-completions.md`); habits and
-`vocab.learned` keep the union, with the same limitation on a much smaller
-surface.
+The Habits module is gone: its folder, its registry line, its `habits.items`
+sync collection and its styles. Git history keeps all of it (last present in
+`b833f4c`) should it ever come back.
+
+What it left on a device is tidied at start: `retireOrphanedKeys()` in
+`App.jsx` deletes a stored `habits.items` if — and only if — there is one, so it
+stops riding along in backups. It runs on every start rather than keeping a
+"done" flag, so a backup restored from before the removal is tidied on the
+reload that follows. The synced copy needs nothing: a push carries only the
+registered collections, so the first sync from this build drops it from the
+server's blob. (A device still on an older build would put its habits back on
+its own next push; this build ignores them, and the next push here drops them
+again — harmless, and over once every device has updated.)
 
 ## Next increments (rough order)
 
@@ -598,7 +662,8 @@ surface.
    on-device per collection (see `src/services/sync.js` and Settings → Sync).
 2. ~~Port **Lexicon** into the vocab module~~ — done, and grown a level system,
    the Arcade, a Progress tab and spaced-repetition review since.
-3. ~~**Habit tracker** module~~ — done: streaks, daily check-ins, the week grid.
+3. ~~**Habit tracker** module~~ — built, then removed again in 2026-10 (see
+   *Habits — removed* above).
 4. ~~**Calendar** as its own module~~ — done: month, week and the day's agenda,
    over the planner's own dated records.
 5. ~~**Recurring missions**~~ — done as **Task Events** in the Calendar: a

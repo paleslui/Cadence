@@ -207,7 +207,6 @@ body {
 .search { padding: 11px 13px; margin-bottom: 10px; }
 .grid-add { display: grid; grid-template-columns: 1fr 108px; gap: var(--sp-2); margin-bottom: var(--sp-3); }
 .grid-add input[type="time"] { color-scheme: var(--scheme); font-family: var(--mono); font-size: var(--fs-mono); }
-.inline-edit { flex: 1; background: var(--panel-2); color: var(--ink); border: 1px solid var(--brass); border-radius: var(--r-sm); padding: 8px 10px; font-family: var(--sans); font-size: var(--fs-body); min-width: 0; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .check-row { display: flex; align-items: center; gap: 9px; margin: var(--sp-1) 0 14px; font-size: 14px; cursor: pointer; }
 .check-row input { width: 17px; height: 17px; accent-color: var(--brass); }
@@ -581,7 +580,7 @@ body {
 .glance-card { background: linear-gradient(180deg, var(--panel-2), var(--panel)); border: 1px solid var(--line); border-left: 3px solid var(--accent, var(--brass)); border-radius: var(--r-lg); padding: var(--sp-3) var(--sp-4) var(--sp-4); }
 /* the loading frame holds the height of the default reading (four words), so
    for most the tiles below don't move when the words arrive */
-.week-glance.is-pending .glance-card { min-height: 188px; border-left-color: var(--line); }
+.week-glance.is-pending .glance-card { min-height: 192px; border-left-color: var(--line); }
 .glance-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 .glance-pick {
   display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 40px; min-width: 0;
