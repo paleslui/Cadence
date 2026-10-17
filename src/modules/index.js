@@ -83,6 +83,16 @@
  *                                    today", and a nudge that could equally arrive at any
  *                                    hour is not an answer to that. It still schedules and
  *                                    still fires; it just doesn't claim a slot on the clock.
+ * @property {(props: { ctx: ModuleContext, now: Date, refreshKey: number }) => JSX.Element} [Glance]
+ *                                    A small live panel on the dashboard, between the spine
+ *                                    and the tiles — for a module whose "now" is worth reading
+ *                                    without opening it, and that offers at most one quick
+ *                                    decision there (Lexicon: this week's language and words).
+ *                                    It loads its own data (again when ctx changes identity or
+ *                                    refreshKey moves), derives anything time-bound from `now`,
+ *                                    writes only through its own module's code and calls
+ *                                    ctx.refresh() after it has. If it throws while rendering,
+ *                                    the dashboard drops it rather than going down with it.
  * @property {(props: { ctx: ModuleContext }) => JSX.Element} [Screen]
  *                                    The full-screen view when the module is opened.
  */

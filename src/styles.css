@@ -251,6 +251,13 @@ body {
 .tabs { display: flex; gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); padding: 4px; margin-bottom: var(--gutter); }
 .tab { flex: 1; background: transparent; border: 0; color: var(--muted); font-family: var(--mono); font-size: 11.5px; letter-spacing: 0.06em; padding: 9px 4px; border-radius: var(--r-sm); cursor: pointer; }
 .tab.on { background: var(--panel-2); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+/* Lexicon's bar holds six since the Week tab, and split six ways evenly
+   "Progress" no longer fits a 360px phone. So its tabs size to their words and
+   share what is left; on a screen narrower still the row scrolls rather than
+   clipping a label. */
+.tabs.lex-tabs { overflow-x: auto; scrollbar-width: none; }
+.tabs.lex-tabs::-webkit-scrollbar { display: none; }
+.lex-tabs .tab { flex: 1 0 auto; padding-left: 3px; padding-right: 3px; letter-spacing: 0.02em; }
 .seg { flex: 1; background: transparent; border: 1px solid var(--line); color: var(--muted); border-radius: var(--r-sm); padding: 9px; font-family: var(--mono); font-size: 12px; cursor: pointer; }
 .seg.on { border-color: var(--brass); color: var(--brass); background: rgba(224, 164, 88, 0.08); }
 /* the day is already in the other method — still tappable: it starts the guided switch */
@@ -261,6 +268,9 @@ body {
 .hint { color: var(--muted); font-size: var(--fs-note); margin: 0; }
 .hint.warn { color: var(--danger); margin-top: 10px; }
 .hint-inline { color: var(--muted); font-size: 12px; font-style: normal; }
+/* read aloud, never painted: a control's purpose where its visible text is
+   the content it opens (the dashboard glance's words open Lexicon) */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
 .hint.centred { text-align: center; margin-top: var(--sp-4); }
 .empty { color: var(--muted); font-style: italic; font-size: 14px; }
 .badge { font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 2px 7px; }
@@ -541,6 +551,7 @@ body {
 .lex-toggles .chip { padding: 6px 11px; font-size: 12px; }
 .lex-counts .chip { --chip: var(--lang); }
 .chip.lex-count { font-family: var(--mono); min-width: 34px; text-align: center; }
+.lex-toggle-note { margin: -2px 0 2px calc(68px + var(--sp-3)); font-size: var(--fs-note); color: var(--muted); }
 
 .lex-meta { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--mono); font-size: var(--fs-label); color: var(--muted); margin: 0 2px var(--sp-4); }
 .lex-streak { color: var(--brass); letter-spacing: 0.08em; text-transform: uppercase; }
@@ -557,6 +568,93 @@ body {
 .lex-tr dt { font-family: var(--mono); font-size: 10px; letter-spacing: 0.1em; color: var(--muted); }
 .lex-tr dd { margin: 0; font-size: 14.5px; }
 .btn.primary.is-done { background: transparent; color: var(--lv-good); border-color: var(--lv-good); }
+
+/* ==========================================================================
+   LANGUAGE WEEKS — the dashboard's glance, the Week tab, the rotation card.
+   One language a week, wearing its own accent (--accent from ACCENTS); the
+   swatch is that accent as a dot, the one mark a language carries in a list.
+   ========================================================================== */
+
+/* the dashboard glance: a card like a word card — accent edge, the language
+   as its title — with the picker above the words and the words below */
+.week-glance { margin-bottom: var(--sp-6); }
+.glance-card { background: linear-gradient(180deg, var(--panel-2), var(--panel)); border: 1px solid var(--line); border-left: 3px solid var(--accent, var(--brass)); border-radius: var(--r-lg); padding: var(--sp-3) var(--sp-4) var(--sp-4); }
+/* the loading frame holds the height of the default reading (four words), so
+   for most the tiles below don't move when the words arrive */
+.week-glance.is-pending .glance-card { min-height: 188px; border-left-color: var(--line); }
+.glance-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.glance-pick {
+  display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 40px; min-width: 0;
+  margin-left: -6px; padding: 6px 12px 6px 10px;
+  background: transparent; border: 1px solid var(--line); border-radius: var(--r-md);
+  color: var(--ink); font-family: var(--sans); font-size: 19px; font-weight: 600; letter-spacing: -0.01em;
+  cursor: pointer; transition: border-color var(--t-fast) var(--ease-out), background var(--t-fast) var(--ease-out), transform .06s ease;
+}
+.glance-pick.is-open { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.glance-pick:active { transform: translateY(1px); }
+.glance-swatch { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--chip, var(--accent)); }
+.glance-lang { color: var(--accent); overflow-wrap: anywhere; }
+.glance-chev { flex: none; width: 7px; height: 7px; margin: 0 2px 0 4px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: translateY(-2px) rotate(45deg); transition: transform var(--t-fast) var(--ease-out); }
+.glance-pick.is-open .glance-chev { transform: translateY(2px) rotate(-135deg); }
+.glance-note { flex: none; font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+
+.glance-menu { display: flex; flex-direction: column; gap: 2px; margin: var(--sp-2) 0 0; padding: var(--sp-1); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel); }
+@media (prefers-reduced-motion: no-preference) {
+  .glance-menu { animation: glance-drop var(--t-med) var(--ease-out); }
+  @keyframes glance-drop { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+}
+.glance-option {
+  display: flex; align-items: center; gap: var(--sp-3); min-height: 42px; padding: 8px 10px;
+  background: transparent; border: 0; border-radius: var(--r-sm);
+  color: var(--ink); font-family: var(--sans); font-size: var(--fs-body); text-align: left; cursor: pointer;
+}
+.glance-option:hover { background: var(--panel-2); }
+.glance-option.on { background: color-mix(in srgb, var(--chip) 10%, transparent); }
+.glance-option:active { transform: translateY(1px); }
+.glance-option:disabled { opacity: 0.35; cursor: default; }
+.glance-option-label { flex: 1; min-width: 0; }
+.glance-option-hint { flex: none; font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.glance-menu-hint { margin: 4px 10px 6px; font-size: var(--fs-note); color: var(--muted); }
+
+.glance-words {
+  display: flex; flex-direction: column; gap: 7px; width: 100%; min-height: 44px;
+  margin-top: var(--sp-3); padding: var(--sp-3) 0 0;
+  background: transparent; border: 0; border-top: 1px dashed var(--line); border-radius: 0;
+  color: var(--ink); font-family: var(--sans); text-align: left; cursor: pointer;
+}
+.glance-words:active { transform: translateY(1px); }
+.glance-word { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.glance-w { flex: none; max-width: 60%; font-size: var(--fs-body); font-weight: 600; overflow-wrap: anywhere; }
+.glance-def { flex: 1; min-width: 0; color: var(--muted); font-size: var(--fs-note); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* the Week tab: this week's language large, in its own colour, and the next
+   ones as quiet rows — a calendar of turns, nothing to press */
+.lex-week-now { background: linear-gradient(180deg, var(--panel-2), var(--panel)); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--r-lg); padding: 16px 16px 18px; margin-bottom: var(--sp-6); }
+.lex-week-when { display: flex; justify-content: space-between; gap: var(--sp-3); font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.lex-week-lang { margin: 14px 0 0; font-size: clamp(34px, 10vw, 44px); font-weight: 600; line-height: 1.05; letter-spacing: -0.015em; color: var(--accent); overflow-wrap: anywhere; }
+.lex-week-lang::after { content: ""; display: block; width: 40px; height: 2px; margin-top: 12px; background: var(--accent); opacity: 0.85; }
+.lex-week-note { margin: 12px 0 0; max-width: 44ch; color: var(--muted); font-size: 14.5px; line-height: 1.45; }
+.lex-week-list { list-style: none; margin: 0 0 var(--sp-4); padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.lex-week-row { display: flex; align-items: center; gap: var(--sp-3); padding: 11px 13px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); }
+.lex-week-swatch { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+.lex-week-row-lang { flex: 1; min-width: 0; font-size: var(--fs-body); }
+.lex-week-row-when { flex: none; font-family: var(--mono); font-size: var(--fs-label); color: var(--muted); }
+
+/* the rotation card on Today: the order the weeks take turns in, each row
+   movable up or down — buttons, not dragging, so it works with a thumb and
+   with a keyboard alike */
+.lex-rotation { margin-top: 14px; }
+.lex-rot { list-style: none; margin: 0 0 var(--sp-3); padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.lex-rot-row { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 4px 4px 4px 12px; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--r-md); }
+.lex-rot-n { flex: none; width: 12px; font-family: var(--mono); font-size: var(--fs-label); color: var(--muted); }
+.lex-rot-swatch { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--chip); }
+.lex-rot-lang { flex: 1; min-width: 0; font-size: var(--fs-body); }
+.lex-rot-now { flex: none; font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: 0.1em; text-transform: uppercase; color: var(--brass); }
+.lex-rot-moves { flex: none; display: inline-flex; gap: 4px; }
+.lex-rot-move { width: 36px; height: 36px; padding: 0; align-items: center; justify-content: center; color: var(--muted); }
+.lex-rot-move:disabled { opacity: 0.35; cursor: default; }
+.lex-rot-move:disabled:active { transform: none; }
+.lex-rot-reset { margin-top: var(--sp-3); }
 
 /* study furniture (shared by Cards and every game) */
 .deck-chips { margin: -4px 0 8px; }
@@ -1310,6 +1408,20 @@ button.cal-run:active { transform: translateY(1px); }
 /* lexicon on paper */
 [data-theme="light"] .lex-card { background: var(--panel); box-shadow: var(--elev-1); }
 [data-theme="light"] .lex-lang { color: color-mix(in srgb, var(--accent) 72%, #241f18); }
+/* language weeks on paper: the two surfaces that carry the dark gradient take
+   the lift instead; the language as text, and its swatch as a solid fill,
+   darken like every accent used that way */
+[data-theme="light"] .glance-card,
+[data-theme="light"] .lex-week-now { background: var(--panel); box-shadow: var(--elev-1); }
+[data-theme="light"] .lex-week-row { box-shadow: var(--elev-1); }
+[data-theme="light"] .glance-lang,
+[data-theme="light"] .lex-week-lang { color: color-mix(in srgb, var(--accent) 72%, #241f18); }
+[data-theme="light"] .lex-week-lang::after { background: color-mix(in srgb, var(--accent) 72%, #241f18); }
+[data-theme="light"] .glance-swatch,
+[data-theme="light"] .lex-week-swatch,
+[data-theme="light"] .lex-rot-swatch { background: color-mix(in srgb, var(--chip, var(--accent)) 78%, #241f18); }
+[data-theme="light"] .lex-rot-now { color: color-mix(in srgb, var(--brass) 75%, #241f18); }
+[data-theme="light"] .glance-option.on { background: color-mix(in srgb, var(--chip) 10%, transparent); }
 
 /* the arcade on paper: the table's colour is used as text and as a solid
    button, so it gets the same darkening every other accent gets */
