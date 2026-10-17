@@ -85,6 +85,16 @@ export function weekStartMonday(date = new Date()) {
   return new Date(y, m, d);
 }
 
+/**
+ * Where `date` falls in its week: 0 for Monday … 6 for Sunday. The same local
+ * calendar day and the same Monday weekStartMonday() reads, so a day can never
+ * be the first of a week here and the last of one there. NaN for a non-date.
+ */
+export function weekdayIndex(date = new Date()) {
+  const n = dayNumberOf(date ?? new Date());
+  return Number.isFinite(n) ? n - mondayOf(n) : NaN;
+}
+
 /** Whole weeks from the anchor's week to `date`'s — negative before it; NaN for a non-date. */
 export function weeksSinceAnchor(date = new Date(), anchorMonday = ANCHOR_MONDAY) {
   // Both ends are Mondays, so the difference is an exact multiple of seven.
