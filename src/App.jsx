@@ -10,6 +10,28 @@ import { syncNow } from './services/sync.js';
 import { drainWidgetOps, updateWidget } from './services/widget.js';
 import { Icon } from './components/Icons.jsx';
 
+// Storage keys left behind by modules that no longer exist. Habits was removed
+// in 2026-10 (git history keeps it): sync stopped carrying `habits.items` the
+// moment it left COLLECTIONS, but the records were still on the device and
+// every backup would have carried them on. Cleared at start, defensively — only
+// a key that is actually there is touched, and a failure is swallowed, since
+// tidying must never stand between you and the app. Idempotent, so it simply
+// runs on every start instead of keeping a "done" flag: a backup restored from
+// before the removal is tidied the same way on the reload that follows it.
+export const RETIRED_KEYS = ['habits.items'];
+
+export async function retireOrphanedKeys(store = storage) {
+  let removed = 0;
+  try {
+    const present = new Set(await store.keys());
+    for (const key of RETIRED_KEYS) {
+      if (!present.has(key)) continue;
+      try { await store.remove(key); removed++; } catch { /* try again next start */ }
+    }
+  } catch { /* no key listing here — nothing to tidy */ }
+  return removed;
+}
+
 export default function App() {
   const [active, setActive] = useState(null);     // module id or null (dashboard)
   const [params, setParams] = useState(null);    // optional state to open a module at
@@ -20,6 +42,9 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [alarmState, setAlarmState] = useState('granted');
   const [dataVersion, setDataVersion] = useState(0);
+
+  // Hydration-time housekeeping: drop what removed modules left in storage.
+  useEffect(() => { retireOrphanedKeys(); }, []);
 
   // Theme: saved choice wins, otherwise follow the system. Applied as a data
   // attribute on <html> so all styling is a pure CSS concern.

@@ -14,7 +14,6 @@
 // Because every merge rule is order-independent and idempotent, running this at
 // any time — or twice — converges. Nothing tracks "what changed since when".
 import { mergeItems } from '../modules/planner/model.js';
-import { mergeHabit } from '../modules/habits/model.js';
 import { mergeEvents, mergeRuns } from '../modules/taskEvents/model.js';
 import { mergeCounters, mergeById, unionMap, purgeTombstones } from './merge.js';
 import { decryptJSON, deriveKey, encryptJSON, newSalt } from './crypto.js';
@@ -42,16 +41,6 @@ export const COLLECTIONS = [
     key: 'notes.items',
     empty: [],
     merge: (mine, theirs) => purgeTombstones(mergeById(mine, theirs))
-  },
-  {
-    key: 'habits.items',
-    empty: [],
-    // Per-habit last-write-wins, except check-ins, which are unioned. The
-    // planner's completions used to work this way and no longer do (they carry
-    // a timestamp per day); habits keep the union until the same treatment is
-    // worth it there, and pay the same price for it — an un-ticked day can be
-    // restored by the other device still holding the tick.
-    merge: (mine, theirs) => purgeTombstones(mergeById(mine, theirs, mergeHabit))
   },
   {
     key: 'taskEvents.items',
