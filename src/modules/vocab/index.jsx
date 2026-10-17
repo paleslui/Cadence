@@ -5,18 +5,27 @@
 // view of the whole bank. Seeing a word once teaches nothing; the study modes
 // are where it sticks.
 //
-// Two toggles on the Today tab decide what "a day" means — which language, and
-// how many of it (1–4) — and they decide it for the notification too, not just
-// for the screen: the alarm carries exactly the words the tab is showing.
+// Language Weeks decide WHICH language: every Monday-to-Sunday week belongs to
+// one, the four taking turns in an order you set (weeks.js — computed from the
+// date, nothing stored but an optional this-week-only override). The Today tab
+// decides HOW MANY of it (1–4). Both decide it for the notification and the
+// dashboard too, not just for the screen: wordsFor() below is the one source,
+// so the alarm, the dashboard and the tab always carry the same words.
 // The Arcade, Browse and Progress keep their own language and level filters;
-// these two are the daily reading, and only that.
+// this is the daily reading, and only that.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { makeId } from '../../services/scheduler.js';
 import { dateKey, dayNumber, pickWordsForDay } from './engine.js';
 import { LANGS, LABELS, allEntries, buildDeck, deckLabel } from './deck.js';
+import {
+  ANCHOR_MONDAY, DEFAULT_ORDER, effectiveLanguage, languageForWeek, normaliseOrder, overrideFor,
+  settleOverride, weekKey
+} from './weeks.js';
 import { countAtLevel } from './levels.js';
 import { dueWords } from './srs.js';
 import { Today } from './Today.jsx';
+import { Week } from './Week.jsx';
+import { WeekGlance } from './WeekGlance.jsx';
 import { Flashcards } from './Flashcards.jsx';
 import { Arcade } from './Arcade.jsx';
 import { Browse } from './Browse.jsx';
@@ -28,33 +37,85 @@ const ACCENT = '#5B84B1';            // the module's registry accent, reused inl
 
 const LEARNED = 'vocab.learned';     // { 'YYYY-MM-DD': true } — synced
 const STATS = 'vocab.stats';         // per-word counters and levels — synced
-const SETTINGS = 'vocab.settings';   // { notify, hour, scope, arcade, bests } — device-local
-const ALARMS = 'vocab.alarms';       // { ids, through } — device-local
+const SETTINGS = 'vocab.settings';   // { notify, hour, scope, count, order, weekOverride, arcade, bests } — device-local
+const ALARMS = 'vocab.alarms';       // { ids, through, basis } — device-local
 const HORIZON = 14;
 
 const MODES = [
   { id: 'today', label: 'Today' },
+  { id: 'week', label: 'Week' },
   { id: 'cards', label: 'Cards' },
   { id: 'arcade', label: 'Arcade' },
   { id: 'browse', label: 'Browse' },
   { id: 'progress', label: 'Progress' }
 ];
 
-// Device-local settings, with the two new knobs. Defaults reproduce the old
-// reading for a single language: German, four words.
-const DEFAULTS = { notify: false, hour: 20, scope: 'today', lang: 'de', count: 4 };
+// Device-local settings. `order` is the Language Weeks rotation (null: the
+// default); `weekOverride` — { weekKey, lang } — swaps one week's language and
+// lapses by itself when that week ends. Neither syncs: like the count and the
+// alarm hour, they belong to the device you read on. An older build's `lang`,
+// the one fixed language, is left where it lies and no longer read — the week
+// decides now.
+const DEFAULTS = { notify: false, hour: 20, scope: 'today', count: 4, order: null, weekOverride: null };
 export const COUNTS = [1, 2, 3, 4];
 
-// Both knobs are read through a guard rather than trusted: settings arrive from
+// The default rotation, restricted to the languages the bank actually has
+// (and any it has beyond them, appended) — the same list the default order is.
+export const ROTATION = normaliseOrder(DEFAULT_ORDER, LANGS);
+
+// Every knob is read through a guard rather than trusted: settings arrive from
 // storage, which an older build wrote and a hand-edited restore could too.
-const langOf = s => (LANGS.includes(s && s.lang) ? s.lang : DEFAULTS.lang);
 const countOf = s => {
   const n = Math.floor(Number(s && s.count));
   return COUNTS.includes(n) ? n : DEFAULTS.count;
 };
+export const orderOf = s => normaliseOrder(s && s.order, ROTATION);
 
-const wordsFor = (settings, d = new Date()) =>
-  pickWordsForDay(data, langOf(settings), dayNumber(d), countOf(settings));
+/** The language `d`'s week shows: its override if it has one, else the rotation's. */
+export const weekLangOf = (settings, d = new Date()) =>
+  effectiveLanguage(d, orderOf(settings), ANCHOR_MONDAY, settings && settings.weekOverride);
+
+/**
+ * THE words for a day — the Today tab, the dashboard, the planner's row and
+ * every queued alarm read them from here and nowhere else. Same selection as
+ * ever (engine.js, untouched): the calendar day picks the words, the week only
+ * picks the language they are drawn from.
+ */
+export const wordsFor = (settings, d = new Date()) =>
+  pickWordsForDay(data, weekLangOf(settings, d), dayNumber(d), countOf(settings));
+
+/** Everything the week's views show for the moment `now`, from one settings record. */
+export function weekView(settings, now = new Date()) {
+  const order = orderOf(settings);
+  const lang = weekLangOf(settings, now);
+  const scheduled = languageForWeek(now, order, ANCHOR_MONDAY);
+  return {
+    week: weekKey(now), order, lang, scheduled, overridden: lang !== scheduled,
+    count: countOf(settings), words: wordsFor(settings, now)
+  };
+}
+
+/**
+ * This week's language, picked by hand — on the Today tab or the dashboard,
+ * one rule for both. It patches only the override, for the week `now` is in
+ * (or clears it, when the pick is the rotation's own language), so on Monday
+ * the rotation carries on as if nothing happened; the order is never touched.
+ */
+export const weekPatch = (settings, lang, now = new Date()) =>
+  orderOf(settings).includes(lang)
+    ? { weekOverride: overrideFor(lang, now, orderOf(settings), ANCHOR_MONDAY) }
+    : {};
+
+/**
+ * A new rotation order, made whole — with this week's override settled
+ * against it: kept while it still swaps the week to something else, dropped
+ * when the new order hands the week that very language (or it has lapsed), so
+ * no pin is left behind that nothing on screen could show.
+ */
+export function orderPatch(settings, order, now = new Date()) {
+  const next = normaliseOrder(order, ROTATION);
+  return { order: next, weekOverride: settleOverride(settings && settings.weekOverride, now, next, ANCHOR_MONDAY) };
+}
 
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 
@@ -113,14 +174,43 @@ async function cancelAlarms(ctx) {
   await ctx.storage.set(ALARMS, { ids: [], through: null });
 }
 
+// What a queued window was built from, stored beside its ids. A window built
+// from anything else — another order, count, hour or this week's override, or
+// by an older build that knew none of them and queued its one fixed language —
+// is stale: its alarms would fire words the app no longer shows. Both the
+// Screen's top-up and `reconcile` below compare it and rebuild. The `w1` is
+// this payload's version; bump it if what an alarm says ever changes shape.
+export const alarmBasis = s =>
+  JSON.stringify(['w1', orderOf(s), (s && s.weekOverride) || null, countOf(s), Number(s && s.hour)]);
+
+// One rebuild at a time. Two at once — the dashboard's pick still running when
+// the Screen's top-up starts, say — would each cancel the ids the other had not
+// stored yet, and leave a whole window of alarms nothing tracks or cancels:
+// two notifications a day, one of them in last week's language. So every
+// caller queues behind the last; `inFlight` lets the background check stay
+// out of the way of one already coming.
+let rebuilds = Promise.resolve();
+let inFlight = 0;
+
 // Rolling window of exact alarms, each carrying that day's words. Android's
 // repeating alarms are inexact, and a word that arrives whenever is no use.
 //
-// The payload follows the toggles: exactly the `count` words in `lang` that the
-// Today tab shows for that day. Changing either knob rebuilds the window (see
-// saveSettings), because a queued alarm carries its text with it — leaving it
-// alone would deliver last week's answer to this week's question.
-async function scheduleAlarms(ctx, settings) {
+// The payload is wordsFor() for that day: the `count` words of that day's
+// WEEK language — this week's override for the days still in it, the
+// rotation's choice for every day after — exactly what the Today tab and the
+// dashboard show on that day. Changing the count, the order or this week's
+// language rebuilds the window (see saveSettings and the dashboard's picker),
+// because a queued alarm carries its text with it — leaving it alone would
+// deliver last week's answer to this week's question. An override running out
+// on Monday needs no rebuild: the days after it were computed without it.
+export function scheduleAlarms(ctx, settings) {
+  inFlight++;
+  const run = rebuilds.then(() => rebuildAlarms(ctx, settings));
+  rebuilds = run.then(() => {}, () => {}).then(() => { inFlight--; });
+  return run;
+}
+
+async function rebuildAlarms(ctx, settings) {
   await cancelAlarms(ctx);
   if (!settings.notify) return;
   if ((await ctx.scheduler.permission()) !== 'granted') {
@@ -128,7 +218,6 @@ async function scheduleAlarms(ctx, settings) {
   }
   const learned = (await ctx.storage.get(LEARNED, {})) || {};
   const count = countOf(settings);
-  const lang = langOf(settings);
   const ids = [];
   let through = null;
   for (let i = 0; i < HORIZON; i++) {
@@ -139,6 +228,7 @@ async function scheduleAlarms(ctx, settings) {
     at.setHours(settings.hour, 0, 0, 0);
     if (at <= new Date()) continue;
     const id = makeId('vocab');
+    const lang = weekLangOf(settings, day);
     const words = wordsFor(settings, day);
     const title = alarmTitle(count, lang);
     const body = alarmBody(words);
@@ -156,7 +246,7 @@ async function scheduleAlarms(ctx, settings) {
       break;
     }
   }
-  await ctx.storage.set(ALARMS, { ids, through });
+  await ctx.storage.set(ALARMS, { ids, through, basis: alarmBasis(settings) });
 }
 
 function Screen({ ctx }) {
@@ -168,9 +258,14 @@ function Screen({ ctx }) {
   const [busy, setBusy] = useState(false);
 
   const key = dateKey();
-  const lang = langOf(settings);
-  const count = countOf(settings);
-  const words = useMemo(() => wordsFor({ lang, count }), [lang, count]);
+  const { order, lang, scheduled, overridden, count } = weekView(settings);
+  // Keyed on what the words depend on — the day, its week's language, the
+  // count — rather than on the settings object, which changes identity
+  // whenever an unrelated knob (the deck scope) is saved: the deck below, and
+  // the Cards built from it, keep their identity. The day is in the key so a
+  // screen left open past midnight turns over with the dashboard (the skeleton
+  // re-renders on its clock tick) instead of holding yesterday's words.
+  const words = useMemo(() => wordsFor(settings), [key, lang, count]);
   const done = !!learned[key];
 
   useEffect(() => {
@@ -187,7 +282,9 @@ function Screen({ ctx }) {
     (async () => {
       const st = (await ctx.storage.get(ALARMS, {})) || {};
       const soon = dateKey(addDays(new Date(), 5));
-      if (!st.through || st.through < soon) await scheduleAlarms(ctx, settings);
+      if (!st.through || st.through < soon || st.basis !== alarmBasis(settings)) {
+        await scheduleAlarms(ctx, settings);
+      }
     })().catch(() => {});
   }, [ready, settings, ctx]);
 
@@ -225,20 +322,23 @@ function Screen({ ctx }) {
 
   // Only the settings that touch the OS are worth blocking the UI or re-pulling
   // the dashboard for. Which game you last played is saved just as durably, and
-  // silently. `lang` and `count` count as alarming ones: they change what the
-  // queued alarms should say, and an alarm's text travels with it.
+  // silently. The count, the rotation and this week's language count as
+  // alarming ones: they change what the queued alarms should say, and an
+  // alarm's text travels with it.
   async function saveSettings(patch) {
-    const alarming = 'notify' in patch || 'hour' in patch || 'lang' in patch || 'count' in patch;
+    const alarming = 'notify' in patch || 'hour' in patch || 'count' in patch
+      || 'order' in patch || 'weekOverride' in patch;
     if (alarming) setBusy(true);
     const next = { ...settings, ...patch };
     setSettings(next);
     await ctx.storage.set(SETTINGS, next);
     if (!alarming) return;
     // finally, not a straight line: `busy` now disables the language and count
-    // toggles as well as the notification controls, so a scheduling failure —
-    // a denied permission, an OS that refuses the alarm — would otherwise leave
-    // the whole tab's controls dead until the screen is reopened. The setting
-    // is already written either way; only the OS side can fail.
+    // toggles and the rotation as well as the notification controls, so a
+    // scheduling failure — a denied permission, an OS that refuses the alarm —
+    // would otherwise leave the whole tab's controls dead until the screen is
+    // reopened. The setting is already written either way; only the OS side
+    // can fail.
     try {
       await scheduleAlarms(ctx, next);
     } finally {
@@ -256,7 +356,7 @@ function Screen({ ctx }) {
 
   return (
     <div className="module">
-      <div className="tabs">
+      <div className="tabs lex-tabs">
         {MODES.map(m => (
           <button key={m.id} className={'tab' + (mode === m.id ? ' on' : '')}
             onClick={() => setMode(m.id)}>{m.label}</button>
@@ -289,10 +389,14 @@ function Screen({ ctx }) {
 
       {mode === 'today' && (
         <Today
-          words={words} lang={lang} count={count} done={done} streak={streak()}
+          words={words} lang={lang} scheduled={scheduled} overridden={overridden}
+          order={order} defaultOrder={ROTATION} count={count} done={done} streak={streak()}
           busy={busy} settings={settings} onToggleDone={toggleDone} onSettings={saveSettings}
+          onWeekLanguage={l => saveSettings(weekPatch(settings, l))}
+          onOrder={o => saveSettings(orderPatch(settings, o))}
         />
       )}
+      {mode === 'week' && <Week order={order} override={settings.weekOverride} />}
       {mode === 'cards' && (
         <Flashcards deck={deck} stats={stats} onStats={saveStats} onExit={() => setMode('today')} />
       )}
@@ -314,7 +418,7 @@ async function todayChecks(ctx) {
   const words = wordsFor(settings);
   const rows = [{
     id: 'vocab-daily',
-    label: `${words.length} ${LABELS[langOf(settings)]} word${words.length === 1 ? '' : 's'}: `
+    label: `${words.length} ${LABELS[weekLangOf(settings)]} word${words.length === 1 ? '' : 's'}: `
       + words.map(w => w.w).join(', '),
     done: !!learned[dateKey()],
     group: 'daily',
@@ -325,8 +429,9 @@ async function todayChecks(ctx) {
       if (map[key]) delete map[key]; else map[key] = true;
       await c.storage.set(LEARNED, map);
       // Re-read: this runs outside the screen, and the stored settings are the
-      // only place the language and count live. Handing over a reconstructed
-      // subset here is what would send the alarms out in the wrong language.
+      // only place the count, the rotation and this week's override live.
+      // Handing over a reconstructed subset here is what would send the alarms
+      // out in the wrong language.
       const st = (await c.storage.get(SETTINGS, {})) || {};
       if (st.notify) await scheduleAlarms(c, { ...DEFAULTS, ...st });
     }
@@ -346,6 +451,70 @@ async function todayChecks(ctx) {
     });
   }
   return rows;
+}
+
+// The dashboard's Language Weeks panel (the contract's `Glance`). It reads the
+// stored settings itself — again whenever the skeleton's data or refresh
+// moves — and derives everything else from the clock it is handed, so the
+// words turn over at midnight and the language on Monday without anything
+// being written. Picking a language goes through weekPatch(), the same rule
+// as the Today tab's chips, and rebuilds the alarm window like they do.
+function Glance({ ctx, now = new Date(), refreshKey }) {
+  const [settings, setSettings] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    ctx.storage.get(SETTINGS, {})
+      .then(s => { if (alive) setSettings({ ...DEFAULTS, ...(s || {}) }); })
+      .catch(() => { if (alive) setSettings({ ...DEFAULTS }); });
+    return () => { alive = false; };
+  }, [ctx, refreshKey]);
+
+  if (!settings) return <WeekGlance pending />;
+
+  async function pick(lang) {
+    setBusy(true);
+    try {
+      // From storage, not from the render: the Today tab may have written since.
+      const stored = { ...DEFAULTS, ...((await ctx.storage.get(SETTINGS, {})) || {}) };
+      const next = { ...stored, ...weekPatch(stored, lang, new Date()) };
+      await ctx.storage.set(SETTINGS, next);
+      setSettings(next);
+      if (next.notify) await scheduleAlarms(ctx, next);
+    } catch { /* the pick is stored or it isn't; the panel shows which */ }
+    finally {
+      setBusy(false);
+      ctx.refresh();
+    }
+  }
+
+  return (
+    <WeekGlance {...weekView(settings, now)} busy={busy}
+      onPick={pick} onOpen={() => ctx.navigate('vocab')} />
+  );
+}
+
+// The contract's `reconcile`, run at start, on every return to the foreground
+// and on the clock tick: keep the queued window honest without Lexicon being
+// opened. Two reads and a comparison when nothing is wrong. It rebuilds only a
+// window whose basis differs from the stored settings — in practice once, the
+// first time this build meets alarms an older one queued in its fixed language,
+// or after a rebuild that never finished — and only with notification
+// permission already granted: a background check never prompts. It resolves
+// false either way: the alarm book is this device's own and no view reads it,
+// so there is nothing to reload and nothing to sync.
+async function reconcile(ctx) {
+  const st = (await ctx.storage.get(SETTINGS, {})) || {};
+  if (!st.notify || inFlight) return false;
+  const settings = { ...DEFAULTS, ...st };
+  const book = (await ctx.storage.get(ALARMS, {})) || {};
+  if (book.basis === alarmBasis(settings)) return false;
+  try {
+    if ((await ctx.scheduler.permission()) !== 'granted') return false;
+  } catch { return false; }
+  await scheduleAlarms(ctx, settings);
+  return false;
 }
 
 async function summary(ctx) {
@@ -384,5 +553,7 @@ export default {
   offSpine: true,
   summary,
   todayChecks,
+  reconcile,
+  Glance,
   Screen
 };

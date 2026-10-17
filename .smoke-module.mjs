@@ -8,6 +8,7 @@ import { LABELS, LANGS, allEntries } from './src/modules/vocab/deck.js';
 import data from './src/modules/vocab/words.json';
 import { applyResult } from './src/modules/vocab/levels.js';
 import { dateKey } from './src/modules/vocab/engine.js';
+import { languageForWeek } from './src/modules/vocab/weeks.js';
 
 let failed = 0;
 const ok = (cond, name) => { if (!cond) { failed++; console.log('FAIL  ' + name); } else console.log('ok    ' + name); };
@@ -29,8 +30,10 @@ ok(vocab.title && vocab.tagline && vocab.accent && vocab.glyph, 'and its tile fi
   eq(checks[0].id, 'vocab-daily', 'with its stable id');
   eq(checks[0].group, 'daily', 'in the daily group');
   eq(checks[0].done, false, 'not done yet');
-  // one language now; with nothing saved, the defaults: four words of German
-  ok(checks[0].label.startsWith(`4 ${LABELS.de} words: `), `labelled with the day’s words (${checks[0].label})`);
+  // one language — this week's (Language Weeks); with nothing saved, the
+  // default rotation's language for the week, four words of it
+  const week = LABELS[languageForWeek(new Date())];
+  ok(checks[0].label.startsWith(`4 ${week} words: `), `labelled with the day’s words in this week’s ${week} (${checks[0].label})`);
   eq(checks[0].label.split(', ').length, 4, 'all four of them');
   ok(typeof checks[0].toggle === 'function', 'and tickable from elsewhere');
 

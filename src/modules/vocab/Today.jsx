@@ -1,4 +1,6 @@
-import { ACCENTS, LABELS, LANGS } from './deck.js';
+import { useEffect, useRef } from 'react';
+import { ACCENTS, LABELS } from './deck.js';
+import { Icon } from '../../components/Icons.jsx';
 
 const COUNTS = [1, 2, 3, 4];
 
@@ -26,27 +28,37 @@ function Card({ entry }) {
 
 // The two knobs that decide what a day is. They sit above the words because
 // they change them — and because they change the notification with them, which
-// is the half you can't see from here. Exactly one language is on: this is the
-// daily reading, not a filter, and the Arcade already answers "which languages"
-// its own way.
-function Toggles({ lang, count, busy, onSettings }) {
+// is the half you can't see from here.
+//
+// The language is the WEEK's now (Language Weeks): the rotation picks it, and
+// the chips here only swap it for this week — the same override the dashboard's
+// dropdown sets, one rule in both places. Choosing the rotation's own language
+// goes back to the rotation. Exactly one language is on: this is the daily
+// reading, not a filter, and the Arcade already answers "which languages" its
+// own way.
+function Toggles({ lang, scheduled, overridden, order, count, busy, onWeekLanguage, onSettings }) {
   return (
     <div className="lex-toggles" style={{ '--lang': ACCENTS[lang] }}>
       <div className="lex-toggle">
-        <span className="lex-toggle-label">Language</span>
+        <span className="lex-toggle-label">Week</span>
         <div className="chips">
-          {LANGS.map(l => (
+          {order.map(l => (
             <button
               key={l}
               className={'chip' + (l === lang ? ' on' : '')}
               style={{ '--chip': ACCENTS[l] }}
               disabled={busy}
               aria-pressed={l === lang}
-              onClick={() => l !== lang && onSettings({ lang: l })}
+              onClick={() => l !== lang && onWeekLanguage(l)}
             >{LABELS[l]}</button>
           ))}
         </div>
       </div>
+      {overridden && (
+        <p className="lex-toggle-note">
+          Just this week — the rotation had {LABELS[scheduled]}, and picks up again on Monday.
+        </p>
+      )}
       <div className="lex-toggle">
         <span className="lex-toggle-label">A day</span>
         <div className="chips lex-counts">
@@ -66,14 +78,93 @@ function Toggles({ lang, count, busy, onSettings }) {
   );
 }
 
-// Today's words, plus the two toggles and the daily notification. Kept separate
-// from the study modes: this is the passive half of the app, the one that shows
-// up whether or not you go looking for it.
-export function Today({ words, lang, count, done, streak, busy, settings, onToggleDone, onSettings }) {
+const moved = (order, i, by) => {
+  const next = [...order];
+  [next[i], next[i + by]] = [next[i + by], next[i]];
+  return next;
+};
+
+// The rotation, top to bottom: the order the weeks take their turns in. Moving
+// a language changes which week is whose from now on — this one included —
+// while the cycle keeps its anchor, so nothing else needs resetting.
+//
+// Focus follows the row. Rows are keyed by language, so a move makes React
+// carry the focused row's node to its new place, which blurs it; and a row
+// that reaches an end disables the button just pressed. So after every new
+// order the same language's button in the same direction takes focus again
+// (or its other one, at an end), and Reset hands it to the first row. The
+// buttons stay live while the alarms are rebuilt for the same reason — a
+// rebuild is queued behind the last one, so a quick second move is safe.
+function Rotation({ order, scheduled, defaultOrder, onOrder }) {
+  const isDefault = order.join() === defaultOrder.join();
+  const buttons = useRef({});
+  const refocus = useRef(null);
+  useEffect(() => {
+    const want = refocus.current;
+    if (!want) return;
+    refocus.current = null;
+    const el = buttons.current[want] || null;
+    const other = buttons.current[want.replace(/:(up|down)$/, (_, d) => (d === 'up' ? ':down' : ':up'))] || null;
+    (el && !el.disabled ? el : other)?.focus();
+  }, [order]);
+  const move = (l, i, by) => {
+    refocus.current = `${l}:${by < 0 ? 'up' : 'down'}`;
+    onOrder(moved(order, i, by));
+  };
+  return (
+    <section className="card lex-rotation">
+      <h3 className="card-h">Language weeks</h3>
+      <ol className="lex-rot">
+        {order.map((l, i) => (
+          <li key={l} className="lex-rot-row" style={{ '--chip': ACCENTS[l] }}>
+            <span className="lex-rot-n">{i + 1}</span>
+            <span className="lex-rot-swatch" aria-hidden="true" />
+            <span className="lex-rot-lang" lang={l}>{LABELS[l]}</span>
+            {l === scheduled && <span className="lex-rot-now">this week</span>}
+            <span className="lex-rot-moves">
+              <button
+                ref={el => { buttons.current[`${l}:up`] = el; }}
+                className="iconbtn lex-rot-move" disabled={i === 0}
+                aria-label={`Move ${LABELS[l]} earlier`}
+                onClick={() => move(l, i, -1)}
+              ><Icon name="up" size={16} /></button>
+              <button
+                ref={el => { buttons.current[`${l}:down`] = el; }}
+                className="iconbtn lex-rot-move" disabled={i === order.length - 1}
+                aria-label={`Move ${LABELS[l]} later`}
+                onClick={() => move(l, i, 1)}
+              ><Icon name="down" size={16} /></button>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="hint">
+        Every Monday the next language down the list takes over; after the last
+        comes the first again. A new order counts at once — this week included.
+      </p>
+      {!isDefault && (
+        <button className="btn tiny lex-rot-reset" onClick={() => { refocus.current = `${defaultOrder[0]}:down`; onOrder([...defaultOrder]); }}>
+          Reset to {defaultOrder.map(l => l.toUpperCase()).join(' → ')}
+        </button>
+      )}
+    </section>
+  );
+}
+
+// Today's words, plus the two toggles, the daily notification and the
+// rotation. Kept separate from the study modes: this is the passive half of the
+// app, the one that shows up whether or not you go looking for it.
+export function Today({
+  words, lang, scheduled, overridden = false, order, defaultOrder, count, done, streak, busy, settings,
+  onToggleDone, onSettings, onWeekLanguage, onOrder
+}) {
   const n = words.length;
   return (
     <>
-      <Toggles lang={lang} count={count} busy={busy} onSettings={onSettings} />
+      <Toggles
+        lang={lang} scheduled={scheduled} overridden={overridden} order={order} count={count}
+        busy={busy} onWeekLanguage={onWeekLanguage} onSettings={onSettings}
+      />
 
       <div className="lex-meta">
         <span>{new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}</span>
@@ -107,12 +198,16 @@ export function Today({ words, lang, count, done, streak, busy, settings, onTogg
           </select>
         </div>
         <p className="hint">
-          The notification carries the same {n === 1 ? 'word' : `${n} words`} in{' '}
-          {LABELS[lang]} that you see here, each with its meaning, so you can read{' '}
-          {n === 1 ? 'it' : 'them'} without opening the app. Days you’ve already marked
-          learned are skipped.
+          The notification carries the same {n === 1 ? 'word' : `${n} words`} you see
+          here, each with its meaning, so you can read {n === 1 ? 'it' : 'them'} without
+          opening the app — in {LABELS[lang]} this week, and every week after in that
+          week’s language. Days you’ve already marked learned are skipped.
         </p>
       </section>
+
+      {order && defaultOrder && (
+        <Rotation order={order} scheduled={scheduled} defaultOrder={defaultOrder} onOrder={onOrder} />
+      )}
     </>
   );
 }

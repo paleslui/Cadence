@@ -1,12 +1,12 @@
-// Dashboard.jsx — the home screen. Two things and no more: the day spine (from
-// the scheduler's pending triggers plus module timelines) and one tile per
-// registered module. It's generic: it iterates MODULES and never names a
-// specific one.
+// Dashboard.jsx — the home screen: the day spine (from the scheduler's pending
+// triggers plus module timelines), the glances modules offer (a small live
+// panel each — see `Glance` in the contract), and one tile per registered
+// module. It's generic: it iterates MODULES and never names a specific one.
 //
 // The daily checklist used to live here as well. It doesn't any more: the place
 // you decide what today holds is the planner, and the home screen is the clock
 // above the doors — where you are in the day, and which room to walk into.
-import { useEffect, useState } from 'react';
+import { Component, useEffect, useState } from 'react';
 import { MODULES } from '../modules/index.js';
 import { Icon } from './Icons.jsx';
 import { DaySpine } from './DaySpine.jsx';
@@ -17,6 +17,16 @@ import { getConfig, isConfigured } from '../services/sync.js';
 // the spine with `offSpine` (see the contract in modules/index.js). Read once:
 // the registry is static for the life of the app.
 const OFF_SPINE = new Set(MODULES.filter(m => m.offSpine).map(m => m.id));
+const GLANCES = MODULES.filter(m => m.Glance);
+
+// A Glance is a module's own code running inside the home screen. If it throws
+// while rendering, it disappears rather than taking the dashboard with it —
+// the same promise the hooks get from their try/catch below.
+class Contained extends Component {
+  constructor(props) { super(props); this.state = { failed: false }; }
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() { return this.state.failed ? null : this.props.children; }
+}
 
 // One prompt and its one button. Its own component so the strip can be
 // rendered — and checked — without the dashboard's data loading around it.
@@ -155,6 +165,12 @@ export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme
         <div className="eyebrow">Today</div>
         <DaySpine now={now} upcoming={scheduled} />
       </section>
+
+      {GLANCES.map(m => (
+        <Contained key={m.id}>
+          <m.Glance ctx={ctx} now={now} refreshKey={refreshKey} />
+        </Contained>
+      ))}
 
       <section>
         <div className="eyebrow">Modules</div>
