@@ -13,7 +13,14 @@
 // so the alarm, the dashboard and the tab always carry the same words.
 // The Arcade, Browse and Progress keep their own language and level filters;
 // this is the daily reading, and only that.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+//
+// And WHAT TO WRITE: each weekday has its writing topic (topics.js — Monday
+// the report … Sunday the reflection, fixed to the day), shown in the week's
+// language unless you have rewritten that day, in which case your text shows,
+// word for word, every week. topicFor() is its one source, as wordsFor() is
+// the words': the week's language, the day's words and the day's topic are
+// the whole fifteen-minute brief, on the dashboard and on Today alike.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { makeId } from '../../services/scheduler.js';
 import { dateKey, dayNumber, pickWordsForDay } from './engine.js';
 import { LANGS, LABELS, allEntries, buildDeck, deckLabel } from './deck.js';
@@ -21,6 +28,7 @@ import {
   ANCHOR_MONDAY, DEFAULT_ORDER, effectiveLanguage, languageForWeek, normaliseOrder, overrideFor,
   settleOverride, weekKey
 } from './weeks.js';
+import { DEFAULT_TOPICS, normaliseOverrides, topicForDay, weekdayIndex } from './topics.js';
 import { countAtLevel } from './levels.js';
 import { dueWords } from './srs.js';
 import { Today } from './Today.jsx';
@@ -37,7 +45,7 @@ const ACCENT = '#5B84B1';            // the module's registry accent, reused inl
 
 const LEARNED = 'vocab.learned';     // { 'YYYY-MM-DD': true } — synced
 const STATS = 'vocab.stats';         // per-word counters and levels — synced
-const SETTINGS = 'vocab.settings';   // { notify, hour, scope, count, order, weekOverride, arcade, bests } — device-local
+const SETTINGS = 'vocab.settings';   // { notify, hour, scope, count, order, weekOverride, topicOverrides, arcade, bests } — device-local
 const ALARMS = 'vocab.alarms';       // { ids, through, basis } — device-local
 const HORIZON = 14;
 
@@ -55,8 +63,10 @@ const MODES = [
 // lapses by itself when that week ends. Neither syncs: like the count and the
 // alarm hour, they belong to the device you read on. An older build's `lang`,
 // the one fixed language, is left where it lies and no longer read — the week
-// decides now.
-const DEFAULTS = { notify: false, hour: 20, scope: 'today', count: 4, order: null, weekOverride: null };
+// decides now. `topicOverrides` — { 0..6: text }, Monday 0 — are your own
+// writing topics for those weekdays (null: every day its default); device-local
+// as well, and they touch no alarm: the notification carries the words only.
+const DEFAULTS = { notify: false, hour: 20, scope: 'today', count: 4, order: null, weekOverride: null, topicOverrides: null };
 export const COUNTS = [1, 2, 3, 4];
 
 // The default rotation, restricted to the languages the bank actually has
@@ -84,14 +94,28 @@ export const weekLangOf = (settings, d = new Date()) =>
 export const wordsFor = (settings, d = new Date()) =>
   pickWordsForDay(data, weekLangOf(settings, d), dayNumber(d), countOf(settings));
 
+/** Your rewritten topics, { 0..6: text }, read through the guard like every other knob. */
+export const topicOverridesOf = s => normaliseOverrides(s && s.topicOverrides);
+
+/**
+ * THE writing topic for a day — the dashboard and the Today tab read it from
+ * here. The weekday picks the topic, the week picks its language (the same
+ * weekLangOf the words are drawn in); a day you rewrote shows your text as
+ * written, whatever the week's language.
+ */
+export const topicFor = (settings, d = new Date()) =>
+  topicForDay(d, weekLangOf(settings, d), DEFAULT_TOPICS, topicOverridesOf(settings));
+
 /** Everything the week's views show for the moment `now`, from one settings record. */
 export function weekView(settings, now = new Date()) {
   const order = orderOf(settings);
   const lang = weekLangOf(settings, now);
   const scheduled = languageForWeek(now, order, ANCHOR_MONDAY);
+  const weekday = weekdayIndex(now);
   return {
     week: weekKey(now), order, lang, scheduled, overridden: lang !== scheduled,
-    count: countOf(settings), words: wordsFor(settings, now)
+    count: countOf(settings), words: wordsFor(settings, now),
+    weekday, topic: topicFor(settings, now), topicOwn: !!topicOverridesOf(settings)[weekday]
   };
 }
 
@@ -183,6 +207,15 @@ async function cancelAlarms(ctx) {
 export const alarmBasis = s =>
   JSON.stringify(['w1', orderOf(s), (s && s.weekOverride) || null, countOf(s), Number(s && s.hour)]);
 
+/**
+ * What the Screen's top-up has to look again for: notifications on or off,
+ * the basis, and the day (a screen left open still tops up once a day). Not
+ * the settings object itself — a topic is saved on every keystroke, and a
+ * check keyed on the object's identity would read the alarm book, and with
+ * permission missing ask for it again, once per letter typed.
+ */
+export const alarmTopUpKey = (s, day = dateKey()) => JSON.stringify([!!(s && s.notify), alarmBasis(s), day]);
+
 // One rebuild at a time. Two at once — the dashboard's pick still running when
 // the Screen's top-up starts, say — would each cancel the ids the other had not
 // stored yet, and leave a whole window of alarms nothing tracks or cancels:
@@ -267,7 +300,7 @@ function Screen({ ctx }) {
   const [busy, setBusy] = useState(false);
 
   const key = dateKey();
-  const { order, lang, scheduled, overridden, count } = weekView(settings);
+  const { order, lang, scheduled, overridden, count, weekday, topic, topicOwn } = weekView(settings);
   // Keyed on what the words depend on — the day, its week's language, the
   // count — rather than on the settings object, which changes identity
   // whenever an unrelated knob (the deck scope) is saved: the deck below, and
@@ -286,8 +319,16 @@ function Screen({ ctx }) {
     })();
   }, [ctx]);
 
+  // Keyed on what the alarms depend on (alarmTopUpKey), not on the settings
+  // object: the settings the check runs with are this render's, and they agree
+  // with that key on everything an alarm says. And not for a key saveSettings
+  // has just rebuilt for itself (`builtFor`): its read of the book would race
+  // that rebuild, find it stale and queue a second one — with permission
+  // declined, a second prompt straight after the first.
+  const topUp = alarmTopUpKey(settings, key);
+  const builtFor = useRef(null);
   useEffect(() => {
-    if (!ready || !settings.notify) return;
+    if (!ready || !settings.notify || topUp === builtFor.current) return;
     (async () => {
       const st = (await ctx.storage.get(ALARMS, {})) || {};
       const soon = dateKey(addDays(new Date(), 5));
@@ -295,7 +336,7 @@ function Screen({ ctx }) {
         await scheduleAlarms(ctx, settings);
       }
     })().catch(() => {});
-  }, [ready, settings, ctx]);
+  }, [ready, topUp, ctx]);
 
   const streak = useCallback(() => {
     let n = 0;
@@ -333,12 +374,17 @@ function Screen({ ctx }) {
   // the dashboard for. Which game you last played is saved just as durably, and
   // silently. The count, the rotation and this week's language count as
   // alarming ones: they change what the queued alarms should say, and an
-  // alarm's text travels with it.
+  // alarm's text travels with it. Your writing topics do not — the alarm
+  // carries the words only — so a topic is saved as you type, quietly, like a
+  // note.
   async function saveSettings(patch) {
     const alarming = 'notify' in patch || 'hour' in patch || 'count' in patch
       || 'order' in patch || 'weekOverride' in patch;
-    if (alarming) setBusy(true);
     const next = { ...settings, ...patch };
+    if (alarming) {
+      setBusy(true);
+      builtFor.current = alarmTopUpKey(next, key);   // the top-up leaves this one to us
+    }
     setSettings(next);
     await ctx.storage.set(SETTINGS, next);
     if (!alarming) return;
@@ -403,6 +449,8 @@ function Screen({ ctx }) {
           busy={busy} settings={settings} onToggleDone={toggleDone} onSettings={saveSettings}
           onWeekLanguage={l => saveSettings(weekPatch(settings, l))}
           onOrder={o => saveSettings(orderPatch(settings, o))}
+          weekday={weekday} topic={topic} topicOwn={topicOwn} topicOverrides={topicOverridesOf(settings)}
+          onTopics={o => saveSettings({ topicOverrides: o })}
         />
       )}
       {mode === 'week' && <Week order={order} override={settings.weekOverride} />}
@@ -465,8 +513,8 @@ async function todayChecks(ctx) {
 // The dashboard's Language Weeks panel (the contract's `Glance`). It reads the
 // stored settings itself — again whenever the skeleton's data or refresh
 // moves — and derives everything else from the clock it is handed, so the
-// words turn over at midnight and the language on Monday without anything
-// being written. Picking a language goes through weekPatch(), the same rule
+// words and the writing topic turn over at midnight and the language on
+// Monday without anything being written. Picking a language goes through weekPatch(), the same rule
 // as the Today tab's chips, and rebuilds the alarm window like they do.
 function Glance({ ctx, now = new Date(), refreshKey }) {
   const [settings, setSettings] = useState(null);

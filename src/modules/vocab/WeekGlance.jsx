@@ -2,8 +2,9 @@ import { useRef, useState } from 'react';
 import { ACCENTS, LABELS } from './deck.js';
 
 // The dashboard's Language Weeks panel: whose week it is, today's words in
-// that language, and the one decision it offers — a different language, for
-// this week only. Presentational: the loader in index.jsx reads the settings
+// that language, today's writing topic under them, and the one decision it
+// offers — a different language, for this week only. Language, words and
+// topic together are the day's fifteen-minute brief. Presentational: the loader in index.jsx reads the settings
 // and hands over what to show, so this paints real content on its first render
 // and can be checked as markup. `pending` is the loader still reading: the
 // panel's frame without its contents, so the tiles below don't jump.
@@ -14,9 +15,15 @@ import { ACCENTS, LABELS } from './deck.js';
 // week; the rotation itself is never touched. While a pick is being saved the
 // options are disabled but the trigger is not: focus goes back to it after a
 // pick, and a disabled button would drop it on the floor.
+//
+// The topic is a quiet line in the week's colour, part of the same button as
+// the words: tapping either opens Lexicon, where Today shows it large. It reads
+// in the week's language — unless it is your own (`topicOwn`), which is shown
+// as you wrote it and tagged lang="" (unknown): left untagged it would inherit
+// the page's English and be read aloud as English whatever it is written in.
 export function WeekGlance({
   pending = false, week = '', lang, scheduled, overridden = false, order = [], words = [],
-  busy = false, initialOpen = false, onPick, onOpen
+  topic = '', topicOwn = false, busy = false, initialOpen = false, onPick, onOpen
 }) {
   const [open, setOpen] = useState(() => !!initialOpen);
   const trigger = useRef(null);
@@ -90,6 +97,12 @@ export function WeekGlance({
               <span className="glance-def" lang={lang}>{w.def}</span>
             </span>
           ))}
+          {topic && (
+            <span className="glance-topic">
+              <span className="glance-topic-label">Today’s topic</span>
+              <span className="glance-topic-text" lang={topicOwn ? '' : lang}>{topic}</span>
+            </span>
+          )}
           <span className="sr-only"> — open Lexicon</span>
         </button>
       </div>

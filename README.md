@@ -198,7 +198,8 @@ are later work.
 ### Lexicon (vocab)
 
 Advanced words a day in **one** language, each glossed in the other three. Six
-tabs: **Today** (the day's words, the daily notification and the rotation),
+tabs: **Today** (the day's writing topic and words, the daily notification, the
+rotation and the topics),
 **Week** (whose week it is), **Cards** (flashcards), **Arcade**, **Browse** (the
 whole bank, searchable), and **Progress** (the level distribution, a
 studied-days grid, and a per-language breakdown — pure aggregation in
@@ -226,8 +227,28 @@ local Monday midnight like the words turn over at your local midnight.
 - **The Week tab** only shows: this week's language large in its own colour
   (with a note when it was swapped), and the next three weeks of the rotation.
 
-**How many** is Today's other toggle, 1–4 words. Order, override and count live
-in `vocab.settings`, device-local like the notification hour — not synced, so
+**Writing topics** decide *what to write*. Each weekday has one — Monday a
+report, Tuesday a story, Wednesday an argument, Thursday a description, Friday
+an opinion, Saturday a message, Sunday a reflection — fixed to the day, never
+rotating (`topics.js`, pure; the weekday is `weekdayIndex()` in `weeks.js`, the
+same local day and Monday the weeks turn over on). Every default exists in all
+four languages and is shown in the **week's** language, swap included, so the
+week's language, the day's words and the day's topic make the whole
+fifteen-minute brief. The dashboard's glance carries the topic as a small line
+under the words; Today opens with it.
+
+- **Your own.** Under the rotation in the *Language weeks* card, seven fields —
+  Monday to Sunday — show each default in English. Change one and that day is
+  yours: your text, exactly as written, in every week whatever its language
+  (it is never translated). Empty a field, or leave the English as it was, and
+  the day keeps its default. Saved as you type, in `vocab.settings`
+  (`topicOverrides`, `{ 0..6: text }`, Monday 0) — device-local, not synced.
+- `topicFor()` in `vocab/index.jsx` is the one source for the dashboard and
+  Today, as `wordsFor()` is the words'. The topics touch no alarm: the
+  notification still carries the words only.
+
+**How many** is Today's other toggle, 1–4 words. Order, override, count and your
+topics live in `vocab.settings`, device-local like the notification hour — not synced, so
 another device keeps its own order and its own swap (the rotation itself,
 being computed, agrees everywhere with the same order). An older build's fixed
 `lang` is simply no longer read.
