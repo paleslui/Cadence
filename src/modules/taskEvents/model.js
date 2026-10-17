@@ -205,8 +205,8 @@ export function dayKeyIn(tz, at) {
 //     month — 28, 29, 30 or 31, whichever the month has (built as day 0 of the
 //     next month, so February and leap years need no table).
 //   · week → weeks start on MONDAY, as everywhere else in this app (the
-//     calendar grid, the planner's Progress, the habits' week). anchor 'start'
-//     → Monday; anchor 'end' → Sunday, the last day of that same week.
+//     calendar grid, the planner's Progress). anchor 'start' → Monday;
+//     anchor 'end' → Sunday, the last day of that same week.
 //   · day → the day itself; `anchor` means nothing and is ignored.
 //
 // `startsOn` (an addition to the brief, and a necessary one) fixes the PHASE of

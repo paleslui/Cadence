@@ -34,11 +34,11 @@ export function mergeById(mine, theirs, resolve = lwwRecord) {
 // Deleting a key on one device is simply undone by the other still holding it.
 // The planner's completions learned that the hard way — un-ticking a task was
 // permanently impossible — and now carry a timestamp per day instead
-// (planner/model.js, mergeCompletions). The two maps still unioned here,
-// `vocab.learned` and habits' check-ins, are both un-tickable in the UI and so
-// carry the same latent bug; it just bites far more rarely, one tick a day on
-// the device in your hand. Anything new that a user can un-set wants the
-// planner's treatment, not this.
+// (planner/model.js, mergeCompletions). The one map still unioned here,
+// `vocab.learned`, is un-tickable in the UI and so carries the same latent
+// bug; it just bites far more rarely, one tick a day on the device in your
+// hand. Anything new that a user can un-set wants the planner's treatment,
+// not this.
 export function unionMap(a, b) {
   return { ...(a || {}), ...(b || {}) };
 }
