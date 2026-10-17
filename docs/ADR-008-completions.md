@@ -81,6 +81,10 @@ by the other. That is now a known limitation rather than a considered trade, and
 this ADR is the pattern to copy if it ever bites: it is one map, one timestamp,
 and one merge function each.
 
+*Note, 2026-10:* the Habits module has since been removed, collection and all
+(see README, *Habits — removed*), so `vocab.learned` is the one map still
+unioned.
+
 Two costs, both accepted and both bounded:
 
 - **Old builds misread the new shape.** `{ done: false, at }` is a truthy object

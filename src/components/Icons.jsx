@@ -28,8 +28,6 @@ export function Icon({ name, size = 22 }) {
       return <svg {...common}><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>;
     case 'clock':
       return <svg {...common}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>;
-    case 'cycle':
-      return <svg {...common}><path d="M21 3v6h-6" /><path d="M3 12a9 9 0 0 1 15.5-6.2L21 9" /><path d="M3 21v-6h6" /><path d="M21 12a9 9 0 0 1-15.5 6.2L3 15" /></svg>;
     case 'plus':
       return <svg {...common}><path d="M12 5v14M5 12h14" /></svg>;
     case 'pin':

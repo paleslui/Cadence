@@ -18,3 +18,10 @@ export const LocalNotifications = {
   async getPending() { return { notifications: [] }; }
 };
 export const Capacitor = { isNativePlatform: () => false };
+// services/widget.js registers its native plugin at import; anything that pulls
+// in App.jsx needs these too (and backup.js the filesystem/share ones).
+export function registerPlugin() { return new Proxy({}, { get: () => async () => ({}) }); }
+export const Filesystem = {};
+export const Directory = {};
+export const Encoding = {};
+export const Share = {};

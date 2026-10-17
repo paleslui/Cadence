@@ -26,7 +26,15 @@ Three **scoped accents** are assigned inline from JS and consumed by CSS:
 - `--accent` — the current module's colour (tiles, row edges, headers).
 - `--chip` — an area/priority colour on chips and area tabs.
 - `--lang` — the Arcade's language tint; set once on `.arcade`, every game
-  surface mixes from it.
+  surface mixes from it. Lexicon's Today toggles reuse it for the count chips.
+
+A language's own colour (`ACCENTS` in `vocab/deck.js`) reaches CSS through
+these: `--accent` on a surface that belongs to one language (a word card, the
+dashboard's week glance, the Week tab), `--chip` on one choice among several (a
+language chip, a dropdown option, a rotation row), and `--lang` where a whole
+group takes the current language's tint (the Arcade, the count chips). In a list a
+language is marked by a **swatch** — its colour as a 9–10px dot — and, on paper,
+that dot darkens like any accent used as a fill.
 
 **Light theme rule:** any accent used *as text or a solid fill* must be
 darkened with `color-mix(in srgb, <accent> ~70%, #241f18)` to hold contrast on
@@ -143,6 +151,7 @@ All in `styles.css` under PRIMITIVES; every screen builds from these.
 | `.sheet-*` | the bottom action sheet (via `ActionSheet.jsx`) |
 | `.alert-strip` (+ `.cal-now`) | one-decision prompt with a single `.btn.tiny`, in the module's accent; the Calendar's line about what its task events are doing now is one. The words wrap before the button gives way |
 | `.statusline` / `.hint` / `.empty` / `.badge` | status prose |
+| `.sr-only` | read aloud, never painted — a control's purpose where its visible text is the content it opens |
 | `.empty-state` | the considered nothing: dashed card for feeds with no rows |
 | `.stack` | vertical card rhythm (Settings and friends), 14px gap |
 | `.stats` / `.stat` | a row of headline figures — mono label over mono number |
@@ -172,6 +181,10 @@ Not primitives, but shared enough to know by name:
 | `.cal-run` (+ `.is-ahead/waiting/running/ended/skipped`) | a run in the Week and the agenda — its own row beside the dated tasks: the clock column holds its start (its announcement while it hasn't started, `…` when it carries over from an earlier day), a mono kind word sits where a task's priority would. Ahead and skipped have no surface, only an outline; waiting and running take the state washes |
 | `.cal-ring` | a run in a month cell: a hollow ring where a task is a dot, so the two never read as one |
 | `.note-card` / `.note-sheet` | a note on the board, and the same note open — both washed in the note's own colour (≤11%) so what you edit looks like what you tapped |
+| `.week-glance` / `.glance-*` | Lexicon's panel on the dashboard: a card (accent edge, the dark gradient, the paper lift in light) with this week's language as its title. The title is the trigger of an **in-flow dropdown** — `.glance-menu` opens below it in the page, not floating over it, so nothing is positioned or clipped and every option is a full-width target; the trigger carries `.is-open`, the options are buttons with `aria-pressed` and a 10% wash when on, Escape closes and hands focus back. `.is-pending` is the frame while it loads, held at the default four-word height so the tiles don't jump |
+| `.lex-week-*` | the Week tab: this week's language at display size (`clamp(34px, 10vw, 44px)`, local like the word cards), and the next weeks as quiet rows with a swatch. Nothing on it is pressable |
+| `.lex-rot-*` | the rotation card on Today: one row per language, the order it takes its weeks in, moved with up/down `.iconbtn`s (36px) — buttons rather than dragging, for a thumb and a keyboard alike |
+| `.tabs.lex-tabs` | Lexicon's six-tab bar: tabs sized to their words instead of split evenly, so the longest label still fits at 360px; narrower than that the row scrolls rather than clipping a label |
 
 ## Adding a surface
 
