@@ -1,0 +1,36 @@
+{
+  "permissions": {
+    "allow": [
+      "Edit",
+      "Write",
+      "Read",
+      "Glob",
+      "Grep",
+      "Bash(npm run build:*)",
+      "Bash(node:*)",
+      "Bash(node_modules/.bin/esbuild:*)",
+      "Bash(npx esbuild:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git status:*)",
+      "Bash(git log:*)",
+      "Bash(git diff:*)",
+      "Bash(git show:*)",
+      "Bash(git branch:*)",
+      "Bash(ls:*)",
+      "Bash(cat:*)",
+      "Bash(grep:*)",
+      "Bash(mkdir:*)",
+      "Bash(cd android && ./gradlew :app:compileDebugJavaWithJavac:*)",
+      "Bash(./gradlew :app:compileDebugJavaWithJavac:*)"
+    ],
+    "deny": [
+      "Bash(git push:*)",
+      "Bash(npm run release:*)",
+      "Bash(git remote:*)",
+      "Bash(rm -rf:*)",
+      "Read(./server/config.php)",
+      "Read(./android/keystore.properties)"
+    ]
+  }
+}
