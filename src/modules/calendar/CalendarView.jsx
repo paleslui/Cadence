@@ -5,16 +5,19 @@
 // ready-made) and never touches storage, which is what lets the whole surface
 // be rendered and checked without a device.
 //
-// Month is the shape of the weeks: one dot per still-open entry in its area's
-// colour, so where the work sits reads before a single word does. Week is the
-// same seven days spelled out. Under both sits the selected day's agenda — the
-// question a calendar is actually opened to answer.
+// Month is the shape of the weeks: one dot per still-open task in its area's
+// colour, a square per calendar entry, a ring per task-event run — so where
+// the work sits reads before a single word does. Week is the same seven days
+// spelled out. Under both sits the selected day's agenda — the question a
+// calendar is actually opened to answer — as one timeline of all three.
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../../components/Icons.jsx';
 import {
   accentFor, addDays, areaOf, dateKey, dayLabel, fromKey, isDone, subLabel
 } from '../planner/model.js';
-import { dayAgenda, monthCells, monthLoad, weekCells, weekRange } from './month.js';
+import { cellMarks, dayAgenda, dayOrder, monthCells, monthLoad, weekCells, weekRange } from './month.js';
+import { entriesByDay } from './entries.js';
+import { EntryRow } from './EntryRow.jsx';
 import { runsIndex } from '../taskEvents/history.js';
 import { RunEntry } from '../taskEvents/RunEntry.jsx';
 import { titleFor } from '../taskEvents/labels.js';
@@ -70,9 +73,14 @@ function Entry({ item, planKey, onOpen }) {
 // week and the agenda, each saying what happened and, if it ended, how.
 // `tab` may be an id or { id } — a fresh object asks again for a tab that is
 // already open, which is how a run row reopens the Events tab on its event.
+//
+// `entries` are the calendar's own (live) entries — events and notes, its
+// first records of its own (./entries.js): a square in the month, their own
+// row in the week and the agenda, in the day's one timeline with the tasks and
+// the runs.
 export function CalendarView({
   items, day = null, todayKey = dateKey(), initialView = 'month', onPlanDay, eventsTab = null, tab = null,
-  eventsNow = null, runs = [], events = [], now = new Date(), onOpenEvent = null
+  eventsNow = null, runs = [], events = [], now = new Date(), onOpenEvent = null, entries = []
 }) {
   const views = eventsTab ? [...VIEWS, { id: 'events', label: 'Events' }] : VIEWS;
   const tabId = t => (t && typeof t === 'object' ? t.id : t);
@@ -111,11 +119,19 @@ export function CalendarView({
   // selected day's agenda.
   // One index of the runs over every day on show — the grid, the week, the
   // selected day — built once per tick rather than scanned per cell.
-  const runsOn = useMemo(() => {
+  const span = useMemo(() => {
     const keys = [cells[0].key, cells[cells.length - 1].key, week[0].key, week[6].key, selected].sort();
-    const index = runsIndex(runs, keys[0], keys[keys.length - 1], now);
+    return [keys[0], keys[keys.length - 1]];
+  }, [cells, week, selected]);
+  const runsOn = useMemo(() => {
+    const index = runsIndex(runs, span[0], span[1], now);
     return key => index.get(key) || [];
-  }, [runs, now, cells, week, selected]);
+  }, [runs, now, span]);
+  // the calendar's own entries, by day, over the same days
+  const entriesOn = useMemo(() => {
+    const index = entriesByDay(entries, span[0], span[1]);
+    return key => index.get(key) || [];
+  }, [entries, span]);
   const live = useMemo(() => new Set((events || []).filter(e => e && !e.deleted).map(e => e.id)), [events]);
   // A row opens its event in the Events tab. One whose event is gone opens the
   // tab's Now while it still needs an end, and is plain history once it has one.
@@ -131,21 +147,26 @@ export function CalendarView({
     );
   };
   const agendaRuns = runsOn(selected);
+  const agendaDated = agenda.entries.length + entriesOn(selected).length;
   // the runs this month saw happen, for the line under its name (one spanning
   // several days counts once; ones ahead, waiting or skipped never ran)
   const monthRuns = useMemo(() => new Set(cells.filter(c => !c.outside)
     .flatMap(c => runsOn(c.key).filter(e => e.kind === 'running' || e.kind === 'ended').map(e => e.run.id))).size,
   [cells, runsOn]);
-  // A week day is one timeline: tasks and runs by the clock, a run carried in
-  // from the day before first, untimed tasks last.
-  const minutesOf = hhmm => { const [h, m] = (hhmm || '').split(':').map(Number); return h * 60 + m; };
-  const dayList = (d, entries) => [
-    ...entries.map(it => ({ at: it.start ? minutesOf(it.start) : 24 * 60, node: <Entry key={it.id} item={it} planKey={d.key} onOpen={() => onPlanDay(d.key)} /> })),
-    ...runsOn(d.key).map(e => {
-      const t = new Date(e.from);
-      return { at: e.continues || e.carried ? -1 : t.getHours() * 60 + t.getMinutes(), node: runRow(e, d.key) };
-    })
-  ].sort((a, b) => a.at - b.at).map(x => x.node);
+  // A day is one timeline (month.js, dayOrder): the calendar's entries without
+  // a clock first, a run carried in from the day before, then entries, tasks
+  // and runs by the clock, untimed tasks last.
+  const dayList = (key, tasks) => dayOrder({ entries: entriesOn(key), tasks, runs: runsOn(key) }).map(x => (
+    x.type === 'entry' ? <EntryRow key={'e' + x.value.id} entry={x.value} />
+      : x.type === 'task' ? <Entry key={x.value.id} item={x.value} planKey={key} onOpen={() => onPlanDay(key)} />
+        : runRow(x.value, key)
+  ));
+  // the month's own entries, for the line under its name
+  const monthEntries = useMemo(() => cells.filter(c => !c.outside).reduce((n, c) => n + entriesOn(c.key).length, 0),
+    [cells, entriesOn]);
+  const monthDays = useMemo(() => cells.filter(c => !c.outside && (c.total || entriesOn(c.key).length)).length,
+    [cells, entriesOn]);
+  const dated = load.entries + monthEntries;
 
   const range = weekRange(selected);
   const thisWeek = range.startKey === weekRange(todayKey).startKey;
@@ -219,11 +240,12 @@ export function CalendarView({
           <div className="cal-sub">
             {view === 'week'
               ? `${shortDate(range.startKey)} – ${shortDate(range.endKey)}`
-              : (load.entries === 0
+              : (dated === 0
                 ? (monthRuns ? '' : 'nothing dated')
-                : `${load.entries} on ${load.days} day${load.days === 1 ? '' : 's'}`
-                  + (load.open ? ` · ${load.open} open` : ' · all done'))
-                + (monthRuns ? `${load.entries ? ' · ' : ''}${monthRuns} run${monthRuns === 1 ? '' : 's'}` : '')}
+                : `${dated} on ${monthDays} day${monthDays === 1 ? '' : 's'}`
+                  // open / done is the tasks' to say: an event is not "done"
+                  + (load.entries ? (load.open ? ` · ${load.open} open` : ' · all done') : ''))
+                + (monthRuns ? `${dated ? ' · ' : ''}${monthRuns} run${monthRuns === 1 ? '' : 's'}` : '')}
           </div>
         </div>
         <button className="iconbtn"
@@ -245,34 +267,37 @@ export function CalendarView({
           {WEEKDAYS.map(w => <div key={w} className="cal-wd">{w}</div>)}
           {cells.map(c => {
             const ran = runsOn(c.key).length;
-            // a dot per task, a ring per run — and four marks in all is what a
-            // cell holds: with runs on the day, at most three dots, so a ring
-            // always shows; whatever doesn't fit is counted in "+n"
-            const dots = ran ? c.dots.slice(0, 3) : c.dots;
-            const rings = Math.min(ran, 4 - dots.length);
-            const more = c.more + (c.dots.length - dots.length) + (ran - rings);
+            const own = entriesOn(c.key);
+            const total = c.total + own.length;
+            // a square per entry, a dot per open task, a ring per run — four
+            // marks in all, every kind the day holds getting at least one;
+            // whatever doesn't fit is counted in "+n" (month.js, cellMarks)
+            const marks = cellMarks({ dots: c.dots, dotTotal: c.open, squares: own.length, rings: ran });
             return (
               <button
                 key={c.key}
                 className={
-                  'cal-day' + (c.outside ? ' out' : '') + (c.total || ran ? ' has' : '') +
+                  'cal-day' + (c.outside ? ' out' : '') + (total || ran ? ' has' : '') +
                   (c.planned ? ' planned' : '') + (c.key === selected ? ' sel' : '') +
                   (c.today ? ' today' : '')
                 }
                 onClick={() => choose(c.key)}
-                aria-label={`${c.key}: ${c.total} ${c.total === 1 ? 'entry' : 'entries'}`
+                aria-label={`${c.key}: ${total} ${total === 1 ? 'entry' : 'entries'}`
                   + (ran ? `, ${ran} task event ${ran === 1 ? 'run' : 'runs'}` : '')}
                 aria-pressed={c.key === selected}
               >
                 <span className="cal-num">{c.day}</span>
                 <span className="cal-dots">
-                  {dots.map((hex, i) => (
+                  {own.slice(0, marks.squares).map(e => (
+                    <span key={'e' + e.id} className="cal-mark" />
+                  ))}
+                  {marks.dots.map((hex, i) => (
                     <span key={i} className="cal-dot" style={{ background: hex }} />
                   ))}
-                  {runsOn(c.key).slice(0, rings).map(e => (
+                  {runsOn(c.key).slice(0, marks.rings).map(e => (
                     <span key={'r' + e.run.id} className={'cal-ring is-' + e.kind} />
                   ))}
-                  {more > 0 && <span className="cal-more">+{more}</span>}
+                  {marks.more > 0 && <span className="cal-more">+{marks.more}</span>}
                 </span>
               </button>
             );
@@ -280,22 +305,26 @@ export function CalendarView({
         </div>
       ) : (
         <ul className="cal-week">
-          {week.map(d => (
-            <li key={d.key}
-              className={'cal-wrow' + (d.key === selected ? ' sel' : '') + (d.today ? ' today' : '')}>
-              <button className="cal-wday" onClick={() => choose(d.key)}
-                aria-label={`${d.key}: ${d.entries.length} ${d.entries.length === 1 ? 'entry' : 'entries'}`
-                  + (runsOn(d.key).length ? `, ${runsOn(d.key).length} task event ${runsOn(d.key).length === 1 ? 'run' : 'runs'}` : '')}>
-                <span>{d.date.toLocaleDateString([], { weekday: 'short' })}</span>
-                <b>{d.day}</b>
-              </button>
-              {d.entries.length === 0 && runsOn(d.key).length === 0 ? (
-                <span className="cal-wnone">—</span>
-              ) : (
-                <ul className="cal-wlist">{dayList(d, d.entries)}</ul>
-              )}
-            </li>
-          ))}
+          {week.map(d => {
+            const total = d.entries.length + entriesOn(d.key).length;
+            const ran = runsOn(d.key).length;
+            return (
+              <li key={d.key}
+                className={'cal-wrow' + (d.key === selected ? ' sel' : '') + (d.today ? ' today' : '')}>
+                <button className="cal-wday" onClick={() => choose(d.key)}
+                  aria-label={`${d.key}: ${total} ${total === 1 ? 'entry' : 'entries'}`
+                    + (ran ? `, ${ran} task event ${ran === 1 ? 'run' : 'runs'}` : '')}>
+                  <span>{d.date.toLocaleDateString([], { weekday: 'short' })}</span>
+                  <b>{d.day}</b>
+                </button>
+                {total === 0 && ran === 0 ? (
+                  <span className="cal-wnone">—</span>
+                ) : (
+                  <ul className="cal-wlist">{dayList(d.key, d.entries)}</ul>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
 
@@ -303,37 +332,28 @@ export function CalendarView({
         <div className="eyebrow">
           {selected === todayKey ? 'Today' : dayLabel(selected)}
           <span className="eyebrow-count">
-            {agenda.entries.length + agendaRuns.length === 0
+            {agendaDated + agendaRuns.length === 0
               ? 'clear'
               // entries and runs counted apart, as the month's header and its
-              // cells count them: a run is not an entry
+              // cells count them: a run is not an entry (a task and the
+              // calendar's own entry both are — a dated task IS one)
               : [
-                agenda.entries.length && `${agenda.entries.length} ${agenda.entries.length === 1 ? 'entry' : 'entries'}`,
+                agendaDated && `${agendaDated} ${agendaDated === 1 ? 'entry' : 'entries'}`,
                 agendaRuns.length && `${agendaRuns.length} run${agendaRuns.length === 1 ? '' : 's'}`
               ].filter(Boolean).join(' · ')}
           </span>
         </div>
 
-        {agenda.entries.length === 0 && agendaRuns.length > 0 ? null : agenda.entries.length === 0 ? (
+        {agendaDated + agendaRuns.length === 0 ? (
           <div className="empty-state">
             Nothing lands on this day.<br />
             <span className="hint">A task with a date turns up here — plan the day to fill it.</span>
           </div>
         ) : (
-          <ul className="list cal-entries">
-            {agenda.entries.map(it => (
-              <Entry key={it.id} item={it} planKey={selected} onOpen={() => onPlanDay(selected)} />
-            ))}
-          </ul>
-        )}
-
-        {agendaRuns.length > 0 && (
-          <>
-            <div className="eyebrow cal-runs-h">Task events<span className="eyebrow-count">{agendaRuns.length}</span></div>
-            <ul className="list cal-entries">
-              {agendaRuns.map(entry => runRow(entry, selected))}
-            </ul>
-          </>
+          // one timeline: what has no clock first, then by the clock — the
+          // calendar's entries, the planner's tasks and the runs side by side,
+          // each in its own shape
+          <ul className="list cal-entries">{dayList(selected, agenda.entries)}</ul>
         )}
 
         <button className="btn ghost wide cal-plan-btn" onClick={() => onPlanDay(selected)}>

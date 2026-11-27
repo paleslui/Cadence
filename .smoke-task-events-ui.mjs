@@ -331,7 +331,12 @@ async function main() {
     has(render(h(CalendarView, { items: [], runs: [], events: [], now, todayKey: '2026-10-05', onPlanDay: noop })), 'nothing dated', 'calendar: …and an empty month still says nothing is dated');
 
     // the selected day's agenda: today — the task and the run going
-    has(month, '<div class="eyebrow cal-runs-h">Task events<span class="eyebrow-count">1</span></div>', 'agenda: runs under their own eyebrow');
+    // since the calendar's own entries (2026-11): a day is ONE timeline —
+    // runs no longer sit under an eyebrow of their own, they take their place
+    // by the clock beside the tasks (and the entries)
+    ok(/class="cal-agenda">.*?<ul class="list cal-entries">(?:(?!<\/ul>).)*class="cal-run is-running"(?:(?!<\/ul>).)*class="cal-entry"/.test(month),
+      'agenda: runs and tasks in one timeline, by the clock (the run at 13:00 before the 16:00 task)');
+    hasNot(month, 'cal-runs-h', 'agenda: …with no separate runs section');
     has(month, 'class="cal-run is-running"', 'agenda: the running run, as a run row');
     has(month, 'since 13:00\u00a0· planned end 16:00', 'agenda: its span so far and its plan (no line starts with its dot)');
     has(month, 'class="cal-entry"', 'agenda: and the planner task, as a task row');

@@ -511,7 +511,7 @@ body {
 /* the agenda — the question a calendar is actually opened to answer */
 .cal-agenda { margin-top: var(--sp-6); }
 .cal-entries { margin-bottom: var(--sp-2); }
-.cal-entry {
+.cal-entry, .cal-item {
   width: 100%; display: flex; align-items: center; gap: var(--sp-3); text-align: left; cursor: pointer;
   /* a <button> inherits nothing but the UA's font — the row's title is prose */
   font-family: var(--sans);
@@ -520,7 +520,8 @@ body {
   border-radius: var(--r-md); padding: 11px 13px;
   transition: opacity var(--t-med) var(--ease-out);
 }
-.cal-entry:active { transform: translateY(1px); }
+.cal-entry:active, button.cal-item:active { transform: translateY(1px); }
+div.cal-item { cursor: default; }
 .cal-entry.done { opacity: 0.5; }
 .cal-entry.done .cal-entry-title { text-decoration: line-through; }
 .cal-when { flex: none; width: 42px; font-family: var(--mono); font-size: var(--fs-mono); color: var(--ink); }
@@ -1320,7 +1321,6 @@ body {
 .cal-ring { width: 5px; height: 5px; border-radius: 50%; box-shadow: inset 0 0 0 1.25px var(--accent, var(--brass)); }
 .cal-ring.is-running { box-shadow: inset 0 0 0 1.25px var(--lv-good); }
 .cal-ring.is-waiting { box-shadow: inset 0 0 0 1.25px var(--brass); }
-.cal-runs-h { margin-top: var(--sp-5); }
 .cal-run {
   width: 100%; display: flex; align-items: center; gap: var(--sp-3); text-align: left;
   font-family: var(--sans);
@@ -1345,6 +1345,25 @@ button.cal-run:active { transform: translateY(1px); }
 .cal-run-kind.is-running { color: var(--lv-good); }
 .cal-run-kind.is-waiting { color: var(--brass); }
 
+/* THE CALENDAR'S OWN ENTRIES — events and notes written onto a day, belonging
+   to no planner list. The third shape in a day: where a task is a dot and a
+   run a ring, an entry is a SQUARE in the month, in the Calendar's rose. In the
+   week and the agenda it is the task idiom with the rose edge — told from a
+   run (rose too) by its clock column, which holds its span (start over end,
+   "all day", or the month's square for a note), and by the word on the right:
+   what it IS (EVENT, NOTE) in rose, where a run says what STATE it is in. */
+.cal-mark { flex: none; width: 5px; height: 5px; border-radius: 1px; background: var(--accent, var(--brass)); }
+.cal-item .cal-when { display: flex; flex-direction: column; gap: 2px; line-height: 1.15; }
+.cal-when-end { font-size: var(--fs-micro); color: var(--muted); }
+/* "all day" breaks onto two lines in the 42px column — on purpose, it reads
+   as a block where a time reads as a line */
+.cal-item .cal-when.is-day { font-size: var(--fs-micro); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); line-height: 1.3; }
+.cal-item .cal-when.is-mark { justify-content: center; }
+.cal-when.is-mark .cal-mark { width: 7px; height: 7px; border-radius: 1.5px; margin-left: 1px; }
+/* the rose as small text: mixed with ink in the dark (raw it is ~4:1 on the
+   panel; 80% clears 5:1), darkened on paper below */
+.cal-item-kind { flex: none; font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: 0.12em; text-transform: uppercase; color: color-mix(in srgb, var(--accent, var(--brass)) 80%, var(--ink)); }
+
 /* ==========================================================================
    LIGHT THEME — component restatements.
    Colour tokens flip above; these are only the places where the dark build
@@ -1360,6 +1379,7 @@ button.cal-run:active { transform: translateY(1px); }
 [data-theme="light"] .prog-day,
 [data-theme="light"] .plang-row,
 [data-theme="light"] .cal-entry,
+[data-theme="light"] .cal-item,
 [data-theme="light"] .tev-row,
 [data-theme="light"] .tev-run:not(.is-due),
 [data-theme="light"] .cal-run.is-ended {
@@ -1407,6 +1427,10 @@ button.cal-run:active { transform: translateY(1px); }
 [data-theme="light"] .eyebrow-count { color: color-mix(in srgb, var(--brass) 75%, #241f18); }
 [data-theme="light"] .tev-state.is-waiting,
 [data-theme="light"] .cal-run-kind.is-waiting { color: color-mix(in srgb, var(--brass) 75%, #241f18); }
+/* the calendar's own entries on paper: the rose word and the rose square
+   darken like every accent used as text or as a solid fill */
+[data-theme="light"] .cal-item-kind { color: color-mix(in srgb, var(--accent, var(--brass)) 70%, #241f18); }
+[data-theme="light"] .cal-mark { background: color-mix(in srgb, var(--accent, var(--brass)) 72%, #241f18); }
 /* the selected segment's word is its selection state — on paper it darkens
    like every other accent used as text (3.85:1 undarkened) */
 [data-theme="light"] .seg.on { color: color-mix(in srgb, var(--brass) 75%, #241f18); }
