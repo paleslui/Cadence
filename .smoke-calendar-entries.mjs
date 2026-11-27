@@ -317,7 +317,7 @@ async function main() {
     has(agenda, '<span class="cal-when is-mark"><span class="cal-mark" aria-hidden="true"></span></span>', 'entry row: a note wears the month\'s square');
     eq(count(agenda, /<span class="cal-item-kind">Event<\/span>/g), 2, 'entry row: events say EVENT where a task has its priority');
     has(agenda, '<span class="cal-item-kind">Note</span>', 'entry row: notes say NOTE');
-    has(agenda, 'Praxis · reminder 15 min before', 'entry row: where, and the reminder, under the title');
+    has(agenda, 'Praxis\u00a0· reminder\u00a015\u00a0min\u00a0before', 'entry row: where, and the reminder (one unbreakable phrase), under the title');
     has(agenda, '>blue bin<', 'entry row: a note\'s first line');
     hasNot(agenda, 'and paper', 'entry row: …only its first');
     has(agenda, '<div class="cal-item is-timed" data-entry="cal_ev">', 'entry row: display only until it can be edited from here');

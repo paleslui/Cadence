@@ -6,8 +6,8 @@ exact-time native notification), and every feature is a module pointed at that c
 
 It began as the **skeleton + home screen** with the native notification pipeline
 wired end-to-end (a working Reminders module proved it). It now carries the
-planner, the calendar with its task events, notes, Lexicon and reminders,
-synced between phone and laptop.
+planner, the calendar (with entries of its own and its task events), notes,
+Lexicon and reminders, synced between phone and laptop.
 
 ## Architecture
 
@@ -27,7 +27,8 @@ skeleton (this app)
 ├── modules/
 │   ├── index.js       the REGISTRY + the module contract (read this first)
 │   ├── planner/       lists, priorities, the daily plan and the week's progress
-│   ├── calendar/      the same records seen by date — month, week, the day's agenda
+│   ├── calendar/      month, week, the day's agenda — its own events and notes beside
+│   │                  the planner's dated tasks; everything on a day editable from there
 │   ├── taskEvents/    recurring missions and their runs (hosted by the Calendar)
 │   ├── notes/         Keep-style notes, text or checklist
 │   ├── reminders/     the seed module (functional)
@@ -88,30 +89,87 @@ through the core.
 
 ### The Calendar
 
-The *when* of the same records, given its own front door. A task with a date **is**
-a calendar entry — same record, different view — so the Calendar reads
-`planner.items` and never writes them. Deciding what a day holds is still the
-planner's job, and every "plan this day" hands over there.
+The *when* of the planner's records, given its own front door — and, since
+2026-11, a calendar with entries of its own. A task with a date **is** a
+calendar entry — same record, different view — so the Calendar shows
+`planner.items` and writes them only through the planner's own store (below).
+Deciding what a day holds is still the planner's job, and every "plan this day"
+hands over there.
 
-- **Month** — the shape of the weeks: one dot per still-open entry in its area's
-  colour, so where the work sits reads before a single word does. Days holding
-  nothing stay genuinely empty; today wears the brass ring, and a day you have
-  already picked tasks for gets its own small mark. A task event's run is a
-  hollow ring beside them.
-- **Week** — the same seven days spelled out, each with its entries and runs.
+A day holds three kinds of thing, and the Calendar tells them apart by shape:
+a **dot** is a planner task (in its area's colour), a **square** is one of the
+calendar's own entries (in its rose), a **ring** is a task event's run.
+
+- **Month** — the shape of the weeks: a dot per still-open task, a square per
+  entry, a ring per run, four marks a cell at most (every kind on the day keeps
+  at least one; the rest is counted as "+n"), so where the work sits reads
+  before a single word does. Days holding nothing stay genuinely empty; today
+  wears the brass ring, and a day you have already picked tasks for gets its
+  own small mark.
+- **Week** — the same seven days spelled out, each as its one timeline.
 - **Events** — the task events below: what is running or waiting now, the list
   of missions, the editor.
 - Under Month and Week, the selected day's **agenda** — the question a calendar
-  is actually opened to answer — with the day's runs under their own eyebrow.
+  is actually opened to answer — as **one timeline**: the entries without a
+  clock first (all-day events, then notes), then entries, tasks and runs by
+  the clock, untimed tasks last. Under it, **Add to …** and **Plan …**: the two
+  ways a day is filled.
 
-It also feeds the home spine with today's timed entries (`timeline`), which is why
-the planner no longer does: one appointment listed twice on the clock would be
-worse than one listed under the wrong name.
+**Entries of its own** (`src/modules/calendar/entries.js`, ADR-010). Things that
+happen on a day rather than things to get done:
 
-The one thing the Calendar stores is its task events (`taskEvents.items` and
-`taskEvents.runs`, synced) and this device's alarm book for them
-(`taskEvents.alarms`, local). A planner task and a task event stay two records
-on purpose — bringing them into one structure is later work.
+- an **event** — a title on a day, at a time (with an optional end, the same
+  day) or all day, optionally where, a note, and a **reminder** some minutes
+  before (an exact alarm, like everything else here);
+- a **note** — a titled marker on a day: no clock, no reminder, no checklist.
+
+Appointment schedules (Google's bookable slots) are left out on purpose —
+nobody to offer them to. Times are floating wall time, like the planner's.
+
+**Everything on a day is editable from the Calendar, past days included.**
+Tap a day, then *Add to …*, for a new event or note on it. Tap anything in a
+day to change it:
+
+- a calendar **entry** opens the calendar's own editor — every field, the day
+  among them (changing it moves the entry, and the Calendar follows), and
+  Delete behind a confirming sheet;
+- a planner **task** opens the planner's own form inside the Calendar, saved by
+  the planner's own store (`usePlanner`, its stamps and its reminders) — the
+  Calendar implements no planner edit of its own;
+- a task event's **run** opens its event in the Events tab, the task events'
+  own editor (a run's start and end stay the facts ADR-009 makes them).
+
+Each editor's header names what it edits, with its mark — *Calendar entry*
+with the square, *Planner task* with the area's dot — so none is taken for
+another; the tabs go while one is open.
+
+It also feeds the home spine with today's timed entries (`timeline`) — the
+planner's timed tasks and the calendar's timed events — which is why the
+planner no longer does: one appointment listed twice on the clock would be
+worse than one listed under the wrong name. A reminder shows there too, as the
+OS trigger it is, at its own earlier time ("Dentist at 14:00").
+
+What the Calendar stores: its entries (`calendarEntries.items`, synced — per
+unit, see below) and this device's reminder book for them
+(`calendarEntries.alarms`, local); its task events (`taskEvents.items` and
+`taskEvents.runs`, synced) and their alarm book (`taskEvents.alarms`, local). A
+planner task, a calendar entry and a task event stay three records on purpose
+— bringing tasks and task events into one structure is later work.
+
+**Sync.** Entries merge per *unit*, each by its own `fieldAt` stamp: title,
+day, place, note and reminder each on their own — and kind, all-day, start and
+end together, so no merge ever pairs one device's start with the other's end.
+A delete is final. **Reminders** are queued only while still ahead (an event
+moved to an hour from now with a two-hour reminder sets nothing), within a
+62-day window that every reconcile tops up; a move or rename re-sets a pending
+one, a delete cancels it, and a fired one is left in the tray.
+
+**Tests.** `node scripts/test-calendar-entries.mjs` (the model: checks, every
+field, the merge fuzzed over three devices, a day's order, reminders across
+DST, the editor's draft) and `node scripts/test-calendar-entry-alarms.mjs` (the
+reminder policy, a cell's marks, a day's timeline); the bundled
+`.smoke-calendar-entries.mjs` (store, two devices, hooks, the mixed calendar
+and every editor state) — build command in its header.
 
 ### Task Events
 
@@ -600,9 +658,10 @@ Nothing else changes: the home screen picks up the new tile, the planner surface
 `src/services/sync.js` holds the `COLLECTIONS` registry. Add the module's
 storage key with a merge rule — see the `notes.items` line for the plain
 pattern (by id, tombstones, last-write-wins), the per-day
-completions merge in `src/modules/planner/model.js` for field-level rules, or
+completions merge in `src/modules/planner/model.js` for field-level rules,
 `mergeEvent`/`mergeRun` in `src/modules/taskEvents/model.js` for per-field
-stamps and records that merge as facts. Whatever the rule, it must not care
+stamps and records that merge as facts, or `mergeEntry` in
+`src/modules/calendar/entries.js` for fields that must settle together. Whatever the rule, it must not care
 about order or grouping and must change nothing when merged again — fuzz it.
 
 ## Updating the app
@@ -689,12 +748,15 @@ again — harmless, and over once every device has updated.)
    over the planner's own dated records.
 5. ~~**Recurring missions**~~ — done as **Task Events** in the Calendar: a
    schedule of their own, a start and an end that are the real ones, synced as
-   facts. Still later: one structure for task events and planner tasks, and
-   appointments with times of their own.
-6. **Notes: folders and tags** — the board earns them once there are enough
+   facts. Still later: one structure for task events and planner tasks.
+6. ~~**Appointments with times of their own**~~ — done as the Calendar's own
+   **entries** (events and notes), with reminders, and everything on a day
+   editable from the Calendar. Still later, should they be missed: events
+   spanning several days, and repeating ones.
+7. **Notes: folders and tags** — the board earns them once there are enough
    notes to lose one.
-7. A proper status-bar notification icon, and app launcher icons.
-8. Consider SQLite (`@capacitor-community/sqlite`) if a module outgrows key-value
+8. A proper status-bar notification icon, and app launcher icons.
+9. Consider SQLite (`@capacitor-community/sqlite`) if a module outgrows key-value
    storage (see `docs/ADR-004` note on storage).
 
 ## Sync — no longer an open question

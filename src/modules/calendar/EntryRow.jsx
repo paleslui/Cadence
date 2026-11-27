@@ -13,7 +13,8 @@
 // A tap opens it in the calendar's own editor, on any day — past ones too.
 import { isTimed, reminderLabel } from './entries.js';
 
-const DOT = ' · ';
+const DOT = '\u00a0· ';
+const NBSP = '\u00a0';
 
 const firstLine = text => String(text || '').split('\n').map(s => s.trim()).find(Boolean) || '';
 
@@ -24,7 +25,8 @@ export function EntryRow({ entry, onOpen = null }) {
   const sub = [
     entry.location || null,
     firstLine(entry.note) || null,
-    timed && Number.isInteger(entry.reminderMinutes) ? `reminder ${reminderLabel(entry.reminderMinutes).toLowerCase()}` : null
+    // one unbreakable phrase: a narrow row must not leave "2" above "h before"
+    timed && Number.isInteger(entry.reminderMinutes) ? `reminder ${reminderLabel(entry.reminderMinutes).toLowerCase()}`.replace(/ /g, NBSP) : null
   ].filter(Boolean).join(DOT);
   const cls = 'cal-item' + (note ? ' is-note' : timed ? ' is-timed' : ' is-allday');
   const body = (
