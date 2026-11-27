@@ -1,16 +1,25 @@
 // modules/calendar/CalendarView.jsx — the calendar's views and the agenda
 // under them: Month and Week, and — when the Calendar hands one in — a third
 // tab, Events, where the task events it hosts are listed and edited.
-// Presentational: it is handed the planner's live items (and the Events tab
-// ready-made) and never touches storage, which is what lets the whole surface
-// be rendered and checked without a device.
+// Presentational: it is handed the planner's live items, the calendar's own
+// entries, the runs (and the Events tab ready-made), plus the functions that
+// write — and never touches storage itself, which is what lets the whole
+// surface be rendered and checked without a device.
+//
+// Everything on a day can be changed from here, on any day, past ones too:
+// the selected day's "Add" opens the calendar's own editor for a new entry
+// (EntryEditor); an entry opens it on that entry; a planner task opens the
+// planner's own form inside the calendar (PlannerItemEdit, saving through
+// the planner's own store); a task-event run opens its event in the Events
+// tab, the task events' own editor. Each editor says in its header what kind
+// of record it is.
 //
 // Month is the shape of the weeks: one dot per still-open task in its area's
 // colour, a square per calendar entry, a ring per task-event run — so where
 // the work sits reads before a single word does. Week is the same seven days
 // spelled out. Under both sits the selected day's agenda — the question a
 // calendar is actually opened to answer — as one timeline of all three.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../../components/Icons.jsx';
 import {
   accentFor, addDays, areaOf, dateKey, dayLabel, fromKey, isDone, subLabel
@@ -18,6 +27,8 @@ import {
 import { cellMarks, dayAgenda, dayOrder, monthCells, monthLoad, weekCells, weekRange } from './month.js';
 import { entriesByDay } from './entries.js';
 import { EntryRow } from './EntryRow.jsx';
+import { EntryEditor } from './EntryEditor.jsx';
+import { PlannerItemEdit } from './PlannerItemEdit.jsx';
 import { runsIndex } from '../taskEvents/history.js';
 import { RunEntry } from '../taskEvents/RunEntry.jsx';
 import { titleFor } from '../taskEvents/labels.js';
@@ -31,8 +42,10 @@ const VIEWS = [
 const monthName = d => d.toLocaleDateString([], { month: 'long', year: 'numeric' });
 const shortDate = key => fromKey(key).toLocaleDateString([], { day: 'numeric', month: 'short' });
 
-// One row of the agenda. Read-only by design: ticking a task and choosing what
-// a day holds are planner acts, and the tap-through goes there.
+// One planner task in a day. Ticking it and choosing what a day holds stay
+// planner acts; a tap opens the task itself — in the planner's own form, inside
+// the calendar — or, where the calendar is given no way to save it, the day's
+// plan in the planner.
 function Entry({ item, planKey, onOpen }) {
   const done = isDone(item, planKey);
   const area = areaOf(item.area);
@@ -43,6 +56,7 @@ function Entry({ item, planKey, onOpen }) {
       <button
         className={'cal-entry' + (done ? ' done' : '')}
         style={{ '--accent': accentFor(item) }}
+        data-item={item.id}
         onClick={onOpen}
       >
         <span className={'cal-when' + (item.start ? '' : ' untimed')}>{item.start || '·'}</span>
@@ -78,9 +92,18 @@ function Entry({ item, planKey, onOpen }) {
 // first records of its own (./entries.js): a square in the month, their own
 // row in the week and the agenda, in the day's one timeline with the tasks and
 // the runs.
+//
+// The writers, each optional (without one, that part is display-only):
+//   entryActions  { save(id | null, changes), remove(id) } → { ok, code?, result? }
+//                 the calendar's own entries (entryStore.js)
+//   itemActions   { update(id, form), remove(id) } — the planner's own store's
+//                 functions, handed through unchanged
+// `initialEditing` opens on an editor: { type: 'entry', id | null, date, kind }
+// or { type: 'task', id, day } — how the editors are rendered without a tap.
 export function CalendarView({
   items, day = null, todayKey = dateKey(), initialView = 'month', onPlanDay, eventsTab = null, tab = null,
-  eventsNow = null, runs = [], events = [], now = new Date(), onOpenEvent = null, entries = []
+  eventsNow = null, runs = [], events = [], now = new Date(), onOpenEvent = null, entries = [],
+  entryActions = null, itemActions = null, initialEditing = null
 }) {
   const views = eventsTab ? [...VIEWS, { id: 'events', label: 'Events' }] : VIEWS;
   const tabId = t => (t && typeof t === 'object' ? t.id : t);
@@ -106,6 +129,28 @@ export function CalendarView({
     setSelected(day);
     setCursor(fromKey(day));
   }, [day]);
+
+  // The editor open in place of the views, if any; the views keep their state
+  // underneath (the day, the month, the tab), so closing it lands where it
+  // was opened from.
+  const [editing, setEditing] = useState(() => initialEditing);
+  const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState(null);
+  // Where keyboard (and TalkBack) focus goes when what held it goes away: the
+  // editor's heading when it opens, the row (or the Add button) when it
+  // closes. Applied after the render in which focus was actually lost, and
+  // only then — focus somewhere else is somebody's own.
+  const landing = useRef(null);
+  const landOn = (sel, fallback = null) => { landing.current = { sel, fallback, until: Date.now() + 3000 }; };
+  useEffect(() => {
+    const l = landing.current;
+    if (!l || typeof document === 'undefined') return;
+    if (Date.now() > l.until) { landing.current = null; return; }
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    const el = document.querySelector(l.sel) || (l.fallback && document.querySelector(l.fallback));
+    if (el) { el.focus(); landing.current = null; }
+  });
 
 
   const cells = useMemo(
@@ -157,8 +202,12 @@ export function CalendarView({
   // a clock first, a run carried in from the day before, then entries, tasks
   // and runs by the clock, untimed tasks last.
   const dayList = (key, tasks) => dayOrder({ entries: entriesOn(key), tasks, runs: runsOn(key) }).map(x => (
-    x.type === 'entry' ? <EntryRow key={'e' + x.value.id} entry={x.value} />
-      : x.type === 'task' ? <Entry key={x.value.id} item={x.value} planKey={key} onOpen={() => onPlanDay(key)} />
+    x.type === 'entry'
+      ? <EntryRow key={'e' + x.value.id} entry={x.value}
+          onOpen={entryActions ? () => openEditor({ type: 'entry', id: x.value.id }) : null} />
+      : x.type === 'task'
+        ? <Entry key={x.value.id} item={x.value} planKey={key}
+            onOpen={itemActions ? () => openEditor({ type: 'task', id: x.value.id, day: key }) : () => onPlanDay(key)} />
         : runRow(x.value, key)
   ));
   // the month's own entries, for the line under its name
@@ -197,20 +246,108 @@ export function CalendarView({
 
   const dayName = key => (key === todayKey ? 'today' : dayLabel(key));
 
+  // --- editing -----------------------------------------------------------------------
+  function openEditor(what) {
+    setRefusal(null);
+    setEditing(what);
+    // a new entry's title takes focus itself (and raises the keyboard, which
+    // is the point); an existing record's editor lands on its heading
+    if (what.id) landOn('.cal-edit-h');
+  }
+  function closeEditor(back = null) {
+    setEditing(null);
+    setRefusal(null);
+    landOn(back || '.cal-add-btn', '.cal-add-btn');
+  }
+  // One write at a time: a second tap on Save while the first is still
+  // writing would otherwise make a second entry.
+  async function write(fn, after) {
+    if (busy) return;
+    setBusy(true);
+    setRefusal(null);
+    try {
+      const res = await fn();
+      if (res && res.ok === false) setRefusal(res.code || 'refused');
+      else after(res);
+    } catch {
+      setRefusal('refused');
+    }
+    setBusy(false);
+  }
+  const editor = () => {
+    if (editing.type === 'entry') {
+      const entry = editing.id ? entries.find(e => e.id === editing.id) || null : null;
+      if (editing.id && !entry) return gone('This entry was deleted, on this device or the other.');
+      const back = entry ? `[data-entry="${entry.id}"]` : null;
+      return (
+        <EntryEditor
+          key={editing.id || 'new'}
+          entry={entry}
+          date={editing.date || selected}
+          kind={editing.kind || 'event'}
+          now={now}
+          busy={busy}
+          refusal={refusal}
+          onCancel={() => closeEditor(back)}
+          onSave={changes => write(() => entryActions.save(entry ? entry.id : null, changes), res => {
+            // a moved entry takes the calendar with it, so it is seen where it went
+            const saved = res && res.result;
+            if (saved && saved.date && saved.date !== selected) choose(saved.date);
+            closeEditor(saved ? `[data-entry="${saved.id}"]` : back);
+          })}
+          onDelete={entry ? () => write(() => entryActions.remove(entry.id), () => closeEditor()) : null}
+        />
+      );
+    }
+    const item = items.find(i => i.id === editing.id);
+    if (!item) return gone('This task was deleted, on this device or the other.');
+    const back = `[data-item="${item.id}"]`;
+    return (
+      <PlannerItemEdit
+        key={item.id}
+        item={item}
+        day={editing.day || selected}
+        onCancel={() => closeEditor(back)}
+        // the planner's own store does the writing — its touch stamps, its
+        // reminder alarms; the calendar only hands the form over, as the
+        // planner's screen does
+        onSave={form => write(async () => { await itemActions.update(item.id, form); }, () => {
+          if (form.date && form.date !== selected && form.date !== item.date) choose(form.date);
+          closeEditor(back);
+        })}
+        onDelete={() => write(async () => { await itemActions.remove(item.id); }, () => closeEditor())}
+        onOpenPlanner={onPlanDay}
+        refused={!!refusal}
+      />
+    );
+  };
+  const gone = text => (
+    <section className="cal-edit">
+      <div className="empty-state">{text}<br /><span className="hint">Nothing was changed.</span></div>
+      <button className="btn ghost wide" onClick={() => closeEditor()}>Back to the calendar</button>
+    </section>
+  );
+
   return (
     <>
-      <div className="tabs">
-        {views.map(v => (
-          <button key={v.id} className={'tab' + (view === v.id ? ' on' : '')} data-view={v.id}
-            aria-pressed={view === v.id} onClick={() => setView(v.id)}>{v.label}</button>
-        ))}
-      </div>
+      {/* While an editor is open it is the whole screen — the tabs go, so what
+          you are editing, and how you get back, can't be mistaken. */}
+      {!editing && (
+        <div className="tabs">
+          {views.map(v => (
+            <button key={v.id} className={'tab' + (view === v.id ? ' on' : '')} data-view={v.id}
+              aria-pressed={view === v.id} onClick={() => setView(v.id)}>{v.label}</button>
+          ))}
+        </div>
+      )}
 
       {/* Kept mounted while another tab is on show, so a half-filled editor
           survives a look at the month. */}
-      {eventsTab && <div className="cal-events" hidden={view !== 'events'}>{eventsTab}</div>}
+      {eventsTab && <div className="cal-events" hidden={view !== 'events' || !!editing}>{eventsTab}</div>}
 
-      {view !== 'events' && (
+      {editing && editor()}
+
+      {!editing && view !== 'events' && (
       <>
       {eventsTab && eventsNow && (
         // the Calendar's own prompt — its rose, not the brass of "looking
@@ -347,7 +484,10 @@ export function CalendarView({
         {agendaDated + agendaRuns.length === 0 ? (
           <div className="empty-state">
             Nothing lands on this day.<br />
-            <span className="hint">A task with a date turns up here — plan the day to fill it.</span>
+            <span className="hint">
+              {entryActions ? 'Add an event or a note to it, or plan the day — a task with a date turns up here too.'
+                : 'A task with a date turns up here — plan the day to fill it.'}
+            </span>
           </div>
         ) : (
           // one timeline: what has no clock first, then by the clock — the
@@ -356,10 +496,21 @@ export function CalendarView({
           <ul className="list cal-entries">{dayList(selected, agenda.entries)}</ul>
         )}
 
-        <button className="btn ghost wide cal-plan-btn" onClick={() => onPlanDay(selected)}>
-          <Icon name="check" size={15} />
-          <span>Plan {dayName(selected)}</span>
-        </button>
+        {/* the two ways a day is filled from here: something that happens on
+            it (the calendar's own entry, on any day — a past one too), or the
+            work picked for it (the planner's plan) */}
+        <div className="cal-day-btns">
+          {entryActions && (
+            <button className="btn ghost cal-add-btn" onClick={() => openEditor({ type: 'entry', id: null, date: selected })}>
+              <Icon name="plus" size={15} />
+              <span>Add to {dayName(selected)}</span>
+            </button>
+          )}
+          <button className="btn ghost cal-plan-btn" onClick={() => onPlanDay(selected)}>
+            <Icon name="check" size={15} />
+            <span>Plan {dayName(selected)}</span>
+          </button>
+        </div>
 
         {agenda.fixed.length > 0 && (
           <p className="hint cal-legend">

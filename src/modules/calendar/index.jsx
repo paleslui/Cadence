@@ -2,8 +2,11 @@
 //
 // The *when* of the planner's records, given its own front door. A task with a
 // date is a calendar entry — same record, different view — so this module
-// reads planner.items and never writes them. Deciding what a day holds is still
-// the planner's job, and every "plan this day" hands over there rather than
+// reads planner.items, and the one way it writes them is the planner's own:
+// tapping a task opens the planner's ItemEditor here and saves through the
+// planner's own store hook (usePlanner — its stamps, its reminder alarms),
+// never through code of the calendar's. Deciding what a day holds is still the
+// planner's job, and every "plan this day" hands over there rather than
 // growing a second way to do it.
 //
 // It is also the home of TASK EVENTS — recurring missions that are announced,
@@ -18,7 +21,8 @@
 // And it has records of its own: CALENDAR ENTRIES (./entries.js) — events
 // and notes written straight onto a day, belonging to no planner list, with a
 // synced collection (`calendarEntries.items`) and reminder alarms of their own
-// (./entryStore.js).
+// (./entryStore.js). Everything a day shows can be changed from here, on any
+// day, past ones too (CalendarView).
 //
 // This file is the shell: load the planner's items, the task events and the
 // entries, bind the task-event store to the Events tab, keep a clock for the
@@ -28,6 +32,7 @@
 // ../taskEvents/model.js.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CalendarView } from './CalendarView.jsx';
+import { usePlanner } from '../planner/store.js';
 import { TaskEventsPanel } from '../taskEvents/TaskEventsPanel.jsx';
 import {
   deleteTaskEvent, endTaskRun, extendTaskRun, loadTaskEvents, saveTaskEvent, skipTaskRun, startTaskRun
@@ -37,17 +42,19 @@ import { dayAgenda, nextUp, todayTimeline } from './month.js';
 import { nowLine, taskEventAlerts, taskEventReconcile, taskEventSummary } from '../taskEvents/hooks.js';
 import { reconcile } from '../taskEvents/model.js';
 import { addDaysKey, entriesForDay, entriesInRange, isTimed, liveEntries, startAt } from './entries.js';
-import { loadEntries, reconcileEntryAlarms } from './entryStore.js';
+import { deleteEntry, loadEntries, reconcileEntryAlarms, saveEntry } from './entryStore.js';
 
 const ACCENT = '#B5657A';        // rose — the one hue in the palette no module wore
-const ITEMS = 'planner.items';   // read, never written: the planner owns this key
+const ITEMS = 'planner.items';   // the hooks read it; only the planner's own store writes it
 
 const load = async ctx => liveItems((await ctx.storage.get(ITEMS, [])) || []);
 
 const NO_EVENTS = { events: [], runs: [] };
 
 function Screen({ ctx, params, onParamsUsed }) {
-  const [items, setItems] = useState(null);
+  // The planner's items through the planner's own store: what the calendar
+  // shows of them, and — handed to its editor unchanged — how it changes them.
+  const planner = usePlanner(ctx);
   const [te, setTe] = useState(null);           // { events, runs } — task events
   const [entries, setEntries] = useState(null); // the calendar's own entries, tombstones included
   const [day, setDay] = useState(null);
@@ -58,9 +65,9 @@ function Screen({ ctx, params, onParamsUsed }) {
 
   useEffect(() => {
     let alive = true;
-    Promise.all([load(ctx), loadTaskEvents(ctx).catch(() => NO_EVENTS), loadEntries(ctx).catch(() => [])])
-      .then(([list, events, own]) => { if (alive) { setItems(list); setTe(events); setEntries(own); } })
-      .catch(() => { if (alive) { setItems([]); setTe(NO_EVENTS); setEntries([]); } });
+    Promise.all([loadTaskEvents(ctx).catch(() => NO_EVENTS), loadEntries(ctx).catch(() => [])])
+      .then(([events, own]) => { if (alive) { setTe(events); setEntries(own); } })
+      .catch(() => { if (alive) { setTe(NO_EVENTS); setEntries([]); } });
     return () => { alive = false; };
   }, [ctx]);
 
@@ -113,12 +120,26 @@ function Screen({ ctx, params, onParamsUsed }) {
   const view = useMemo(() => (te ? reconcile(te.events, te.runs, now).runs : []), [te, now]);
   const own = useMemo(() => liveEntries(entries || []), [entries]);
 
-  if (!items || !te || !entries) return <p className="empty">Loading…</p>;
+  // The calendar's own entries: every write through their store, then a
+  // re-read, and the rest of the app hears of it (the tile, the spine, a sync).
+  const entryActions = useMemo(() => {
+    const run = fn => async (...args) => {
+      const res = await fn(ctx, ...args);
+      setEntries(await loadEntries(ctx).catch(() => []));
+      ctx.refresh();
+      return res;
+    };
+    return { save: run(saveEntry), remove: run(deleteEntry) };
+  }, [ctx]);
+  // A planner task's: the planner store's own functions, as they are.
+  const itemActions = useMemo(() => ({ update: planner.update, remove: planner.remove }), [planner.update, planner.remove]);
+
+  if (!planner.ready || !te || !entries) return <p className="empty">Loading…</p>;
 
   return (
     <div className="module calendar" style={{ '--accent': ACCENT }}>
       <CalendarView
-        items={items}
+        items={planner.items}
         day={day}
         tab={tab}
         onPlanDay={key => ctx.navigate('planner', { day: key })}
@@ -129,6 +150,8 @@ function Screen({ ctx, params, onParamsUsed }) {
         now={now}
         onOpenEvent={openEvent}
         entries={own}
+        entryActions={entryActions}
+        itemActions={itemActions}
       />
     </div>
   );
