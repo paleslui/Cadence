@@ -535,6 +535,11 @@ div.cal-item { cursor: default; }
    .cal-entry rather than the row, or every entry title would go mono too. */
 .cal-entry .pill { font-family: var(--mono); font-size: var(--fs-micro); }
 .cal-plan-btn { display: flex; align-items: center; justify-content: center; gap: 8px; }
+/* the day's two ways to be filled — Add (an entry) and Plan (the planner's
+   pick) — side by side while both labels fit, one under the other when a long
+   day name doesn't */
+.cal-day-btns { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--gutter); }
+.cal-day-btns .btn { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
 
 /* ==========================================================================
    LEXICON — Today, Cards, study furniture, the Arcade, Browse
@@ -1363,6 +1368,31 @@ button.cal-run:active { transform: translateY(1px); }
 /* the rose as small text: mixed with ink in the dark (raw it is ~4:1 on the
    panel; 80% clears 5:1), darkened on paper below */
 .cal-item-kind { flex: none; font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: 0.12em; text-transform: uppercase; color: color-mix(in srgb, var(--accent, var(--brass)) 80%, var(--ink)); }
+
+/* EDITING FROM THE CALENDAR — one frame for every kind of record a day holds,
+   so what is being edited can't be mistaken: a mono heading naming the KIND,
+   with the month's own mark for it (the rose square of a calendar entry, the
+   area-coloured dot of a planner task), the day or the list on the right, and
+   one quiet line saying where the record lives. The entry's form is the
+   Calendar's ordinary form (it spends the task events' .tev-form idiom); a
+   task's is the planner's own ItemEditor, untouched. */
+.cal-edit { display: flex; flex-direction: column; }
+.cal-edit-h {
+  display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3);
+  font-family: var(--mono); font-size: var(--fs-label); letter-spacing: 0.18em; text-transform: uppercase;
+  color: var(--muted); margin: 0 2px var(--sp-2);
+}
+.cal-edit-kind { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--ink); }
+.cal-edit-kind .cal-mark { width: 8px; height: 8px; border-radius: 2px; }
+.cal-edit-kind .cal-dot { width: 8px; height: 8px; background: var(--task, var(--brass)); }
+.cal-edit-where { min-width: 0; letter-spacing: 0.08em; text-align: right; overflow-wrap: anywhere; }
+.cal-edit-what { margin: 0 2px var(--sp-4); line-height: 1.5; }
+.cal-edit-open { align-self: flex-start; margin-top: var(--sp-5); }
+.cal-edit > .empty-state + .btn.wide { margin-top: var(--sp-4); }
+/* the task events' form row sits in a gapped column there; here it needs its own room */
+.cal-edit .cal-actions { margin-top: var(--sp-3); }
+/* present but taking no room until it speaks (as .tev-note) — a hidden live region may not be tracked */
+.cal-edit-note:empty { margin: 0; }
 
 /* ==========================================================================
    LIGHT THEME — component restatements.

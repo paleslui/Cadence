@@ -1,7 +1,11 @@
 // The calendar's own entries through the skeleton's eyes: the sync
 // collection, the store's one write path with its reminder alarms, two devices
-// converging, the module's hooks (reconcile / timeline / summary), and the
-// Calendar rendered to markup with tasks, task-event runs and entries mixed.
+// converging, the module's hooks (reconcile / timeline / summary), the
+// Calendar rendered to markup with tasks, task-event runs and entries mixed —
+// and editing from the calendar: the entry editor in every state (event and
+// note, new and filled, today and a past day), the planner's own form framed
+// as a planner task, and an edit of a past entry made through the editor's
+// own path, persisted.
 //
 // Run from the repo root (CJS bundle: react-dom/server's dynamic require
 // dies in an ESM one; every @capacitor/* plugin aliased to the stub):
@@ -17,8 +21,12 @@ import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import calendar from './src/modules/calendar/index.jsx';
 import { CalendarView } from './src/modules/calendar/CalendarView.jsx';
+import { EntryEditor } from './src/modules/calendar/EntryEditor.jsx';
+import { PlannerItemEdit } from './src/modules/calendar/PlannerItemEdit.jsx';
 import { COLLECTIONS } from './src/services/sync.js';
-import { dayKeyOf, addDaysKey, editEntry, newEntry, liveEntries, tombstone } from './src/modules/calendar/entries.js';
+import {
+  dayKeyOf, addDaysKey, draftOfEntry, editEntry, entryDraftChanges, newEntry, liveEntries, tombstone
+} from './src/modules/calendar/entries.js';
 import {
   ENTRIES, ENTRY_ALARMS, deleteEntry, reconcileEntryAlarms, saveEntry, transactEntries
 } from './src/modules/calendar/entryStore.js';
@@ -327,6 +335,146 @@ async function main() {
     const quiet = cal({ day: '2026-10-07' });
     has(quiet, 'Nothing lands on this day', 'agenda: a day with nothing is still empty');
     has(quiet, '<span class="eyebrow-count">clear</span>', 'agenda: …and says clear');
+  }
+
+  // --- editing from the calendar: the entry editor --------------------------------------------
+  {
+    const now = new Date(2026, 9, 5, 14, 0);
+    const todayKey = '2026-10-05';
+    const MADE = new Date(2026, 9, 1, 8).toISOString();
+    const pressed = (html, label) => new RegExp(`class="seg on" aria-pressed="true">${label}<`).test(html);
+    const ed = props => render(h(EntryEditor, { now, onSave: noop, onCancel: noop, ...props }));
+
+    const fresh = ed({ date: todayKey });
+    has(fresh, 'class="cal-edit is-entry"', 'editor: new — a calendar entry\'s frame');
+    has(fresh, '<span class="cal-mark" aria-hidden="true"></span>New calendar entry', 'editor: new — says what it is, with the month\'s square');
+    has(fresh, 'Lives in the calendar only — it is on no planner list.', 'editor: …and where it lives');
+    ok(pressed(fresh, 'Event') && pressed(fresh, 'At a time'), 'editor: new — an event at a time');
+    has(fresh, `type="date" value="${todayKey}"`, 'editor: new — the tapped day filled in');
+    has(fresh, 'type="time" value="15:00"', 'editor: new today — the next full hour');
+    has(fresh, 'autofocus=""', 'editor: new — the title takes focus');
+    for (const field of ['>Starts<', '>Ends · optional<', '>Where · optional<', '>Note · optional<', '>Reminder<']) has(fresh, field, `editor: an event has ${field.slice(1, -1)}`);
+    has(fresh, 'Give it a name to save it.', 'editor: new — what it still needs');
+    has(fresh, '>Add</button>', 'editor: new — Add');
+    hasNot(fresh, 'Delete entry', 'editor: new — nothing to delete');
+    has(ed({ date: '2026-12-24' }), 'type="time" value="09:00"', 'editor: new on another day — 09:00');
+
+    const note = ed({ date: todayKey, kind: 'note' });
+    ok(pressed(note, 'Note'), 'editor: a new note');
+    for (const field of ['>When<', '>Starts<', '>Where · optional<', '>Reminder<']) hasNot(note, field, `editor: a note has no ${field.slice(1, -1)}`);
+    has(note, '>Note · optional<', 'editor: …but a note of its own');
+
+    const physio = newEntry({ id: 'cal_ph', title: 'Physio', date: todayKey, time: '09:00', endTime: '10:00', location: 'Praxis', note: 'bring shoes', reminderMinutes: 30 }, MADE);
+    const filled = ed({ entry: physio, onDelete: noop });
+    has(filled, '<span class="cal-mark" aria-hidden="true"></span>Calendar entry', 'editor: filled — a calendar entry, not a new one');
+    for (const v of ['value="Physio"', 'value="2026-10-05"', 'value="09:00"', 'value="10:00"', 'value="Praxis"', '>bring shoes</textarea>', '<option value="30" selected="">30 min before</option>']) has(filled, v, `editor: filled — ${v}`);
+    hasNot(filled, 'autofocus', 'editor: filled — no keyboard thrown up on opening');
+    has(filled, '>Save</button>', 'editor: filled — Save');
+    has(filled, 'Delete entry', 'editor: filled — and Delete');
+    // (the day word is the planner's dayLabel, read against the real clock —
+    // so on a fixed test day only what follows it is checked)
+    has(filled, ' · 09:00–10:00', 'editor: filled — the answer line says what it is');
+    const realToday = dayKeyOf(new Date());
+    has(ed({ entry: { ...physio, date: realToday }, now: new Date() }), 'Today · 09:00–10:00', 'editor: …"Today" on today');
+    has(filled, 'its reminder’s time has passed, so no alarm will go off', 'editor: …and that a reminder already behind sets nothing');
+
+    const allDay = ed({ entry: newEntry({ id: 'cal_b', title: 'Birthday', date: todayKey, allDay: true }, MADE) });
+    ok(pressed(allDay, 'All day'), 'editor: an all-day event shows All day');
+    hasNot(allDay, '>Starts<', 'editor: …and no times');
+    hasNot(allDay, '>Reminder<', 'editor: …and no reminder');
+    has(allDay, ' · all day', 'editor: …in the answer line');
+    const noteFilled = ed({ entry: newEntry({ id: 'cal_n', kind: 'note', title: 'Bins out', date: todayKey, note: 'blue bin' }, MADE) });
+    ok(pressed(noteFilled, 'Note') && noteFilled.includes('value="Bins out"') && noteFilled.includes('>blue bin</textarea>'), 'editor: a note, filled');
+    has(noteFilled, ' · a note, no time', 'editor: …says so');
+
+    // a past day: everything still editable, and it says so
+    const pastKey = '2026-09-14';
+    const old = newEntry({ id: 'cal_old', title: 'Workshop', date: pastKey, time: '10:00', endTime: '12:00', location: 'Room 4' }, MADE);
+    const pastEd = ed({ entry: old });
+    ok(!/disabled=""[^>]*>Save/.test(pastEd) && pastEd.includes('>Save</button>'), 'editor: a past entry can be saved');
+    has(pastEd, 'a day that has passed; it changes all the same', 'editor: …and says the day has passed, without refusing it');
+    ok(['value="Workshop"', 'value="2026-09-14"', 'value="10:00"', 'value="12:00"', 'value="Room 4"'].every(v => pastEd.includes(v)), 'editor: …every field there to change');
+    const pastNew = ed({ date: pastKey });
+    has(pastNew, `value="${pastKey}"`, 'editor: a NEW entry on a past day');
+    has(pastNew, 'Give it a name to save it.', 'editor: …asks only for its name');
+    has(ed({ entry: physio, refusal: 'no-entry' }), 'That entry is gone — deleted on the other device?', 'editor: a refusal from the store, in words');
+    has(ed({ entry: physio, busy: true }), '<button class="btn primary" disabled="">Save</button>', 'editor: held while a save is in flight');
+  }
+
+  // --- editing from the calendar: the calendar around the editors ---------------------------------
+  {
+    const now = new Date(2026, 9, 5, 14, 0);
+    const todayKey = '2026-10-05';
+    const MADE = new Date(2026, 9, 1, 8).toISOString();
+    const task = { ...newItem({ title: 'Invoice P4RK', date: todayKey, area: 'business', sub: 'p4rk', priority: 'A', notes: 'net 30' }), id: 'it_p' };
+    const weekly = { ...newItem({ title: 'Team call', date: '2026-09-28', start: '10:00', repeat: 'weekly', area: 'business' }), id: 'it_w' };
+    const entries = [newEntry({ id: 'cal_ev', title: 'Physio', date: todayKey, time: '09:00' }, MADE)];
+    const actions = { save: async () => ({ ok: true }), remove: async () => ({ ok: true }) };
+    const items = [task, weekly];
+    const cal = props => render(h(CalendarView, {
+      items, entries, now, todayKey, onPlanDay: noop, onOpenEvent: noop,
+      entryActions: actions, itemActions: { update: async () => {}, remove: async () => {} }, ...props
+    }));
+
+    const plain = cal();
+    has(plain, '<button class="cal-item is-timed" data-entry="cal_ev">', 'calendar: an entry is a button now — it opens its editor');
+    has(plain, 'data-item="it_p"', 'calendar: a task row can be found again when its editor closes');
+    has(plain, 'class="btn ghost cal-add-btn"', 'calendar: the day has an Add button');
+    has(plain, '<span>Add to today</span>', 'calendar: …naming the day');
+    has(plain, '<span>Plan today</span>', 'calendar: …beside Plan');
+    has(cal({ day: '2026-09-14' }), 'Add to ', 'calendar: a past day has one too');
+    hasNot(render(h(CalendarView, { items, entries, now, todayKey, onPlanDay: noop })), 'cal-add-btn', 'calendar: without a way to save, no Add');
+    has(render(h(CalendarView, { items, entries, now, todayKey, onPlanDay: noop })), '<div class="cal-item is-timed" data-entry="cal_ev">', 'calendar: …and rows stay display-only');
+
+    const newOne = cal({ initialEditing: { type: 'entry', id: null, date: todayKey } });
+    has(newOne, 'New calendar entry', 'calendar: opens on a new entry\'s editor');
+    hasNot(newOne, 'class="tabs"', 'calendar: while editing, the tabs go');
+    hasNot(newOne, 'class="cal-grid"', 'calendar: …and so does the month');
+    const withEvents = cal({ initialEditing: { type: 'entry', id: 'cal_ev' }, eventsTab: h('p', null, 'events panel') });
+    has(withEvents, '<div class="cal-events" hidden="">', 'calendar: the Events tab stays mounted, hidden, under an editor (a draft survives)');
+    has(withEvents, 'value="Physio"', 'calendar: opens on an existing entry\'s editor');
+    has(cal({ initialEditing: { type: 'entry', id: 'cal_gone' } }), 'This entry was deleted, on this device or the other.', 'calendar: an entry deleted under the editor says so');
+
+    const taskEd = cal({ initialEditing: { type: 'task', id: 'it_p', day: todayKey } });
+    has(taskEd, 'class="cal-edit is-task"', 'task: a planner task\'s frame');
+    has(taskEd, '<span class="cal-dot" aria-hidden="true"></span>Planner task', 'task: says it is a planner task, with the planner\'s dot');
+    has(taskEd, '>Businesses · P4RK<', 'task: …which list it is on');
+    has(taskEd, 'The same task as in the planner — what you change here changes it there.', 'task: …and that it is the planner\'s record');
+    has(taskEd, 'class="editor"', 'task: the form is the planner\'s own ItemEditor');
+    for (const v of ['value="Invoice P4RK"', 'value="2026-10-05"', '>net 30</textarea>']) has(taskEd, v, `task: filled — ${v}`);
+    ok(/class="btn tiny cal-edit-open">Open [^<]+ in the planner<\/button>/.test(taskEd), 'task: and a way to the day in the planner');
+    hasNot(taskEd, 'Lives in the calendar only', 'task: never framed as a calendar entry');
+    const repEd = cal({ initialEditing: { type: 'task', id: 'it_w', day: todayKey } });
+    has(repEd, 'It repeats, so this edits every day it lands on.', 'task: a repeating one warns it edits the series');
+    has(cal({ initialEditing: { type: 'task', id: 'it_gone' } }), 'This task was deleted, on this device or the other.', 'task: one deleted under the editor says so');
+    has(render(h(PlannerItemEdit, { item: task, day: '2026-09-14', onSave: noop, onCancel: noop, onDelete: noop, onOpenPlanner: noop })),
+      'value="Invoice P4RK"', 'task: a past day\'s task opens just the same');
+    has(render(h(PlannerItemEdit, { item: task, day: todayKey, onSave: noop, onCancel: noop, onDelete: noop, refused: true })),
+      'That didn’t save — nothing was changed. Try again.', 'task: a save that failed says so');
+    has(taskEd, '<p class="hint warn cal-edit-note" role="status"></p>', 'task: …in a line that is always there, empty until then');
+  }
+
+  // --- an edit of a past entry, through the editor's own path, persists -------------------------
+  {
+    const A = device('A');
+    const past = keyIn(-20);
+    const made = await saveEntry(A, null, { title: 'Workshop', date: past, time: '10:00', endTime: '12:00', reminderMinutes: 15 });
+    ok(made.ok, 'past: an entry on a day twenty days back is made');
+    // what the editor does on Save: the draft it opened with, the draft as
+    // edited, the units that differ — handed to the store
+    const base = draftOfEntry(made.result);
+    const edited = { ...base, title: 'Workshop (minutes)', endTime: '12:30', location: 'Room 4', note: 'it ran over', date: keyIn(-21) };
+    const changes = entryDraftChanges(base, edited);
+    eq(Object.keys(changes).sort(), ['allDay', 'date', 'endTime', 'kind', 'location', 'note', 'time', 'title'], 'past: only the units that changed are sent');
+    const res = await saveEntry(A, made.result.id, changes);
+    ok(res.ok, 'past: the edit is accepted');
+    const [stored] = await get(A, ENTRIES);
+    eq([stored.title, stored.date, stored.time, stored.endTime, stored.location, stored.note, stored.reminderMinutes],
+      ['Workshop (minutes)', keyIn(-21), '10:00', '12:30', 'Room 4', 'it ran over', 15], 'past: …and persists, every field');
+    ok(stored.fieldAt.title > made.result.fieldAt.title && stored.fieldAt.reminder === made.result.fieldAt.reminder, 'past: …stamped only where it changed');
+    eq(queued(A).length, 0, 'past: …and its reminder, long gone, is never set');
+    const del = await deleteEntry(A, stored.id);
+    ok(del.ok && (await get(A, ENTRIES))[0].deleted, 'past: and it can be deleted');
   }
 
   console.log(failed ? `\n${failed} FAILED` : '\nall passed');
