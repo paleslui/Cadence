@@ -1,9 +1,13 @@
 // modules/calendar/month.js — pure aggregation for the calendar.
 //
-// Read-only over planner.items: nothing here mutates, schedules or scores. The
-// calendar is a second *reading* of the planner's records, not a second store —
-// a task with a date already IS a calendar entry, and inventing a parallel
-// events collection would mean two answers to "what's on Thursday".
+// Read-only over planner.items: nothing here mutates, schedules or scores. For
+// the planner's work the calendar stays a second *reading* of the same records
+// — a task with a date already IS a calendar entry, and copying it into a
+// collection of the calendar's own would mean two answers to "what's on
+// Thursday". What the calendar stores itself (./entries.js) is what was never
+// planner work: an appointment, an all-day day, a marker — things that happen
+// on a day rather than things to get done. A day shows both, and the runs of
+// task events, as one timeline (dayOrder), each still told apart by its shape.
 //
 // Kept apart from the screen for the same reason week.js is: the month grid,
 // the day's agenda and the spine's next-up are each one function of
@@ -13,6 +17,7 @@ import {
   isFixed, itemsOnDate, monthGrid
 } from '../planner/model.js';
 import { weekStartKey } from '../planner/week.js';
+import { isTimed } from './entries.js';
 
 // A day cell carries only what the grid draws, so the component does no
 // arithmetic while rendering 42 of them.
@@ -47,6 +52,65 @@ export function dayCell(items, d, monthOfCursor = d.getMonth(), todayKey = dateK
 // Six rows, always — the grid must not change height as you page through months.
 export function monthCells(items, year, month, todayKey = dateKey()) {
   return monthGrid(year, month).map(d => dayCell(items, d, month, todayKey));
+}
+
+// The marks a day cell draws, three kinds in one budget of DOT_CAP: a SQUARE
+// per calendar entry (the calendar's own records), a DOT per still-open task
+// in its area's colour, a RING per task-event run — so the three never read as
+// one another. Every kind the day holds gets at least one mark; what is left
+// of the budget goes in drawing order (squares, dots, rings), and whatever
+// doesn't fit is counted in "+n".
+//
+//   dots      the open tasks' colours, soonest first (dayCell's, at most DOT_CAP)
+//   dotTotal  how many open tasks there are in all
+//   squares   how many calendar entries
+//   rings     how many runs
+export function cellMarks({ dots = [], dotTotal = dots.length, squares = 0, rings = 0 }, cap = DOT_CAP) {
+  const want = { squares, dots: dotTotal, rings };
+  const kinds = ['squares', 'dots', 'rings'].filter(k => want[k] > 0);
+  const got = { squares: 0, dots: 0, rings: 0 };
+  let left = cap;
+  for (const k of kinds) if (left > 0) { got[k] = 1; left--; }
+  for (const k of kinds) {
+    const more = Math.min(left, want[k] - got[k], k === 'dots' ? dots.length - got[k] : Infinity);
+    if (more > 0) { got[k] += more; left -= more; }
+  }
+  return {
+    squares: got.squares,
+    dots: dots.slice(0, got.dots),
+    rings: got.rings,
+    more: (squares - got.squares) + (dotTotal - got.dots) + (rings - got.rings)
+  };
+}
+
+const minutesOf = hhmm => {
+  const [h, m] = String(hhmm || '').split(':').map(Number);
+  return h * 60 + m;
+};
+
+// One day as one timeline — the week's rows and the agenda read it alike:
+//
+//   · calendar entries without a clock first — all-day events, then notes —
+//     in the order entriesForDay gives them;
+//   · a run carried in from an earlier day (it began before this one, or it
+//     has waited since then);
+//   · everything with a clock by the clock: entries, tasks, runs — at the same
+//     minute in that order;
+//   · tasks without a time last, as the planner lists them.
+//
+// Returns [{ type: 'entry'|'task'|'run', value }] — the inputs, in the day's
+// order; each list is expected in its own order already (entriesForDay,
+// byTime, runsIndex), which ties keep.
+export function dayOrder({ entries = [], tasks = [], runs = [] } = {}) {
+  const at = d => d.getHours() * 60 + d.getMinutes();
+  return [
+    ...entries.map(e => ({ type: 'entry', value: e, at: isTimed(e) ? minutesOf(e.time) : -2 })),
+    ...tasks.map(t => ({ type: 'task', value: t, at: t.start ? minutesOf(t.start) : 24 * 60 })),
+    ...runs.map(r => ({ type: 'run', value: r, at: r.continues || r.carried ? -1 : at(new Date(r.from)) }))
+  ]
+    .map((x, i) => ({ ...x, i }))
+    .sort((a, b) => a.at - b.at || a.i - b.i)
+    .map(({ type, value }) => ({ type, value }));
 }
 
 // What a month amounts to, for the line under its name.

@@ -15,11 +15,17 @@
 // a line on the tile, and the reconcile that writes down what the clock decided while
 // the app was asleep — and it hosts their list and editor as its third tab.
 //
-// This file is the shell: load the planner's items and the task events, bind
-// the task-event store to the Events tab, keep a clock for the states that
-// move with time, keep the module's hooks, and hand the rest to CalendarView.
-// The views and the day's agenda live there; the pure arithmetic behind them
-// lives in month.js (planner items) and ../taskEvents/model.js.
+// And it has records of its own: CALENDAR ENTRIES (./entries.js) — events
+// and notes written straight onto a day, belonging to no planner list, with a
+// synced collection (`calendarEntries.items`) and reminder alarms of their own
+// (./entryStore.js).
+//
+// This file is the shell: load the planner's items, the task events and the
+// entries, bind the task-event store to the Events tab, keep a clock for the
+// states that move with time, keep the module's hooks, and hand the rest to
+// CalendarView. The views and the day's agenda live there; the pure arithmetic
+// behind them lives in month.js (planner items), ./entries.js and
+// ../taskEvents/model.js.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CalendarView } from './CalendarView.jsx';
 import { TaskEventsPanel } from '../taskEvents/TaskEventsPanel.jsx';
@@ -30,6 +36,8 @@ import { dateKey, dayLabel, isDone, liveItems } from '../planner/model.js';
 import { dayAgenda, nextUp, todayTimeline } from './month.js';
 import { nowLine, taskEventAlerts, taskEventReconcile, taskEventSummary } from '../taskEvents/hooks.js';
 import { reconcile } from '../taskEvents/model.js';
+import { addDaysKey, entriesForDay, entriesInRange, isTimed, liveEntries, startAt } from './entries.js';
+import { loadEntries, reconcileEntryAlarms } from './entryStore.js';
 
 const ACCENT = '#B5657A';        // rose — the one hue in the palette no module wore
 const ITEMS = 'planner.items';   // read, never written: the planner owns this key
@@ -41,6 +49,7 @@ const NO_EVENTS = { events: [], runs: [] };
 function Screen({ ctx, params, onParamsUsed }) {
   const [items, setItems] = useState(null);
   const [te, setTe] = useState(null);           // { events, runs } — task events
+  const [entries, setEntries] = useState(null); // the calendar's own entries, tombstones included
   const [day, setDay] = useState(null);
   const [tab, setTab] = useState(null);
   // Task events are states in time — waiting, running, past their plan — so
@@ -49,9 +58,9 @@ function Screen({ ctx, params, onParamsUsed }) {
 
   useEffect(() => {
     let alive = true;
-    Promise.all([load(ctx), loadTaskEvents(ctx).catch(() => NO_EVENTS)])
-      .then(([list, events]) => { if (alive) { setItems(list); setTe(events); } })
-      .catch(() => { if (alive) { setItems([]); setTe(NO_EVENTS); } });
+    Promise.all([load(ctx), loadTaskEvents(ctx).catch(() => NO_EVENTS), loadEntries(ctx).catch(() => [])])
+      .then(([list, events, own]) => { if (alive) { setItems(list); setTe(events); setEntries(own); } })
+      .catch(() => { if (alive) { setItems([]); setTe(NO_EVENTS); setEntries([]); } });
     return () => { alive = false; };
   }, [ctx]);
 
@@ -102,8 +111,9 @@ function Screen({ ctx, params, onParamsUsed }) {
     setTab({ id: 'events' });
   }, []);
   const view = useMemo(() => (te ? reconcile(te.events, te.runs, now).runs : []), [te, now]);
+  const own = useMemo(() => liveEntries(entries || []), [entries]);
 
-  if (!items || !te) return <p className="empty">Loading…</p>;
+  if (!items || !te || !entries) return <p className="empty">Loading…</p>;
 
   return (
     <div className="module calendar" style={{ '--accent': ACCENT }}>
@@ -118,6 +128,7 @@ function Screen({ ctx, params, onParamsUsed }) {
         events={te.events}
         now={now}
         onOpenEvent={openEvent}
+        entries={own}
       />
     </div>
   );
@@ -127,13 +138,24 @@ function Screen({ ctx, params, onParamsUsed }) {
 
 async function summary(ctx) {
   const items = await load(ctx);
+  let own = [];
+  try { own = liveEntries(await loadEntries(ctx)); } catch { /* the planner lines stand on their own */ }
   const key = dateKey();
   const { entries } = dayAgenda(items, key);
   const open = entries.filter(i => !isDone(i, key));
-  const lines = [entries.length
-    ? `${entries.length} today` + (open.length < entries.length ? ` · ${open.length} open` : '')
+  // the day's tasks and the calendar's own entries are both "today"; open is
+  // the tasks' word — an event is not something you tick off
+  const total = entries.length + entriesForDay(own, key).length;
+  const lines = [total
+    ? `${total} today` + (open.length < entries.length ? ` · ${open.length} open` : '')
     : 'Nothing today'];
-  const soon = nextUp(items, new Date(), 1)[0];
+  const soonTask = nextUp(items, new Date(), items.length).find(i => i.date !== key);
+  const soonEntry = entriesInRange(own, addDaysKey(key, 1), '9999-12-31')[0];
+  // the nearer of the next dated task and the next entry after today
+  const soon = [
+    soonTask && { date: soonTask.date, start: soonTask.start || null },
+    soonEntry && { date: soonEntry.date, start: isTimed(soonEntry) ? soonEntry.time : null }
+  ].filter(Boolean).sort((a, b) => a.date.localeCompare(b.date) || (a.start || '99').localeCompare(b.start || '99'))[0];
   // The fallback line has to answer for the whole grid, not just for the
   // one-offs nextUp looks at. A repeat fills future cells without ever being
   // "the next dated thing" — so saying "nothing dated ahead" while a weekdays
@@ -143,7 +165,7 @@ async function summary(ctx) {
   const repeats = items.some(i => i.repeat && i.repeat !== 'none');
   if (soon && soon.date !== key) {
     lines.push(`next ${dayLabel(soon.date)}${soon.start ? ` · ${soon.start}` : ''}`);
-  } else if (!entries.length && !repeats) {
+  } else if (!total && !repeats) {
     lines.push('nothing dated ahead');
   }
   // What the task events are doing, when they are doing anything: one line.
@@ -158,8 +180,31 @@ async function summary(ctx) {
 // them now, and the spine shows exactly the rows it always did. It is
 // deliberately NOT in both places: one appointment listed twice on the clock is
 // worse than one listed under the wrong name.
+//
+// The calendar's own timed events join them — an appointment is what the
+// spine is for. Notes and all-day events have no moment, so they don't. A
+// reminder set on one shows on the spine as well, as the OS trigger it is, at
+// its own earlier time and saying so ("Dentist at 14:00").
 async function timeline(ctx) {
-  return todayTimeline(await load(ctx));
+  const rows = todayTimeline(await load(ctx));
+  let own = [];
+  try { own = liveEntries(await loadEntries(ctx)); } catch { /* the tasks stand on their own */ }
+  for (const e of entriesForDay(own, dateKey())) {
+    if (isTimed(e)) rows.push({ id: e.id, at: new Date(startAt(e)), label: e.title });
+  }
+  return rows;
+}
+
+// Write down what the clock has decided (task events), and keep this device's
+// reminder alarms for the calendar's own entries topped up and in line with
+// what sync brought in. Each half on its own: one failing must not stop the
+// other. Only a write a view shows or sync carries counts as a change — the
+// alarm book is neither.
+async function reconcileAll(ctx) {
+  let moved = false;
+  try { if (await taskEventReconcile(ctx)) moved = true; } catch { /* the entries' pass still runs */ }
+  try { if (await reconcileEntryAlarms(ctx)) moved = true; } catch { /* nor does this stop task events */ }
+  return moved;
 }
 
 export default {
@@ -171,6 +216,6 @@ export default {
   summary,
   timeline,
   alerts: taskEventAlerts,
-  reconcile: taskEventReconcile,
+  reconcile: reconcileAll,
   Screen
 };

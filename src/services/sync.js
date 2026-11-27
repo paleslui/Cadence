@@ -15,6 +15,7 @@
 // any time — or twice — converges. Nothing tracks "what changed since when".
 import { mergeItems } from '../modules/planner/model.js';
 import { mergeEvents, mergeRuns } from '../modules/taskEvents/model.js';
+import { mergeEntries } from '../modules/calendar/entries.js';
 import { mergeCounters, mergeById, unionMap, purgeTombstones } from './merge.js';
 import { decryptJSON, deriveKey, encryptJSON, newSalt } from './crypto.js';
 import { storage } from './storage.js';
@@ -59,6 +60,15 @@ export const COLLECTIONS = [
     // end, and no merge ever stretches a run (taskEvents/model.js, mergeRun).
     // Only announcements are ever tombstoned: a started run is history.
     merge: (mine, theirs) => purgeTombstones(mergeRuns(mine, theirs))
+  },
+  {
+    key: 'calendarEntries.items',
+    empty: [],
+    // The calendar's own entries (events and notes): per-UNIT last-write-wins
+    // on `fieldAt` stamps — title, day, place, note and reminder each on their
+    // own, kind/all-day/start/end together so no merge ends an event before
+    // it starts — and a tombstone is final (calendar/entries.js, mergeEntry).
+    merge: (mine, theirs) => purgeTombstones(mergeEntries(mine, theirs))
   },
   {
     key: 'vocab.learned',
