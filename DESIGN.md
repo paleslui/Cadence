@@ -72,6 +72,19 @@ used as text; `--lv-good` is already dark there. A washed surface keeps its
 wash in the light theme, so it takes `--elev-1` on its own (the second trap
 above).
 
+**Shape before colour, in the Calendar.** A day holds three kinds of record,
+and each has one mark, everywhere it appears: a **dot** is a planner task (in
+its area's colour), a **square** is one of the calendar's own entries (in the
+Calendar's rose), a **ring** is a task event's run. The month draws them; the
+editors' headings carry them (the square beside *Calendar entry*, the area's
+dot beside *Planner task*). Colour alone would not do it — the rose edge is on
+both an entry's row and a run's — so a new kind of record in the Calendar
+needs a new shape, not a new hue.
+
+**The rose as small text** (an entry's `EVENT` / `NOTE`) is mixed 80% with
+`--ink` in the dark — the raw rose is about 4:1 on `--panel`, the mix clears
+5:1 — and darkened like every accent on paper.
+
 ## Type
 
 `--sans` (Space Grotesk) for prose and titles; `--mono` (IBM Plex Mono) for
@@ -178,8 +191,12 @@ Not primitives, but shared enough to know by name:
 |---|---|
 | `.tev-row` | a task-event definition in the Events list: the task idiom (panel, line, the Calendar's rose edge) with its state as a mono word top-right |
 | `.tev-run` (+ `.is-due`/`.is-running`) | a run in *Now*: one card per run that asks or is happening, its buttons inside. Waiting wears the brass wash; running a green 3px edge |
-| `.cal-run` (+ `.is-ahead/waiting/running/ended/skipped`) | a run in the Week and the agenda — its own row beside the dated tasks: the clock column holds its start (its announcement while it hasn't started, `…` when it carries over from an earlier day), a mono kind word sits where a task's priority would. Ahead and skipped have no surface, only an outline; waiting and running take the state washes |
+| `.cal-run` (+ `.is-ahead/waiting/running/ended/skipped`) | a run in the Week and the agenda — its own row in the day's one timeline, beside the dated tasks and the entries: the clock column holds its start (its announcement while it hasn't started, `…` when it carries over from an earlier day), a mono kind word sits where a task's priority would. Ahead and skipped have no surface, only an outline; waiting and running take the state washes |
 | `.cal-ring` | a run in a month cell: a hollow ring where a task is a dot, so the two never read as one |
+| `.cal-mark` | a calendar entry in a month cell: a 5px rose square (the third shape — see *Shape before colour*). A cell holds four marks; `cellMarks` (month.js) gives every kind on the day at least one and counts the rest as "+n". Also the glyph of a note's row and of the entry editor's heading, larger. Darkens on paper like an accent fill |
+| `.cal-item` (+ `.is-timed/.is-allday/.is-note`) | a calendar entry in the week and the agenda: the task idiom with the Calendar's rose edge, told from a run's row (rose too) by its clock column — start over end (`.cal-when-end`), `all day` in two mono lines, or the square for a note — and by its word on the right: what it IS (`EVENT`, `NOTE`, `.cal-item-kind`, rose) where a run says what state it is in. A `<button>` once it can be edited (`data-entry` lets focus find it again) |
+| `.cal-edit` (+ `.is-entry/.is-task`) / `.cal-edit-h` | the frame around every editor the Calendar opens in place of its views: a mono heading naming the KIND with its mark (square or the task's dot, `--task`), the day or list on the right, one quiet line saying where the record lives. The entry's form spends the task events' form idiom (`.tev-form`, `.tev-segs`, `.tev-next`, `.tev-actions`, `.tev-danger`) — one form language in the Calendar; a task's form is the planner's own `ItemEditor`, untouched. The tabs go while it is open; focus lands on the heading (an existing record) or the title (a new one), and back on the row afterwards |
+| `.cal-day-btns` | the agenda's two ways to fill a day, *Add to …* and *Plan …*: side by side while both labels fit, one under the other when a long day name doesn't (`flex-wrap`, labels `nowrap`) |
 | `.note-card` / `.note-sheet` | a note on the board, and the same note open — both washed in the note's own colour (≤11%) so what you edit looks like what you tapped |
 | `.week-glance` / `.glance-*` | Lexicon's panel on the dashboard: a card (accent edge, the dark gradient, the paper lift in light) with this week's language as its title. The title is the trigger of an **in-flow dropdown** — `.glance-menu` opens below it in the page, not floating over it, so nothing is positioned or clipped and every option is a full-width target; the trigger carries `.is-open`, the options are buttons with `aria-pressed` and a 10% wash when on, Escape closes and hands focus back. `.is-pending` is the frame while it loads, held at the default reading's height (four words and a two-line topic, as most defaults take at 360px; a one-line topic loads 17.5px shorter) so the tiles mostly don't jump |
 | `.lex-week-*` | the Week tab: this week's language at display size (`clamp(34px, 10vw, 44px)`, local like the word cards), and the next weeks as quiet rows with a swatch. Nothing on it is pressable |
