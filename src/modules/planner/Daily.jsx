@@ -7,13 +7,14 @@
 // yours to decide, and those contributions live on their own module screen and
 // their dashboard glance.
 import { useState } from 'react';
-import { dateKey, fixedItems, isDone, newFixed } from './model.js';
+import { fixedItems, isDone, newFixed, todayKey } from './model.js';
 
 export function Daily({ ctx, planner, onEdit }) {
   const { items, add, update, remove, toggle } = planner;
   const [title, setTitle] = useState('');
   const [start, setStart] = useState('');
-  const key = dateKey();
+  // The checklist's today — rolls over at the day-start setting, not midnight.
+  const key = todayKey(planner.settings);
   const fixed = fixedItems(items);
 
   async function create() {

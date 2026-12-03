@@ -4,13 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { makeId } from '../../services/scheduler.js';
 import {
   addDays, applyCarryOver, convertPlan, dateKey, isDone, liveItems, newItem,
-  normalizeItems, plannedAlarms, successorOf, toggleDone, tombstone, touch
+  normalizeItems, plannedAlarms, successorOf, todayKey, toggleDone, tombstone, touch
 } from './model.js';
 import { deviceIdSync, warmDeviceId } from '../../services/device.js';
 
 const ITEMS_KEY = 'planner.items';
 const SETTINGS_KEY = 'planner.settings';
-const DEFAULT_SETTINGS = { method: 'ivy', listArea: 'business', listSub: null };
+// dayStart: when the daily checklist's day begins ('HH:MM', or null = midnight).
+// Device-local like the rest of planner.settings — it's a per-device preference.
+const DEFAULT_SETTINGS = { method: 'ivy', listArea: 'business', listSub: null, dayStart: null };
 
 export function usePlanner(ctx) {
   // `raw` holds everything including tombstones (needed for sync); views only
@@ -141,14 +143,14 @@ export function usePlanner(ctx) {
     await persist(raw.map(i => (i.id === id ? dead : i)));
   }, [ctx, raw, persist]);
 
-  const toggle = useCallback(async (id, key = dateKey()) => {
+  const toggle = useCallback(async (id, key = todayKey(settings)) => {
     const it = raw.find(i => i.id === id);
     if (!it) return;
     const flipped = toggleDone(it, key);
     // Completing a one-off retires its pending reminder.
     const synced = touch(await syncReminder(flipped), deviceIdSync());
     await persist(raw.map(i => (i.id === id ? synced : i)));
-  }, [raw, persist, syncReminder]);
+  }, [raw, persist, syncReminder, settings]);
 
   const plan = useCallback(async (id, key, { slot = null, rank = null } = {}) => {
     // Stamp which method placed it: the label survives unplan/replan and is
@@ -170,28 +172,28 @@ export function usePlanner(ctx) {
 
   // Mark done without the flip-flop risk of toggle: "Finish" from a menu should
   // never quietly un-finish something already done.
-  const finish = useCallback(async (id, key = dateKey()) => {
+  const finish = useCallback(async (id, key = todayKey(settings)) => {
     const it = raw.find(i => i.id === id);
     if (!it || isDone(it, key)) return;
     const synced = touch(await syncReminder(toggleDone(it, key)), deviceIdSync());
     await persist(raw.map(i => (i.id === id ? synced : i)));
-  }, [raw, persist, syncReminder]);
+  }, [raw, persist, syncReminder, settings]);
 
   // Finish this one and hand back a draft successor for the editor.
-  const mutate = useCallback(async (id, key = dateKey()) => {
+  const mutate = useCallback(async (id, key = todayKey(settings)) => {
     const it = raw.find(i => i.id === id);
     if (!it) return null;
     await finish(id, key);
     return successorOf(it);
-  }, [raw, finish]);
+  }, [raw, finish, settings]);
 
   // Move unfinished picks from earlier days onto this one, each under its own
   // method. Skipped ones were unplanned back to Lists, so both counts persist.
-  const carryOver = useCallback(async (key = dateKey()) => {
+  const carryOver = useCallback(async (key = todayKey(settings)) => {
     const res = applyCarryOver(raw, key, deviceIdSync());
     if (res.moved || res.skipped) await persist(res.items);
     return res;
-  }, [raw, persist]);
+  }, [raw, persist, settings]);
 
   const setMethod = useCallback(async (method) => {
     await patchSettings({ method });

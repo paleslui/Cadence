@@ -11,9 +11,9 @@ import { Lists } from './Lists.jsx';
 import { Progress } from './Progress.jsx';
 import { ItemEditor } from './ItemEditor.jsx';
 import {
-  activeMethod, applyCarryOver, dateKey, dayLabel, fixedItems, isDone,
+  activeMethod, applyCarryOver, dateKey, dayLabel, dayStartMinutes, fixedItems, isDone,
   itemsOnDate, liveItems, plannedFor, slotLetter, sortPlan, successorOf,
-  toggleDone, tombstone, touch, unfinishedBefore
+  todayKey, toggleDone, tombstone, touch, unfinishedBefore
 } from './model.js';
 
 const TABS = [
@@ -47,6 +47,14 @@ function Screen({ ctx, params, onParamsUsed }) {
   }, [ctx]);
 
   useEffect(() => { loadChecks(); }, [loadChecks]);
+
+  // The plan opens on the checklist's "today", which the day-start setting can
+  // move off midnight. Settings load async, so correct the default once they're
+  // in — but only if the user hasn't navigated to another day meanwhile.
+  useEffect(() => {
+    if (planner.ready) setPlanKey(k => (k === dateKey() ? todayKey(planner.settings) : k));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planner.ready]);
 
   // Opened from elsewhere with something in hand: a draft to edit ("finish and
   // carry on" finishes an item where you were, then sends its successor here),
@@ -94,7 +102,7 @@ function Screen({ ctx, params, onParamsUsed }) {
     );
   }
 
-  const isToday = planKey === dateKey();
+  const isToday = planKey === todayKey(planner.settings);
 
   return (
     <div className="module">
@@ -103,7 +111,7 @@ function Screen({ ctx, params, onParamsUsed }) {
           <button
             key={t.id}
             className={'tab' + (tab === t.id ? ' on' : '')}
-            onClick={() => { if (t.id === 'today') setPlanKey(dateKey()); setTab(t.id); }}
+            onClick={() => { if (t.id === 'today') setPlanKey(todayKey(planner.settings)); setTab(t.id); }}
           >{t.label}</button>
         ))}
       </div>
@@ -111,7 +119,7 @@ function Screen({ ctx, params, onParamsUsed }) {
       {tab === 'today' && !isToday && (
         <div className="plan-banner">
           <span>Planning <strong>{dayLabel(planKey)}</strong></span>
-          <button className="btn tiny" onClick={() => setPlanKey(dateKey())}>back to today</button>
+          <button className="btn tiny" onClick={() => setPlanKey(todayKey(planner.settings))}>back to today</button>
         </div>
       )}
 
@@ -142,7 +150,8 @@ function Screen({ ctx, params, onParamsUsed }) {
 
 async function summary(ctx) {
   const items = liveItems((await ctx.storage.get('planner.items', [])) || []);
-  const key = dateKey();
+  const settings = (await ctx.storage.get('planner.settings', {})) || {};
+  const key = todayKey(settings);
   const plan = plannedFor(items, key);
   const fixedOpen = fixedItems(items).filter(i => !isDone(i, key)).length;
   const todayAll = itemsOnDate(items, new Date()).filter(i => !isDone(i, key)).length;
@@ -200,7 +209,7 @@ function rowControls(item, key) {
 async function todayChecks(ctx) {
   const items = liveItems((await ctx.storage.get('planner.items', [])) || []);
   const settings = (await ctx.storage.get('planner.settings', {})) || {};
-  const key = dateKey();
+  const key = todayKey(settings);
   // The day's tasks say which method it's in; the setting only covers an empty day.
   const method = activeMethod(items, key) || settings.method || 'ivy';
 
@@ -227,7 +236,8 @@ async function todayChecks(ctx) {
 // against storage directly, since alerts are evaluated outside the module screen.
 async function alerts(ctx) {
   const items = liveItems((await ctx.storage.get('planner.items', [])) || []);
-  const key = dateKey();
+  const settings = (await ctx.storage.get('planner.settings', {})) || {};
+  const key = todayKey(settings);
   const pending = unfinishedBefore(items, key);
   if (!pending.length) return [];
   const oldest = pending[0].planned;
@@ -238,7 +248,7 @@ async function alerts(ctx) {
     action: 'Carry over',
     run: async (c) => {
       const all = (await c.storage.get('planner.items', [])) || [];
-      const res = applyCarryOver(all, dateKey());
+      const res = applyCarryOver(all, todayKey(settings));
       if (res.moved || res.skipped) await c.storage.set('planner.items', res.items);
       return res;
     }
@@ -259,11 +269,22 @@ async function alerts(ctx) {
 function Glance({ ctx, now = new Date(), refreshKey }) {
   const [rows, setRows] = useState(null);
   const [busy, setBusy] = useState(false);
-  const key = dateKey(now);
+  const [start, setStart] = useState(0);            // the cached day-start, in minutes
+  // The logical day — flips at your day-start, not midnight — so the panel (and
+  // the keys baked into its toggles) turns over when the checklist's day does.
+  const key = todayKey({ dayStart: start }, now);
 
   useEffect(() => {
     let alive = true;
-    todayChecks(ctx).then(r => { if (alive) setRows(r); }).catch(() => { if (alive) setRows([]); });
+    (async () => {
+      const [r, s] = await Promise.all([
+        todayChecks(ctx).catch(() => []),
+        ctx.storage.get('planner.settings', {}).catch(() => ({}))
+      ]);
+      if (!alive) return;
+      setStart(dayStartMinutes(s || {}));
+      setRows(r);
+    })();
     return () => { alive = false; };
   }, [ctx, refreshKey, key]);
 
