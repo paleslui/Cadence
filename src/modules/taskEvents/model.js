@@ -585,9 +585,12 @@ export function mergeEvents(mine, theirs) {
 // device's plan with the other's end; merging facts and reading them against
 // the real (first) start gets one consistent story.
 
-export const REASONS = ['manual', 'auto', 'extended-manual', 'skipped', 'superseded'];
+export const REASONS = ['manual', 'auto', 'extended-manual', 'skipped', 'superseded', 'edited'];
 
-const NO_FACTS = { start: null, extendedAt: null, handEnd: null, autoEnd: null, skippedAt: null, supersededAt: null };
+// `override` is the one non-phase fact: a deliberate correction to a finished
+// run's span (editRun), applied wholesale by deriveRun and settled last-write-
+// wins — see joinFacts/pickOverride. The phase facts beneath it stay put.
+const NO_FACTS = { start: null, extendedAt: null, handEnd: null, autoEnd: null, skippedAt: null, supersededAt: null, override: null };
 
 export function runIdFor(eventId, announcedAt) {
   return `${eventId}@${iso(toMs(announcedAt))}`;
@@ -640,10 +643,25 @@ export function factsOf(run) {
 const sortFacts = f => sortKeys({
   ...f,
   start: f.start ? sortKeys(f.start) : null,
-  handEnd: f.handEnd ? sortKeys(f.handEnd) : null
+  handEnd: f.handEnd ? sortKeys(f.handEnd) : null,
+  override: f.override ? sortKeys(f.override) : null
 });
 
-/** Two devices' facts: the earliest of each. */
+// The manual edit override is settled last-write-wins on its own stamp — a
+// correction is a decision, and the most recent one is the one meant (unlike
+// the phase facts, which are earliest-wins records of WHEN things happened).
+// Ties break by content so two devices settle them the same way.
+function pickOverride(a, b) {
+  if (!a) return b || null;
+  if (!b) return a || null;
+  const ta = toMs(a.at);
+  const tb = toMs(b.at);
+  if (tb > ta) return b;
+  if (ta > tb) return a;
+  return stable(b) > stable(a) ? b : a;
+}
+
+/** Two devices' facts: the earliest of each (the override, the latest). */
 export function joinFacts(a, b) {
   const pickStart = earliest([a.start, b.start].filter(Boolean), s => s.at,
     s => ({ at: s.at, plannedEnd: s.plannedEnd || null }));
@@ -663,7 +681,8 @@ export function joinFacts(a, b) {
     handEnd: pickHand ? { at: pickHand.at, reason: pickHand.reason || 'manual' } : null,
     autoEnd: minIso(a.autoEnd, b.autoEnd),
     skippedAt: minIso(a.skippedAt, b.skippedAt),
-    supersededAt: minIso(a.supersededAt, b.supersededAt)
+    supersededAt: minIso(a.supersededAt, b.supersededAt),
+    override: pickOverride(a.override, b.override)
   });
 }
 
@@ -694,6 +713,22 @@ export function joinFacts(a, b) {
  */
 export function deriveRun(facts) {
   const f = { ...NO_FACTS, ...(facts || {}) };
+  // A manual correction to a finished run's span (editRun) replaces the derived
+  // story wholesale — it is a deliberate decision about what happened, settled
+  // last-write-wins in the merge (pickOverride), not another phase fact to
+  // reconcile against the clock. The phase facts stay beneath it untouched, so
+  // removing the override would restore the original reading.
+  if (f.override && f.override.startedAt) {
+    const ended = f.override.endedAt || null;
+    return {
+      startedAt: f.override.startedAt,
+      plannedEnd: ended,
+      extended: false,
+      extendedAt: null,
+      endedAt: ended,
+      endReason: ended ? (f.override.endReason || 'edited') : null
+    };
+  }
   const none = { startedAt: null, plannedEnd: null, extended: false, extendedAt: null, endedAt: null, endReason: null };
   if (!f.start) return f.skippedAt ? { ...none, endedAt: f.skippedAt, endReason: 'skipped' } : none;
 
@@ -819,6 +854,52 @@ export function endRun(run, when, reason, now = new Date(), by = null) {
   return reason === 'auto'
     ? withFacts(run, { autoEnd: minIso(facts.autoEnd, run.plannedEnd) }, at, by)
     : withFacts(run, { handEnd: { at: instant(when), reason } }, at, by);
+}
+
+/**
+ * Why `editRun(run, { startedAt, endedAt }, now)` would refuse, or null. The
+ * run editor asks this first, so the person sees the reason instead of an
+ * exception.
+ *
+ *   'not-editable'  no run, deleted, or it never started (an announcement is
+ *                   skipped, not edited — it has no span to correct)
+ *   'not-ended'     still running: end it from the Events tab first, where a
+ *                   live time still means something
+ *   'bad-start'     the start isn't a time
+ *   'bad-time'      the end isn't a time
+ *   'before-start'  an end at or before the start
+ *   'in-future'     a start or end that hasn't happened yet
+ */
+export function editProblem(run, { startedAt, endedAt } = {}, now = new Date()) {
+  if (!run || run.deleted || !run.startedAt) return 'not-editable';
+  if (statusOf(run, now) !== 'ended') return 'not-ended';
+  const n = toMs(now);
+  const s = toMs(startedAt);
+  const e = toMs(endedAt);
+  if (Number.isNaN(s)) return 'bad-start';
+  if (Number.isNaN(e)) return 'bad-time';
+  if (e <= s) return 'before-start';
+  if (s > n || e > n) return 'in-future';
+  return null;
+}
+
+/**
+ * Correct a finished run's start and end by hand — the one way history is
+ * rewritten, for a forgotten or mistimed stop, on any past day. It writes a
+ * single `override` fact (last-write-wins across devices; see joinFacts) that
+ * replaces the derived span, and leaves the phase facts untouched beneath it,
+ * so the edit survives sync and a later edit supersedes an earlier one. Throws
+ * (RangeError, message = the editProblem code) when refused.
+ */
+export function editRun(run, { startedAt, endedAt } = {}, now = new Date(), by = null) {
+  const problem = editProblem(run, { startedAt, endedAt }, now);
+  if (problem) throw new RangeError(problem);
+  const at = instant(now);
+  return withFacts(
+    run,
+    { override: { startedAt: instant(startedAt), endedAt: instant(endedAt), endReason: 'edited', at, by: by || null } },
+    at, by
+  );
 }
 
 /** Dismiss an announcement without running it. */

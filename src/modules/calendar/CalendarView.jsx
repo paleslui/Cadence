@@ -31,6 +31,7 @@ import { EntryEditor } from './EntryEditor.jsx';
 import { PlannerItemEdit } from './PlannerItemEdit.jsx';
 import { runsIndex } from '../taskEvents/history.js';
 import { RunEntry } from '../taskEvents/RunEntry.jsx';
+import { RunEditor } from '../taskEvents/RunEditor.jsx';
 import { titleFor } from '../taskEvents/labels.js';
 
 const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
@@ -98,12 +99,15 @@ function Entry({ item, planKey, onOpen }) {
 //                 the calendar's own entries (entryStore.js)
 //   itemActions   { update(id, form), remove(id) } — the planner's own store's
 //                 functions, handed through unchanged
+//   runActions    { edit(runId, { startedAt, endedAt }) } → { ok, code?, result? }
+//                 correcting a finished task-event run's times (store.js)
 // `initialEditing` opens on an editor: { type: 'entry', id | null, date, kind }
-// or { type: 'task', id, day } — how the editors are rendered without a tap.
+// or { type: 'task', id, day }, or { type: 'run', id } — how the editors are
+// rendered without a tap.
 export function CalendarView({
   items, day = null, todayKey = dateKey(), initialView = 'month', onPlanDay, eventsTab = null, tab = null,
   eventsNow = null, runs = [], events = [], now = new Date(), onOpenEvent = null, entries = [],
-  entryActions = null, itemActions = null, initialEditing = null
+  entryActions = null, itemActions = null, runActions = null, initialEditing = null
 }) {
   const views = eventsTab ? [...VIEWS, { id: 'events', label: 'Events' }] : VIEWS;
   const tabId = t => (t && typeof t === 'object' ? t.id : t);
@@ -178,14 +182,21 @@ export function CalendarView({
     return key => index.get(key) || [];
   }, [entries, span]);
   const live = useMemo(() => new Set((events || []).filter(e => e && !e.deleted).map(e => e.id)), [events]);
-  // A row opens its event in the Events tab. One whose event is gone opens the
-  // tab's Now while it still needs an end, and is plain history once it has one.
+  // A finished run opens the run editor — correcting its start and end, the one
+  // place run history is rewritten (editTaskRun), reachable on any past day.
+  // An announcement or a run still going opens its event in the Events tab,
+  // where those are started, extended and ended. A run whose event is gone and
+  // that still needs an end opens the tab's Now; once ended it is editable
+  // history like any other.
   const runRow = (entry, key) => {
     const gone = !live.has(entry.run.eventId);
-    const open = !onOpenEvent ? null
-      : !gone ? () => onOpenEvent(entry.run.eventId)
-        : !entry.run.endedAt && entry.kind === 'running' ? () => onOpenEvent(null)
-          : null;
+    const ended = entry.kind === 'ended' && !!entry.run.startedAt;
+    const open = runActions && ended
+      ? () => openEditor({ type: 'run', id: entry.run.id })
+      : !onOpenEvent ? null
+        : !gone ? () => onOpenEvent(entry.run.eventId)
+          : !entry.run.endedAt && entry.kind === 'running' ? () => onOpenEvent(null)
+            : null;
     return (
       <RunEntry key={entry.run.id + (entry.carried ? ':carried' : '')} entry={entry} title={titleFor(events, entry.run)}
         day={fromKey(key)} now={now} onOpen={open} gone={gone} />
@@ -275,6 +286,25 @@ export function CalendarView({
     setBusy(false);
   }
   const editor = () => {
+    if (editing.type === 'run') {
+      const r = (runs || []).find(x => x.id === editing.id) || null;
+      if (!r) return gone('This run is gone — deleted on this device or the other.');
+      return (
+        <RunEditor
+          key={r.id}
+          run={r}
+          title={titleFor(events, r)}
+          now={now}
+          busy={busy}
+          refusal={refusal}
+          onCancel={() => closeEditor()}
+          onSave={({ startedAt, endedAt }) => write(
+            () => runActions.edit(r.id, { startedAt, endedAt }),
+            () => closeEditor()
+          )}
+        />
+      );
+    }
     if (editing.type === 'entry') {
       const entry = editing.id ? entries.find(e => e.id === editing.id) || null : null;
       if (editing.id && !entry) return gone('This entry was deleted, on this device or the other.');

@@ -26,7 +26,8 @@ export const END_WORDS = {
   auto: 'ran its plan',
   'extended-manual': 'extended · end set by hand',
   superseded: 'closed when the next began',
-  skipped: 'skipped'
+  skipped: 'skipped',
+  edited: 'times corrected by hand'
 };
 
 const startOf = key => {

@@ -1,10 +1,15 @@
 // modules/planner/Daily.jsx — the fixed dailies list. These sit outside the
 // ABCDE lists and outside Ivy/1-3-5 entirely: they simply appear on every day's
 // plan, in their own block, and are ticked off per day.
+//
+// It shows YOUR dailies only. Other modules used to inject their own "daily"
+// rows here (Lexicon's word of the day); they no longer do — the daily list is
+// yours to decide, and those contributions live on their own module screen and
+// their dashboard glance.
 import { useState } from 'react';
 import { dateKey, fixedItems, isDone, newFixed } from './model.js';
 
-export function Daily({ ctx, planner, checks = [], onEdit }) {
+export function Daily({ ctx, planner, onEdit }) {
   const { items, add, update, remove, toggle } = planner;
   const [title, setTitle] = useState('');
   const [start, setStart] = useState('');
@@ -18,12 +23,21 @@ export function Daily({ ctx, planner, checks = [], onEdit }) {
     setTitle(''); setStart('');
   }
 
+  // Move one daily up or down. It swaps the two in the shown order and then
+  // writes sequential orders to the WHOLE list. Swapping only the pair's own
+  // `order` values is silent when they share one — older dailies all carried
+  // order 0, so every swap was 0↔0 and the arrows looked dead. Renumbering
+  // from the positions can't tie, so a tap always moves the row. Only the rows
+  // whose number actually changed are written.
   async function move(item, dir) {
     const idx = fixed.findIndex(f => f.id === item.id);
-    const swap = fixed[idx + dir];
-    if (!swap) return;
-    await update(item.id, { order: swap.order ?? idx + dir });
-    await update(swap.id, { order: item.order ?? idx });
+    const j = idx + dir;
+    if (j < 0 || j >= fixed.length) return;
+    const next = [...fixed];
+    [next[idx], next[j]] = [next[j], next[idx]];
+    for (let k = 0; k < next.length; k++) {
+      if ((next[k].order ?? -1) !== k) await update(next[k].id, { order: k });
+    }
   }
 
   return (
@@ -50,7 +64,7 @@ export function Daily({ ctx, planner, checks = [], onEdit }) {
       </div>
 
       <h3 className="section-h">Your dailies {fixed.length > 0 && <span className="hint">({fixed.length})</span>}</h3>
-      {fixed.length === 0 && checks.length === 0 && (
+      {fixed.length === 0 && (
         <div className="empty-state">
           None yet.<br />
           <span className="hint">Add the things you want to do every single day.</span>
@@ -81,28 +95,7 @@ export function Daily({ ctx, planner, checks = [], onEdit }) {
             </li>
           );
         })}
-
-        {checks.map(c => (
-          <li key={c.moduleId + ':' + c.id}
-              className={'task check' + (c.done ? ' done' : '')}
-              style={{ '--accent': c.accent }}>
-            <span className={'tick static' + (c.done ? ' on' : '')}>{c.done ? '✓' : ''}</span>
-            <button className="task-body" onClick={() => ctx.navigate(c.moduleId)}>
-              <span className="task-title">{c.label}</span>
-              <span className="task-sub">from {c.moduleTitle} · tap to open</span>
-            </button>
-            <span className="chev">›</span>
-          </li>
-        ))}
       </ul>
-
-      {checks.length > 0 && (
-        <p className="hint">
-          The last {checks.length === 1 ? 'entry comes' : 'entries come'} from another module,
-          so {checks.length === 1 ? 'it lives' : 'they live'} there rather than here — tap to open.
-          Renaming and reordering apply to your own dailies.
-        </p>
-      )}
     </div>
   );
 }

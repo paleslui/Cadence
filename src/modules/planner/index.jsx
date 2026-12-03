@@ -125,7 +125,7 @@ function Screen({ ctx, params, onParamsUsed }) {
         />
       )}
       {tab === 'daily' && (
-        <Daily ctx={ctx} planner={planner} checks={checks}
+        <Daily ctx={ctx} planner={planner}
           onEdit={item => setEditing({ item })} />
       )}
       {tab === 'lists' && (
@@ -245,6 +245,77 @@ async function alerts(ctx) {
   }];
 }
 
+// A compact look at today's plan on the dashboard: the fixed dailies and the
+// tasks picked for today, tickable in place, a tap opening the planner. It
+// sits directly under the day spine and above the Lexicon glance — planner is
+// first in MODULES, and GLANCES render in that order — so the home screen
+// answers "what am I actually doing today" before the modules below it.
+//
+// It shows the SAME rows todayChecks builds (the dailies + the day's picks,
+// each with its own toggle), read again whenever the dashboard's data or
+// refresh moves and across midnight, and it writes only through those toggles
+// (rowControls → the model's own mutation path). If it throws while rendering,
+// the dashboard drops it rather than going down with it (Contained).
+function Glance({ ctx, now = new Date(), refreshKey }) {
+  const [rows, setRows] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const key = dateKey(now);
+
+  useEffect(() => {
+    let alive = true;
+    todayChecks(ctx).then(r => { if (alive) setRows(r); }).catch(() => { if (alive) setRows([]); });
+    return () => { alive = false; };
+  }, [ctx, refreshKey, key]);
+
+  async function toggle(row) {
+    if (busy || !row.toggle) return;
+    setBusy(true);
+    try { await row.toggle(ctx); } catch { /* the tick is stored or it isn't */ }
+    try { setRows(await todayChecks(ctx)); } catch { /* keep what we had */ }
+    setBusy(false);
+    ctx.refresh();
+  }
+
+  if (!rows) return null;            // nothing until the first read lands — no flash of empty
+  if (!rows.length) {
+    return (
+      <section className="plan-glance is-empty" style={{ '--accent': '#C4785C' }}>
+        <div className="eyebrow"><span>Today’s plan</span></div>
+        <button className="plan-glance-empty" onClick={() => ctx.navigate('planner')}>
+          Nothing on today yet — tap to plan the day.
+        </button>
+      </section>
+    );
+  }
+
+  const done = rows.filter(r => r.done).length;
+  return (
+    <section className="plan-glance" style={{ '--accent': '#C4785C' }}>
+      <div className="eyebrow">
+        <span>Today’s plan</span>
+        <span className="eyebrow-count">{done}/{rows.length}</span>
+      </div>
+      <ul className="plan-glance-list">
+        {rows.map(row => (
+          <li key={row.group + ':' + row.id} className={'plan-glance-row' + (row.done ? ' done' : '')}>
+            <button
+              className="plan-glance-tick" aria-label={row.done ? 'Mark undone' : 'Mark done'}
+              aria-pressed={row.done} disabled={busy || !row.toggle}
+              onClick={() => toggle(row)}
+            >{row.done ? '✓' : ''}</button>
+            <button className="plan-glance-body" onClick={() => ctx.navigate('planner')}>
+              <span className="plan-glance-label">{row.label}</span>
+            </button>
+            <span className={'plan-glance-badge is-' + row.group}>
+              {row.group === 'daily' ? '•' : row.meta}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 // The day-spine hook used to live here, feeding the dashboard today's timed
 // items. It moved wholesale to the calendar module (see calendar/month.js,
 // todayTimeline) when the calendar was pulled out: the records are the same
@@ -260,5 +331,6 @@ export default {
   summary,
   alerts,
   todayChecks,
+  Glance,
   Screen
 };
