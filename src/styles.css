@@ -580,6 +580,35 @@ div.cal-item { cursor: default; }
    swatch is that accent as a dot, the one mark a language carries in a list.
    ========================================================================== */
 
+/* Planner glance — today's dailies + picks, compact, under the day spine */
+.plan-glance { margin-bottom: var(--sp-6); }
+.plan-glance .eyebrow { display: flex; align-items: center; justify-content: space-between; }
+.plan-glance-list {
+  list-style: none; margin: 0; padding: var(--sp-2);
+  display: flex; flex-direction: column; gap: 1px;
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  border: 1px solid var(--line); border-left: 3px solid var(--accent, var(--brass));
+  border-radius: var(--r-lg);
+}
+.plan-glance-row { display: flex; align-items: center; gap: 10px; padding: 7px 7px; border-radius: var(--r-sm); min-width: 0; }
+.plan-glance-row.done .plan-glance-label { color: var(--muted); text-decoration: line-through; }
+.plan-glance-tick {
+  flex: none; width: 20px; height: 20px; border-radius: var(--r-sm); border: 1.5px solid var(--line);
+  background: var(--panel-2); color: var(--brass); font-size: 12px; line-height: 1; cursor: pointer;
+  display: grid; place-items: center;
+}
+.plan-glance-tick:disabled { opacity: 0.55; cursor: default; }
+.plan-glance-body { flex: 1; min-width: 0; text-align: left; background: transparent; border: 0; color: var(--ink); cursor: pointer; padding: 0; }
+.plan-glance-label { display: block; font-size: var(--fs-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-glance-badge { flex: none; font-family: var(--mono); font-size: var(--fs-micro); color: var(--muted); min-width: 16px; text-align: center; }
+.plan-glance-badge.is-plan { color: var(--brass); }
+.plan-glance-empty {
+  width: 100%; text-align: left; cursor: pointer;
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  border: 1px solid var(--line); border-left: 3px solid var(--accent, var(--brass));
+  border-radius: var(--r-lg); padding: var(--sp-4); color: var(--muted); font-size: 13.5px;
+}
+
 /* the dashboard glance: a card like a word card — accent edge, the language
    as its title — with the picker above the words and the words below */
 .week-glance { margin-bottom: var(--sp-6); }
@@ -1312,6 +1341,10 @@ div.cal-item { cursor: default; }
 .tev-endform .hint.warn:empty { margin-top: calc(-1 * var(--sp-2)); }
 .tev-note:empty { display: block; margin: 0; min-height: 0; }
 .tev-endform input[type="datetime-local"] { color-scheme: var(--scheme); font-family: var(--mono); font-size: var(--fs-mono); min-height: 42px; }
+
+/* the run editor (correcting a finished run's times) */
+.tev-run-edit-title { font-size: var(--fs-title); font-weight: 600; line-height: 1.3; margin: 0 0 var(--sp-3); overflow-wrap: anywhere; }
+.tev-run-edit input[type="datetime-local"] { color-scheme: var(--scheme); font-family: var(--mono); font-size: var(--fs-mono); min-height: 42px; }
 .tev-note { margin: 0 2px var(--sp-4); }
 /* a success line that has said its piece: the words go, the room stays until
    the next thing somebody does (TaskEventsPanel, say) */

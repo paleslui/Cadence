@@ -35,7 +35,7 @@ import { CalendarView } from './CalendarView.jsx';
 import { usePlanner } from '../planner/store.js';
 import { TaskEventsPanel } from '../taskEvents/TaskEventsPanel.jsx';
 import {
-  deleteTaskEvent, endTaskRun, extendTaskRun, loadTaskEvents, saveTaskEvent, skipTaskRun, startTaskRun
+  deleteTaskEvent, editTaskRun, endTaskRun, extendTaskRun, loadTaskEvents, saveTaskEvent, skipTaskRun, startTaskRun
 } from '../taskEvents/store.js';
 import { dateKey, dayLabel, isDone, liveItems } from '../planner/model.js';
 import { dayAgenda, nextUp, todayTimeline } from './month.js';
@@ -131,6 +131,12 @@ function Screen({ ctx, params, onParamsUsed }) {
     };
     return { save: run(saveEntry), remove: run(deleteEntry) };
   }, [ctx]);
+  // Editing a finished task-event run (correcting its times) — the one write
+  // that rewrites run history, reached by tapping an ended run in the calendar.
+  const runActions = useMemo(() => {
+    const run = fn => async (...args) => { const res = await fn(ctx, ...args); await reload(); return res; };
+    return { edit: run((c, id, patch) => editTaskRun(c, id, patch)) };
+  }, [ctx, reload]);
   // A planner task's: the planner store's own functions, as they are.
   const itemActions = useMemo(() => ({ update: planner.update, remove: planner.remove }), [planner.update, planner.remove]);
 
@@ -152,6 +158,7 @@ function Screen({ ctx, params, onParamsUsed }) {
         entries={own}
         entryActions={entryActions}
         itemActions={itemActions}
+        runActions={runActions}
       />
     </div>
   );

@@ -43,10 +43,10 @@ function Row({ item, done, planKey, onToggle, onOpen, right, showDue }) {
   );
 }
 
-// A check offered by another module. Since the dashboard stopped showing the
-// checklist, this row is the only place a module's daily contribution appears —
-// so it renders everything a check can declare: its tick, its `meta` badge, and
-// the tap-through to the module that owns it.
+// A check offered by another module for today's PLAN (group 'plan'). Daily
+// contributions are no longer shown in the planner — the daily block is the
+// user's own — so this renders only plan-group checks: its tick, its `meta`
+// badge, and the tap-through to the module that owns it.
 //
 // `onChanged` is not optional in spirit: a check's `done` comes from a snapshot
 // the planner screen took, and toggling it writes to the OTHER module's storage,
@@ -98,10 +98,11 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate
   );
   const counts = planCounts(items, planKey);
 
-  // Other modules' checks, split the way they asked to be grouped: 'daily' ones
-  // join the fixed dailies, 'plan' ones sit with the tasks picked for today.
-  // Only on today — a check is about the day you're in, not one you're planning.
-  const dailyChecks = isToday ? checks.filter(c => (c.group || 'daily') === 'daily') : [];
+  // Other modules' checks for today's PLAN (group 'plan') sit with the tasks
+  // picked for today. The daily block is the user's own fixed dailies only —
+  // modules no longer inject 'daily' rows (Lexicon's word of the day lived
+  // here; it's on its own screen and dashboard glance now). Only on today — a
+  // check is about the day you're in, not one you're planning.
   const planChecks = isToday ? checks.filter(c => c.group === 'plan') : [];
 
   // Other things landing on this day that aren't on the plan.
@@ -266,8 +267,8 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate
         </div>
       )}
 
-      {/* Every day: your fixed dailies and any module-provided ones, one list */}
-      {(fixed.length > 0 || dailyChecks.length > 0) && (
+      {/* Every day: your fixed dailies — your own, nothing injected */}
+      {fixed.length > 0 && (
         <>
           <h3 className="section-h">Every day</h3>
           <ul className="list fixed-block">
@@ -277,9 +278,6 @@ export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate
                 onToggle={() => toggle(it.id, planKey)}
                 onOpen={() => onEdit(it)}
               />
-            ))}
-            {dailyChecks.map(c => (
-              <CheckRow key={c.moduleId + ':' + c.id} ctx={ctx} check={c} onChanged={onChecksChanged} />
             ))}
           </ul>
         </>

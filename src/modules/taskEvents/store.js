@@ -27,7 +27,7 @@ import { makeId } from '../../services/scheduler.js';
 import { deviceIdSync } from '../../services/device.js';
 import { purgeTombstones } from '../../services/merge.js';
 import {
-  endRun, extendRun, mergeEvents, mergeRuns, newEvent, reconcile, skipRun, startRun, statusOf,
+  editRun, endRun, extendRun, mergeEvents, mergeRuns, newEvent, reconcile, skipRun, startRun, statusOf,
   toMs, tombstoneEvent, updateEvent
 } from './model.js';
 import { checkBook, desiredAlarms, planAlarms, signature } from './alarms.js';
@@ -242,6 +242,21 @@ export function endTaskRun(ctx, runId, { when = null, now = new Date() } = {}) {
       ? endRun(run, when, 'extended-manual', at, deviceIdSync())
       : endRun(run, at, 'manual', at, deviceIdSync());
     return { runs: replace(runs, i, ended), result: ended };
+  }, { now });
+}
+
+/**
+ * Correct a finished run's start and end by hand — a forgotten or mistimed
+ * stop, on any past day. Refusals surface as editProblem codes
+ * ('not-ended', 'before-start', 'in-future', …); the pure rule lives in
+ * editRun/editProblem, this only wires it to storage and the alarm book. No
+ * permission is asked (`ask` stays false): correcting history schedules nothing.
+ */
+export function editTaskRun(ctx, runId, { startedAt = null, endedAt = null } = {}, now = new Date()) {
+  return transact(ctx, ({ runs, now: at }) => {
+    const i = findRun(runs, runId);
+    const run = editRun(runs[i], { startedAt, endedAt }, at, deviceIdSync());
+    return { runs: replace(runs, i, run), result: run };
   }, { now });
 }
 

@@ -36,10 +36,10 @@ const notDoneAt = (key, at) => ({ [key]: { done: false, at } });
     newItem({ id: 'i-call', title: 'Call the bank', planned: KEY, rank: 2, method: 'ivy', completions: doneOn(KEY) }),
     newItem({ id: 'i-mail', title: 'Clear the inbox', planned: KEY, rank: 9, method: 'ivy' }),
     // Noise that must not appear: an unplanned candidate, another day's plan,
-    // a fixed daily, and a tombstoned item still holding a plan slot.
+    // and a tombstoned item still holding a plan slot. (A fixed daily DOES
+    // appear now — it leads the list; see the Dailies case below.)
     newItem({ id: 'i-later', title: 'Someday', priority: 'C' }),
     newItem({ id: 'i-other', title: 'Tomorrow task', planned: '2026-03-05', rank: 1, method: 'ivy' }),
-    newFixed({ id: 'i-fixed', title: 'Stretch' }),
     newItem({ id: 'i-dead', title: 'Deleted', planned: KEY, rank: 1, method: 'ivy', deleted: true, deletedAt: '2026-03-01T00:00:00Z' })
   ];
   const snap = buildWidgetSnapshot(items, { method: 'ivy' }, KEY);
@@ -52,6 +52,22 @@ const notDoneAt = (key, at) => ({ [key]: { done: false, at } });
   check('done/total', [snap.done, snap.total], [1, 3]);
   check('task fields are display-only', Object.keys(snap.tasks[0]).sort(), ['badge', 'done', 'id', 'title']);
   check('snapshot fields', Object.keys(snap).sort(), ['date', 'done', 'label', 'method', 'tasks', 'total', 'v']);
+}
+
+// --- dailies: every day, leading the list, with a neutral dot --------------
+{
+  const items = [
+    newFixed({ id: 'd-stretch', title: 'Stretch', order: 0 }),
+    newFixed({ id: 'd-meds', title: 'Take meds', order: 1, completions: doneOn(KEY) }),
+    newItem({ id: 'd-pick', title: 'Write the report', planned: KEY, rank: 1, method: 'ivy' })
+  ];
+  const snap = buildWidgetSnapshot(items, { method: 'ivy' }, KEY);
+  console.log('Dailies');
+  check('dailies lead, then the day’s picks', snap.tasks.map(t => t.id), ['d-stretch', 'd-meds', 'd-pick']);
+  check('dailies wear the neutral dot; picks keep their position', snap.tasks.map(t => t.badge), ['·', '·', '1']);
+  check('a daily tick counts (fixed dailies repeat, so the day decides)', snap.tasks.map(t => t.done), [false, true, false]);
+  check('done/total spans dailies + picks', [snap.done, snap.total], [1, 3]);
+  check('method still comes from the picks, not the dailies', snap.method, 'ivy');
 }
 
 // --- repeating items: done-ness must be judged against the snapshot's day --

@@ -9,7 +9,7 @@
 //   for tz in Europe/Zurich America/New_York Pacific/Auckland UTC; do
 //     TZ=$tz node scripts/test-task-events.mjs || break; done
 import {
-  addDuration, dayKeyIn, deriveRun, dueAnnouncements, endProblem, endRun, expectedNextAt, extendRun,
+  addDuration, dayKeyIn, deriveRun, dueAnnouncements, editProblem, editRun, endProblem, endRun, expectedNextAt, extendRun,
   factsOf, firstDayOf, joinFacts, mergeEvent, mergeEvents, mergeRun, mergeRuns, newEvent, newRun,
   nextOccurrence, normalizeDuration, runIdFor, settleRun, skipRun, startRun, statusOf,
   canEvaluate, draftChanges, draftOf, draftProblem, eventPatchOf, scheduleOfDraft, startsOnOf, upcomingOf, reconcile, scheduleLabel, durationLabel, supersedeRun, tombstoneEvent, tombstoneRun, updateEvent
@@ -1130,7 +1130,7 @@ var TWO_H_R = { value: 2, unit: 'hours' };
   check('history: counts per day', runCounts(all, ['2026-10-03', '2026-10-07', '2026-10-10'], now), { '2026-10-03': 1, '2026-10-07': 2, '2026-10-10': 0 });
   const past = runsOnDay([startRun(mk('p', L(2026, 10, 7, 9)), L(2026, 10, 7, 9), TWO_H_R)], '2026-10-07', now)[0];
   check('history: past its plan, not written down — it reads ended at the plan', [past.kind, past.to], ['ended', Date.parse(L(2026, 10, 7, 11))]);
-  check('history: a phrase for every way a run ends', Object.keys(END_WORDS).sort(), ['auto', 'extended-manual', 'manual', 'skipped', 'superseded']);
+  check('history: a phrase for every way a run ends', Object.keys(END_WORDS).sort(), ['auto', 'edited', 'extended-manual', 'manual', 'skipped', 'superseded']);
 
   // three years of three daily missions: the month's index stays cheap
   const big = [];
@@ -1207,5 +1207,46 @@ var TWO_H_U = { value: 2, unit: 'hours' };
   }
   if (bad) failures += bad; else passes++;
 }
+
+// --- editing a finished run (manual correction: editRun / editProblem) ------
+// A forgotten or mistimed stop is a wrong record; editRun writes a last-write-
+// wins `override` fact that replaces the span and survives sync.
+{
+  const DUR = { value: 16, unit: 'hours' };
+  const started = new Date('2026-03-02T18:00:00.000Z');
+  let run = newRun('tev_fast', '2026-03-02T18:00:00.000Z', { title: 'Fast' }, started);
+  run = startRun(run, started, DUR);                            // plan ends +16h
+  run = settleRun(run, new Date('2026-03-04T00:00:00.000Z'));   // past plan → auto-ended
+  check('auto-ended at its plan', [run.endedAt, run.endReason], ['2026-03-03T10:00:00.000Z', 'auto']);
+
+  const NOW = new Date('2026-03-04T09:00:00.000Z');
+  // the user actually stopped at 08:30 the day before; correct it
+  const edited = editRun(run, { startedAt: '2026-03-02T18:00:00.000Z', endedAt: '2026-03-03T08:30:00.000Z' }, NOW, 'dev_a');
+  check('edit moves the end, keeps the start', [edited.startedAt, edited.endedAt, edited.endReason],
+    ['2026-03-02T18:00:00.000Z', '2026-03-03T08:30:00.000Z', 'edited']);
+  check('edited run still reads as ended', statusOf(edited, NOW), 'ended');
+  check('the edit is one override fact', Object.keys(edited.facts.override).sort(), ['at', 'by', 'endReason', 'endedAt', 'startedAt']);
+
+  // refusals — the UI disables Save on these; the store throws the code
+  check('end before start refused', editProblem(run, { startedAt: '2026-03-02T18:00:00.000Z', endedAt: '2026-03-02T17:00:00.000Z' }, NOW), 'before-start');
+  check('end in the future refused', editProblem(run, { startedAt: '2026-03-02T18:00:00.000Z', endedAt: '2026-03-05T00:00:00.000Z' }, NOW), 'in-future');
+  check('a never-started announcement cannot be edited',
+    editProblem(newRun('tev_x', '2026-03-02T18:00:00.000Z', {}, started), { startedAt: '2026-03-02T18:00:00.000Z', endedAt: '2026-03-02T19:00:00.000Z' }, NOW), 'not-editable');
+  throws('editRun throws the code when refused', () => editRun(run, { startedAt: '2026-03-02T18:00:00.000Z', endedAt: '2026-03-02T00:00:00.000Z' }, NOW), 'before-start');
+
+  // merge: the override is last-write-wins and beats an un-edited copy from the
+  // other device, in either order
+  check('override beats the un-edited copy', [mergeRun(edited, run).endedAt, mergeRun(run, edited).endedAt],
+    ['2026-03-03T08:30:00.000Z', '2026-03-03T08:30:00.000Z']);
+  check('that merge is order-independent', stable(mergeRun(edited, run)), stable(mergeRun(run, edited)));
+
+  // a LATER edit supersedes an earlier one, both orders
+  const edited2 = editRun(edited, { startedAt: '2026-03-02T18:00:00.000Z', endedAt: '2026-03-03T09:15:00.000Z' }, new Date('2026-03-04T10:00:00.000Z'), 'dev_b');
+  check('later edit wins the merge', [mergeRun(edited, edited2).endedAt, mergeRun(edited2, edited).endedAt],
+    ['2026-03-03T09:15:00.000Z', '2026-03-03T09:15:00.000Z']);
+  check('the phase facts survive beneath the override', [edited.facts.start.at, edited.facts.autoEnd],
+    ['2026-03-02T18:00:00.000Z', '2026-03-03T10:00:00.000Z']);
+}
+
 console.log(failures ? `\n${failures} FAILED, ${passes} passed` : `\nall ${passes} passed (TZ=${Intl.DateTimeFormat().resolvedOptions().timeZone})`);
 process.exit(failures ? 1 : 0);
