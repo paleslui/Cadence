@@ -77,6 +77,42 @@ export function sameKey(a, b) { return dateKey(a) === dateKey(b); }
 
 export function isToday(key) { return key === dateKey(); }
 
+// --- the checklist's logical "today" --------------------------------------
+//
+// A day need not end at midnight. Someone who finishes at 1 or 2 a.m. is still
+// in "today" as they live it, and a daily ticked then should count for the day
+// they were up for — not the next one the clock has just rolled into. `dayStart`
+// (planner.settings, device-local) moves that boundary: with it at 03:00, the
+// hours from midnight to 3 a.m. still belong to the day before. 0 — the default
+// — is plain midnight, so nothing shifts unless it is set. This is the planner's
+// own notion of today ONLY; the calendar keeps real dates, where a thing at
+// 00:30 genuinely falls on that date.
+
+/** Minutes past midnight the day begins — tolerant of a number or 'HH:MM'. */
+export function dayStartMinutes(settings) {
+  const v = settings && settings.dayStart;
+  if (typeof v === 'number' && Number.isFinite(v)) return Math.min(1439, Math.max(0, Math.floor(v)));
+  if (typeof v === 'string') {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(v.trim());
+    if (m) { const h = +m[1], mi = +m[2]; if (h < 24 && mi < 60) return h * 60 + mi; }
+  }
+  return 0;
+}
+
+/**
+ * The checklist's "today": the calendar date `now` falls on once the day is
+ * taken to begin at `dayStart` rather than at midnight. Read off the local wall
+ * clock (not a millisecond offset), so it is right across DST — a time of day
+ * before the start belongs to the day before.
+ */
+export function todayKey(settings, now = new Date()) {
+  const start = dayStartMinutes(settings);
+  if (!start) return dateKey(now);
+  const d = new Date(now);
+  if (d.getHours() * 60 + d.getMinutes() < start) d.setDate(d.getDate() - 1);
+  return dateKey(d);
+}
+
 // Short human label for a day: "today", "tomorrow", "Fri 24 Jul".
 export function dayLabel(key) {
   const today = dateKey();

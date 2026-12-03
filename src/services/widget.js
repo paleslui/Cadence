@@ -17,7 +17,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { storage } from './storage.js';
 import { deviceId } from './device.js';
 import { scheduler } from './scheduler.js';
-import { dateKey, isDone } from '../modules/planner/model.js';
+import { dateKey, isDone, todayKey } from '../modules/planner/model.js';
 import { buildWidgetSnapshot } from './widgetSnapshot.js';
 import { applyWidgetOps } from './widgetOps.js';
 
@@ -36,7 +36,9 @@ export async function updateWidget() {
     storage.get('planner.items', []),
     storage.get('planner.settings', {})
   ]);
-  const snapshot = buildWidgetSnapshot(items || [], settings || {}, dateKey());
+  // The widget mirrors the checklist, so it uses the same logical "today" —
+  // the day-start setting, not midnight — for which day it snapshots.
+  const snapshot = buildWidgetSnapshot(items || [], settings || {}, todayKey(settings || {}));
   await WidgetBridge.setItem({ key: 'today', value: JSON.stringify(snapshot) });
   await WidgetBridge.reloadWidget();
 }

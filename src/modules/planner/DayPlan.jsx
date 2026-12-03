@@ -7,7 +7,7 @@ import {
   AREAS, METHODS, SLOTS, accentFor, activeMethod, areaOf, byPriority, byTime,
   canPlan, dateKey, dayLabel, dueStatus, filterCandidates, fixedItems, fromKey,
   isDone, isFixed, itemsOnDate, planCounts, slotLetter, sortPlan, subLabel,
-  unfinishedBefore
+  todayKey, unfinishedBefore
 } from './model.js';
 
 function DueBadge({ item, planKey }) {
@@ -76,7 +76,10 @@ function CheckRow({ ctx, check, onChanged }) {
 export function DayPlan({ ctx, planner, checks, planKey, onEdit, onAdd, onMutate, onChecksChanged }) {
   const { items, settings, toggle, plan, unplan, setMethod } = planner;
   const day = fromKey(planKey);
-  const isToday = planKey === dateKey();
+  // "Today" for the plan is the checklist's logical today (day-start setting),
+  // not midnight — so between midnight and the start, the day you're still up
+  // for stays "today" here too.
+  const isToday = planKey === todayKey(settings);
   const [slotFor, setSlotFor] = useState(null);   // 1-3-5: task awaiting a slot choice
   const [areaFilter, setAreaFilter] = useState('all'); // 'all' | an area id
   const [query, setQuery] = useState('');         // candidate search

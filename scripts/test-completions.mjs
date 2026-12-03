@@ -16,9 +16,9 @@
 // that could still go wrong: order-dependence, a migration that dates a legacy
 // tick too generously, and the exact live sequence the user hit.
 import {
-  LEGACY_COMPLETION_AT, applyCarryOver, isDone, mergeCompletions, mergeItem,
+  LEGACY_COMPLETION_AT, applyCarryOver, dayStartMinutes, isDone, mergeCompletions, mergeItem,
   mergeItems, newItem, normalizeCompletions, normalizeItem, normalizeItems,
-  plannedAlarms, toggleDone, tombstone, touch
+  plannedAlarms, todayKey, toggleDone, tombstone, touch
 } from '../src/modules/planner/model.js';
 import { applyWidgetOps } from '../src/services/widgetOps.js';
 
@@ -479,6 +479,23 @@ for (const repeat of ['daily', 'none']) {
     plannedAlarms(newItem({ ...oneOff, completions: { [DAY]: { done: true, at: T_OLD } } }), now).length, 0);
   check('an un-ticked one-off is scheduled again',
     plannedAlarms(newItem({ ...oneOff, completions: { [DAY]: { done: false, at: T_NEW } } }), now).length, 1);
+}
+
+// --- the checklist's logical "today" (the day-start setting) ---------------
+// Local-time literals (no Z), so each means the same wall time in every zone.
+{
+  const earlyAM = new Date('2026-08-30T01:30:00');    // 01:30 local
+  const justAfter = new Date('2026-08-30T03:30:00');  // 03:30 local
+  const afternoon = new Date('2026-08-30T15:00:00');  // 15:00 local
+
+  check('midnight default: no shift', todayKey({}, earlyAM), '2026-08-30');
+  check('dayStart 03:00 — 01:30 still counts as the day before', todayKey({ dayStart: '03:00' }, earlyAM), '2026-08-29');
+  check('dayStart 03:00 — 03:30 is the new day', todayKey({ dayStart: '03:00' }, justAfter), '2026-08-30');
+  check('dayStart 03:00 — the afternoon is unaffected', todayKey({ dayStart: '03:00' }, afternoon), '2026-08-30');
+  check('null/empty means midnight', [todayKey({ dayStart: null }, earlyAM), todayKey({ dayStart: '' }, earlyAM)], ['2026-08-30', '2026-08-30']);
+  check('minutes form accepted (210 = 03:30, so 03:00 is still yesterday)', todayKey({ dayStart: 210 }, new Date('2026-08-30T03:00:00')), '2026-08-29');
+  check('dayStartMinutes parses both shapes', [dayStartMinutes({ dayStart: '03:00' }), dayStartMinutes({ dayStart: 180 }), dayStartMinutes({})], [180, 180, 0]);
+  check('dayStartMinutes rejects/clamps junk', [dayStartMinutes({ dayStart: '99:99' }), dayStartMinutes({ dayStart: -5 }), dayStartMinutes({ dayStart: 5000 })], [0, 0, 1439]);
 }
 
 if (failures) {

@@ -87,6 +87,49 @@ function SyncSection({ onSynced }) {
   );
 }
 
+// When the daily checklist's day begins. Stored in planner.settings (device-
+// local, like the rest of it) as 'HH:MM', or null for plain midnight. Only the
+// checklist reads it — the calendar keeps real dates. Written straight to
+// storage here; the planner re-reads its settings when you next open it.
+function DayStartSection() {
+  const [val, setVal] = useState('');
+
+  useEffect(() => {
+    storage.get('planner.settings', {}).then(s => setVal((s && s.dayStart) || '')).catch(() => {});
+  }, []);
+
+  async function save(next) {
+    setVal(next);
+    const s = (await storage.get('planner.settings', {})) || {};
+    await storage.set('planner.settings', { ...s, dayStart: next || null });
+  }
+
+  return (
+    <section className="card">
+      <h3 className="card-h">Day</h3>
+      <p className="hint">
+        When a new day begins for your daily checklist. Set it later than midnight
+        if you often finish the day in the small hours — the hours before it still
+        count for the day before, so a daily ticked at 1&nbsp;a.m. doesn’t land on
+        tomorrow. On this device only, and only the checklist uses it; the calendar
+        keeps real dates.
+      </p>
+      <div className="settings-row" style={{ marginTop: 12 }}>
+        <span>A day begins at</span>
+        <input type="time" value={val} onChange={e => save(e.target.value)} aria-label="Day start time" />
+      </div>
+      {val && val !== '00:00'
+        ? <p className="hint" style={{ marginTop: 8 }}>Set — the day rolls over at {val}.</p>
+        : <p className="hint" style={{ marginTop: 8 }}>Midnight (the default).</p>}
+      {val && (
+        <button className="btn ghost" style={{ marginTop: 10 }} onClick={() => save('')}>
+          Reset to midnight
+        </button>
+      )}
+    </section>
+  );
+}
+
 export function Settings({ theme, onToggleTheme, alarmState, onFixAlarms, onSynced }) {
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
@@ -167,6 +210,8 @@ export function Settings({ theme, onToggleTheme, alarmState, onFixAlarms, onSync
           </button>
         </div>
       </section>
+
+      <DayStartSection />
 
       {Capacitor.isNativePlatform() && (
         <section className="card">
