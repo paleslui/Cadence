@@ -1,0 +1,294 @@
+package ch.novusopus.cadence;
+
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
+import android.os.Build;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewAnimationUtils;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
+/**
+ * The full-screen alarm's look and its one gesture: a handle in the middle you
+ * drag toward one of two minimalist marks — left to snooze (a "z"), right to
+ * clear (a check). Past the threshold the whole screen collapses into that mark
+ * (a circular reveal) to show what's behind; the snooze path shows its timer
+ * first (handled by the activity) and reveals only after you confirm.
+ *
+ * Black with a faint gold edge-glow and white text — Cadence's palette. Drawn by
+ * hand so the alarm carries no layout or theme resources of its own.
+ */
+public class CadenceAlarmView extends FrameLayout {
+
+    public interface Listener {
+        void onCommitRight(float cx, float cy); // "I'm on it" — cx,cy = reveal centre
+        void onCommitLeft(float cx, float cy);  // snooze requested
+    }
+
+    private static final int GOLD = 0xE0A458;
+    private static final int INK = 0xFFF4F1EA;      // near-white text
+    private static final int MUTED = 0xFF8A8694;
+
+    private Listener listener;
+    private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    private View handle;
+    private IconMark leftIcon, rightIcon;
+    private FrameLayout track;
+
+    private float downX, startTx, maxTx;
+
+    public CadenceAlarmView(Context c, String title, String body) {
+        super(c);
+        setWillNotDraw(false);
+        setBackgroundColor(Color.BLACK);
+        build(title, body);
+    }
+
+    public void setListener(Listener l) { this.listener = l; }
+
+    @Override
+    protected void onDraw(Canvas canvas) {
+        int w = getWidth(), h = getHeight();
+        if (w == 0 || h == 0) { super.onDraw(canvas); return; }
+        float r = Math.max(w, h) * 0.72f;
+        // transparent centre → a faint gold wash at the very edge
+        bgPaint.setShader(new RadialGradient(w / 2f, h / 2f, r,
+            new int[]{ 0x00000000, 0x00000000, (0x33 << 24) | GOLD },
+            new float[]{ 0f, 0.82f, 1f }, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, w, h, bgPaint);
+        super.onDraw(canvas);
+    }
+
+    private void build(String title, String body) {
+        LinearLayout col = new LinearLayout(getContext());
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        TextView clock = new TextView(getContext());
+        clock.setText(new SimpleDateFormat("h:mm a", Locale.getDefault()).format(new Date()));
+        clock.setTextColor(INK); clock.setTextSize(52); clock.setGravity(Gravity.CENTER);
+        col.addView(clock);
+
+        TextView t = new TextView(getContext());
+        t.setText(title); t.setTextColor(INK); t.setTextSize(24); t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(24), dp(14), dp(24), 0);
+        col.addView(t);
+
+        if (body != null && !body.isEmpty()) {
+            TextView bd = new TextView(getContext());
+            bd.setText(body); bd.setTextColor(MUTED); bd.setTextSize(15); bd.setGravity(Gravity.CENTER);
+            bd.setPadding(dp(24), dp(10), dp(24), 0);
+            col.addView(bd);
+        }
+
+        LayoutParams colLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        colLp.gravity = Gravity.CENTER_HORIZONTAL;
+        colLp.topMargin = dp(130);
+        addView(col, colLp);
+
+        track = new FrameLayout(getContext());
+        LayoutParams trackLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(96));
+        trackLp.gravity = Gravity.BOTTOM;
+        trackLp.bottomMargin = dp(78);
+        trackLp.leftMargin = dp(40); trackLp.rightMargin = dp(40);
+        addView(track, trackLp);
+
+        leftIcon = new IconMark(getContext(), IconMark.SNOOZE);
+        LayoutParams liLp = new LayoutParams(dp(54), dp(54));
+        liLp.gravity = Gravity.LEFT | Gravity.CENTER_VERTICAL;
+        track.addView(leftIcon, liLp);
+
+        rightIcon = new IconMark(getContext(), IconMark.CHECK);
+        LayoutParams riLp = new LayoutParams(dp(54), dp(54));
+        riLp.gravity = Gravity.RIGHT | Gravity.CENTER_VERTICAL;
+        track.addView(rightIcon, riLp);
+
+        handle = new HandleView(getContext());
+        LayoutParams hLp = new LayoutParams(dp(70), dp(70));
+        hLp.gravity = Gravity.CENTER;
+        track.addView(handle, hLp);
+
+        TextView hint = new TextView(getContext());
+        hint.setText("drag ← snooze   ·   clear →");
+        hint.setTextColor(MUTED); hint.setTextSize(12); hint.setGravity(Gravity.CENTER);
+        LayoutParams hintLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hintLp.gravity = Gravity.BOTTOM; hintLp.bottomMargin = dp(40);
+        addView(hint, hintLp);
+
+        handle.setOnTouchListener((v, ev) -> {
+            boolean r = onHandleTouch(ev);
+            if (ev.getActionMasked() == MotionEvent.ACTION_UP) v.performClick();
+            return r;
+        });
+    }
+
+    private boolean onHandleTouch(MotionEvent ev) {
+        switch (ev.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                downX = ev.getRawX();
+                startTx = handle.getTranslationX();
+                maxTx = (track.getWidth() - handle.getWidth()) / 2f - dp(4);
+                return true;
+            case MotionEvent.ACTION_MOVE: {
+                float tx = startTx + (ev.getRawX() - downX);
+                if (tx > maxTx) tx = maxTx;
+                if (tx < -maxTx) tx = -maxTx;
+                handle.setTranslationX(tx);
+                float p = maxTx > 0 ? Math.abs(tx) / maxTx : 0;
+                (tx >= 0 ? rightIcon : leftIcon).setGlow(p);
+                (tx >= 0 ? leftIcon : rightIcon).setGlow(0);
+                return true;
+            }
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL: {
+                float tx = handle.getTranslationX();
+                if (maxTx > 0 && tx >= maxTx * 0.82f) commit(true);
+                else if (maxTx > 0 && tx <= -maxTx * 0.82f) commit(false);
+                else resetHandle();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void commit(boolean right) {
+        handle.animate().translationX(right ? maxTx : -maxTx).setDuration(110).start();
+        float[] c = centerInSelf(right ? rightIcon : leftIcon);
+        if (listener == null) return;
+        if (right) listener.onCommitRight(c[0], c[1]);
+        else listener.onCommitLeft(c[0], c[1]);
+    }
+
+    public float[] leftIconCenter() { return centerInSelf(leftIcon); }
+
+    private float[] centerInSelf(View v) {
+        int[] vl = new int[2]; v.getLocationInWindow(vl);
+        int[] sl = new int[2]; getLocationInWindow(sl);
+        return new float[]{ vl[0] - sl[0] + v.getWidth() / 2f, vl[1] - sl[1] + v.getHeight() / 2f };
+    }
+
+    public void resetHandle() {
+        handle.animate().translationX(0).setDuration(160).start();
+        leftIcon.setGlow(0);
+        rightIcon.setGlow(0);
+    }
+
+    /** Collapse the whole screen into (cx,cy), revealing what's behind, then run `after`. */
+    public void revealDismiss(float cx, float cy, Runnable after) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            try {
+                float start = (float) Math.hypot(getWidth(), getHeight());
+                Animator a = ViewAnimationUtils.createCircularReveal(this, (int) cx, (int) cy, start, 0f);
+                a.setDuration(440);
+                a.addListener(new AnimatorListenerAdapter() {
+                    @Override public void onAnimationEnd(Animator an) {
+                        setVisibility(INVISIBLE);
+                        if (after != null) after.run();
+                    }
+                });
+                a.start();
+                return;
+            } catch (Exception ignored) {}
+        }
+        if (after != null) after.run();
+    }
+
+    private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
+
+    // --- the two minimalist marks ---
+
+    static class IconMark extends View {
+        static final int SNOOZE = 0, CHECK = 1;
+        private final int type;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float glow = 0f;
+
+        IconMark(Context c, int type) {
+            super(c);
+            this.type = type;
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
+        }
+
+        void setGlow(float g) { glow = Math.max(0, Math.min(1, g)); invalidate(); }
+
+        @Override protected void onDraw(Canvas c) {
+            int w = getWidth(), h = getHeight();
+            p.setColor(blend(0xFF8A8694, 0xFFF4F1EA, glow));
+            p.setStrokeWidth(dpf(2.6f));
+            float cx = w / 2f, cy = h / 2f, r = Math.min(w, h) * 0.24f;
+            Path path = new Path();
+            if (type == CHECK) {
+                path.moveTo(cx - r, cy + r * 0.15f);
+                path.lineTo(cx - r * 0.2f, cy + r * 0.85f);
+                path.lineTo(cx + r * 1.05f, cy - r * 0.8f);
+            } else {
+                float s = r;
+                path.moveTo(cx - s, cy - s);
+                path.lineTo(cx + s, cy - s);
+                path.lineTo(cx - s, cy + s);
+                path.lineTo(cx + s, cy + s);
+            }
+            c.drawPath(path, p);
+        }
+
+        private int blend(int a, int b, float t) {
+            int ar = (a >> 16) & 0xff, ag = (a >> 8) & 0xff, ab = a & 0xff;
+            int br = (b >> 16) & 0xff, bg = (b >> 8) & 0xff, bb = b & 0xff;
+            return 0xFF000000
+                | ((int) (ar + (br - ar) * t) << 16)
+                | ((int) (ag + (bg - ag) * t) << 8)
+                | (int) (ab + (bb - ab) * t);
+        }
+
+        private float dpf(float v) { return v * getResources().getDisplayMetrics().density; }
+    }
+
+    // --- the draggable handle ---
+
+    static class HandleView extends View {
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint chev = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        HandleView(Context c) {
+            super(c);
+            fill.setStyle(Paint.Style.FILL); fill.setColor(0x14FFFFFF);
+            ring.setStyle(Paint.Style.STROKE); ring.setColor(0x66E0A458); ring.setStrokeWidth(dpf(1.5f));
+            chev.setStyle(Paint.Style.STROKE); chev.setColor(0xCCF4F1EA); chev.setStrokeWidth(dpf(2f));
+            chev.setStrokeCap(Paint.Cap.ROUND); chev.setStrokeJoin(Paint.Join.ROUND);
+        }
+
+        @Override public boolean performClick() { super.performClick(); return true; }
+
+        @Override protected void onDraw(Canvas c) {
+            float w = getWidth(), h = getHeight(), cx = w / 2, cy = h / 2, r = Math.min(w, h) / 2f - dpf(3);
+            c.drawCircle(cx, cy, r, fill);
+            c.drawCircle(cx, cy, r, ring);
+            float s = dpf(5), off = dpf(11);
+            c.drawLine(cx - off + s, cy - s, cx - off, cy, chev);
+            c.drawLine(cx - off, cy, cx - off + s, cy + s, chev);
+            c.drawLine(cx + off - s, cy - s, cx + off, cy, chev);
+            c.drawLine(cx + off, cy, cx + off - s, cy + s, chev);
+        }
+
+        private float dpf(float v) { return v * getResources().getDisplayMetrics().density; }
+    }
+}

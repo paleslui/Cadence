@@ -84,7 +84,7 @@
             android:launchMode="singleInstance"
             android:taskAffinity=""
             android:showOnLockScreen="true"
-            android:theme="@android:style/Theme.Material.NoActionBar" />
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <!--
             Fires when a full-screen alarm comes due. Not exported: only this
