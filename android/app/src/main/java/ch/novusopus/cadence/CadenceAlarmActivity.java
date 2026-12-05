@@ -2,12 +2,10 @@ package ch.novusopus.cadence;
 
 import android.app.Activity;
 import android.app.AlarmManager;
-import android.app.AlertDialog;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Color;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
@@ -17,53 +15,56 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
-import android.view.GestureDetector;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
-import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.NumberPicker;
 import android.widget.TextView;
-
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
 
 /**
  * The full-screen alarm. Shows over the lock screen, turns the screen on, and
- * rings/vibrates until the user answers:
+ * rings/vibrates until the user answers — drag the handle (CadenceAlarmView):
  *
- *   swipe RIGHT  → "I'm on it / done": clear the alarm (stop, dismiss).
- *   swipe LEFT   → snooze: a small dialog to enter hours/minutes, then the
- *                  alarm is set again that far ahead and comes back.
+ *   RIGHT, to the check  → "I'm on it": the screen collapses into the mark,
+ *                          revealing what's behind, and the alarm is cleared.
+ *   LEFT, to the "z"      → snooze: the sound stops and a small timer appears;
+ *                          pick hours/minutes, and only then does the screen
+ *                          collapse into the mark and the alarm is set again.
  *
- * Buttons mirror the two gestures as a fallback. The look is deliberately plain
- * for now — logic first, polish later.
+ * Look lives in CadenceAlarmView; this owns the sound/vibration, the snooze
+ * timer, and the (re)scheduling.
  */
-public class CadenceAlarmActivity extends Activity {
+public class CadenceAlarmActivity extends Activity implements CadenceAlarmView.Listener {
+
+    private static final int GOLD = 0xFFE0A458;
+    private static final int INK = 0xFFF4F1EA;
+    private static final int MUTED = 0xFF8A8694;
 
     private MediaPlayer player;
     private Vibrator vibrator;
-    private GestureDetector gestures;
+    private CadenceAlarmView view;
+    private boolean soundOn = true, vibrateOn = true;
+    private View overlay;
+    private int snoozeH = 0, snoozeM = 10;
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
         showOverLockScreen();
 
         Intent it = getIntent();
-        String title = it.getStringExtra(CadenceAlarmReceiver.EXTRA_TITLE);
-        String body = it.getStringExtra(CadenceAlarmReceiver.EXTRA_BODY);
-        if (title == null) title = "Cadence";
-        if (body == null) body = "";
+        String title = orDefault(it.getStringExtra(CadenceAlarmReceiver.EXTRA_TITLE), "Cadence");
+        String body = orDefault(it.getStringExtra(CadenceAlarmReceiver.EXTRA_BODY), "");
+        soundOn = it.getBooleanExtra(CadenceAlarmReceiver.EXTRA_SOUND, true);
+        vibrateOn = it.getBooleanExtra(CadenceAlarmReceiver.EXTRA_VIBRATE, true);
 
-        setContentView(buildUi(title, body));
+        view = new CadenceAlarmView(this, title, body);
+        view.setListener(this);
+        setContentView(view);
 
-        if (it.getBooleanExtra(CadenceAlarmReceiver.EXTRA_SOUND, true)) startSound();
-        if (it.getBooleanExtra(CadenceAlarmReceiver.EXTRA_VIBRATE, true)) startVibration();
+        startAlarmFeedback();
     }
 
     @Override
@@ -84,155 +85,162 @@ public class CadenceAlarmActivity extends Activity {
             | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
     }
 
-    private View buildUi(String title, String body) {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER);
-        root.setBackgroundColor(Color.parseColor("#1b1b2f"));
-        int pad = dp(24);
-        root.setPadding(pad, pad, pad, pad);
+    // --- CadenceAlarmView.Listener ---
 
-        TextView clock = new TextView(this);
-        clock.setText(new SimpleDateFormat("h:mm a", Locale.getDefault()).format(new Date()));
-        clock.setTextColor(Color.WHITE);
-        clock.setTextSize(44);
-        clock.setGravity(Gravity.CENTER);
-        root.addView(clock);
+    @Override
+    public void onCommitRight(float cx, float cy) {
+        stopAlarmFeedback();
+        int id = getIntent().getIntExtra(CadenceAlarmReceiver.EXTRA_ID, 0);
+        view.revealDismiss(cx, cy, () -> { dismissNotification(id); finishAndRemoveTask(); });
+    }
 
-        TextView t = new TextView(this);
-        t.setText(title);
-        t.setTextColor(Color.WHITE);
-        t.setTextSize(24);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(0, dp(16), 0, 0);
-        root.addView(t);
+    @Override
+    public void onCommitLeft(float cx, float cy) {
+        // Engaged with snooze — stop the noise while choosing; resume on cancel.
+        stopAlarmFeedback();
+        showSnoozeOverlay();
+    }
 
-        if (!body.isEmpty()) {
-            TextView bd = new TextView(this);
-            bd.setText(body);
-            bd.setTextColor(Color.parseColor("#c9c9e0"));
-            bd.setTextSize(16);
-            bd.setGravity(Gravity.CENTER);
-            bd.setPadding(0, dp(8), 0, 0);
-            root.addView(bd);
-        }
+    // --- the snooze timer, shown in place before the reveal ---
 
-        TextView hint = new TextView(this);
-        hint.setText("Swipe right: I'm on it   ·   Swipe left: snooze");
-        hint.setTextColor(Color.parseColor("#9a94a3"));
-        hint.setTextSize(13);
-        hint.setGravity(Gravity.CENTER);
-        hint.setPadding(0, dp(40), 0, dp(24));
-        root.addView(hint);
+    private void showSnoozeOverlay() {
+        FrameLayout wrap = new FrameLayout(this);
+        wrap.setBackgroundColor(0xCC000000);
 
-        LinearLayout btns = new LinearLayout(this);
-        btns.setOrientation(LinearLayout.HORIZONTAL);
-        btns.setGravity(Gravity.CENTER);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        card.setBackgroundColor(0xFF201E26);
+        int pad = dp(22);
+        card.setPadding(pad, pad, pad, pad);
 
-        Button clear = new Button(this);
-        clear.setText("I'm on it");
-        clear.setOnClickListener(v -> clearAlarm());
-        btns.addView(clear);
+        TextView head = new TextView(this);
+        head.setText("Snooze for"); head.setTextColor(INK); head.setTextSize(18);
+        head.setGravity(Gravity.CENTER); head.setPadding(0, 0, 0, dp(16));
+        card.addView(head);
 
-        Button snooze = new Button(this);
-        snooze.setText("Snooze");
-        snooze.setOnClickListener(v -> askSnooze());
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+        LinearLayout steppers = new LinearLayout(this);
+        steppers.setOrientation(LinearLayout.HORIZONTAL);
+        steppers.setGravity(Gravity.CENTER);
+        steppers.addView(buildStepper("h", snoozeH, 0, 23, true));
+        TextView gap = new TextView(this); gap.setWidth(dp(24)); steppers.addView(gap);
+        steppers.addView(buildStepper("min", snoozeM, 0, 59, false));
+        card.addView(steppers);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER);
+        actions.setPadding(0, dp(22), 0, 0);
+        TextView cancel = textButton("Cancel", MUTED);
+        cancel.setOnClickListener(v -> { removeOverlay(); startAlarmFeedback(); view.resetHandle(); });
+        TextView ok = textButton("Snooze", GOLD);
+        ok.setOnClickListener(v -> doSnooze());
+        actions.addView(cancel);
+        TextView gap2 = new TextView(this); gap2.setWidth(dp(20)); actions.addView(gap2);
+        actions.addView(ok);
+        card.addView(actions);
+
+        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.leftMargin = dp(16);
-        btns.addView(snooze, lp);
+        cardLp.gravity = Gravity.CENTER;
+        wrap.addView(card, cardLp);
 
-        root.addView(btns);
-
-        gestures = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
-            @Override
-            public boolean onFling(MotionEvent e1, MotionEvent e2, float vx, float vy) {
-                if (e1 == null || e2 == null) return false;
-                float dx = e2.getX() - e1.getX();
-                if (Math.abs(dx) > dp(80) && Math.abs(dx) > Math.abs(e2.getY() - e1.getY())) {
-                    if (dx > 0) clearAlarm(); else askSnooze();
-                    return true;
-                }
-                return false;
-            }
-        });
-        root.setOnTouchListener((v, ev) -> gestures.onTouchEvent(ev));
-        return root;
+        overlay = wrap;
+        addContentView(wrap, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        wrap.setAlpha(0f);
+        wrap.animate().alpha(1f).setDuration(160).start();
     }
 
-    private void askSnooze() {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER);
-        int pad = dp(16);
-        row.setPadding(pad, pad, pad, pad);
-
-        NumberPicker hours = new NumberPicker(this);
-        hours.setMinValue(0);
-        hours.setMaxValue(23);
-        NumberPicker mins = new NumberPicker(this);
-        mins.setMinValue(0);
-        mins.setMaxValue(59);
-        mins.setValue(10);
-
-        TextView h = new TextView(this);
-        h.setText("h");
-        h.setPadding(dp(8), 0, dp(16), 0);
-        TextView m = new TextView(this);
-        m.setText("min");
-        m.setPadding(dp(8), 0, 0, 0);
-
-        row.addView(hours);
-        row.addView(h);
-        row.addView(mins);
-        row.addView(m);
-
-        new AlertDialog.Builder(this)
-            .setTitle("Snooze for")
-            .setView(row)
-            .setPositiveButton("Snooze", (d, w) -> {
-                int total = hours.getValue() * 60 + mins.getValue();
-                if (total <= 0) total = 1;
-                snooze(total);
-            })
-            .setNegativeButton("Cancel", null)
-            .show();
+    private void doSnooze() {
+        int minutes = snoozeH * 60 + snoozeM;
+        if (minutes <= 0) minutes = 1;
+        final int m = minutes;
+        removeOverlay();
+        int id = getIntent().getIntExtra(CadenceAlarmReceiver.EXTRA_ID, 0);
+        float[] c = view.leftIconCenter();
+        view.revealDismiss(c[0], c[1], () -> { reschedule(m); dismissNotification(id); finishAndRemoveTask(); });
     }
 
-    private void snooze(int minutes) {
-        stopSoundAndVibration();
+    private void removeOverlay() {
+        if (overlay != null) {
+            ViewGroup parent = (ViewGroup) overlay.getParent();
+            if (parent != null) parent.removeView(overlay);
+            overlay = null;
+        }
+    }
+
+    private void reschedule(int minutes) {
         Intent it = getIntent();
         int id = it.getIntExtra(CadenceAlarmReceiver.EXTRA_ID, 0);
         long at = System.currentTimeMillis() + (long) minutes * 60_000L;
 
-        Intent fire = new Intent(this, CadenceAlarmReceiver.class)
-            .setAction(CadenceAlarmReceiver.ACTION_FIRE);
+        Intent fire = new Intent(this, CadenceAlarmReceiver.class).setAction(CadenceAlarmReceiver.ACTION_FIRE);
         CadenceAlarmReceiver.copyExtras(it, fire);
         PendingIntent pi = PendingIntent.getBroadcast(this, id, fire, CadenceAlarmReceiver.piFlags());
 
         AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
-        if (am != null) {
-            try {
-                PendingIntent show = PendingIntent.getActivity(this, id,
-                    new Intent(this, MainActivity.class), CadenceAlarmReceiver.piFlags());
-                am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, show), pi);
-            } catch (Exception e) {
-                try { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi); } catch (Exception ignored) {}
-            }
+        if (am == null) return;
+        try {
+            PendingIntent show = PendingIntent.getActivity(this, id,
+                new Intent(this, MainActivity.class), CadenceAlarmReceiver.piFlags());
+            am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, show), pi);
+        } catch (Exception e) {
+            try { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi); } catch (Exception ignored) {}
         }
-        dismissNotification(id);
-        finish();
     }
 
-    private void clearAlarm() {
-        stopSoundAndVibration();
-        dismissNotification(getIntent().getIntExtra(CadenceAlarmReceiver.EXTRA_ID, 0));
-        finish();
+    // --- a plain +/- stepper that matches the alarm's look ---
+
+    private View buildStepper(String label, int initial, int min, int max, boolean isHours) {
+        LinearLayout colv = new LinearLayout(this);
+        colv.setOrientation(LinearLayout.VERTICAL);
+        colv.setGravity(Gravity.CENTER);
+
+        final int[] val = { initial };
+        if (isHours) snoozeH = initial; else snoozeM = initial;
+
+        TextView up = chevron("+");
+        TextView num = new TextView(this);
+        num.setText(String.valueOf(val[0])); num.setTextColor(INK); num.setTextSize(42);
+        num.setGravity(Gravity.CENTER); num.setPadding(dp(18), dp(2), dp(18), dp(2));
+        TextView down = chevron("−");
+        TextView lbl = new TextView(this);
+        lbl.setText(label); lbl.setTextColor(MUTED); lbl.setTextSize(13); lbl.setGravity(Gravity.CENTER);
+
+        up.setOnClickListener(v -> {
+            if (val[0] < max) { val[0]++; num.setText(String.valueOf(val[0])); if (isHours) snoozeH = val[0]; else snoozeM = val[0]; }
+        });
+        down.setOnClickListener(v -> {
+            if (val[0] > min) { val[0]--; num.setText(String.valueOf(val[0])); if (isHours) snoozeH = val[0]; else snoozeM = val[0]; }
+        });
+
+        colv.addView(up);
+        colv.addView(num);
+        colv.addView(down);
+        colv.addView(lbl);
+        return colv;
     }
 
-    private void dismissNotification(int id) {
-        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm != null) { try { nm.cancel(id); } catch (Exception ignored) {} }
+    private TextView chevron(String s) {
+        TextView t = new TextView(this);
+        t.setText(s); t.setTextColor(GOLD); t.setTextSize(28); t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(18), dp(2), dp(18), dp(2));
+        return t;
+    }
+
+    private TextView textButton(String s, int color) {
+        TextView t = new TextView(this);
+        t.setText(s); t.setTextColor(color); t.setTextSize(16); t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(18), dp(10), dp(18), dp(10));
+        return t;
+    }
+
+    // --- sound + vibration, looping until answered ---
+
+    private void startAlarmFeedback() {
+        if (soundOn) startSound();
+        if (vibrateOn) startVibration();
     }
 
     private void startSound() {
@@ -261,7 +269,7 @@ public class CadenceAlarmActivity extends Activity {
     private void startVibration() {
         vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
         if (vibrator == null || !vibrator.hasVibrator()) return;
-        long[] pattern = {0, 700, 700};
+        long[] pattern = { 0, 700, 700 };
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0));
@@ -271,7 +279,7 @@ public class CadenceAlarmActivity extends Activity {
         } catch (Exception ignored) {}
     }
 
-    private void stopSoundAndVibration() {
+    private void stopAlarmFeedback() {
         if (player != null) {
             try { player.stop(); player.release(); } catch (Exception ignored) {}
             player = null;
@@ -281,19 +289,23 @@ public class CadenceAlarmActivity extends Activity {
         }
     }
 
+    private void dismissNotification(int id) {
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) { try { nm.cancel(id); } catch (Exception ignored) {} }
+    }
+
     @Override
     protected void onDestroy() {
-        stopSoundAndVibration();
+        stopAlarmFeedback();
         super.onDestroy();
     }
 
     @Override
     public void onBackPressed() {
-        // Back must not silently dismiss an alarm — ignore it. Answer by
-        // swiping (or the buttons).
+        // Back must not silently dismiss an alarm — answer with the handle.
     }
 
-    private int dp(int v) {
-        return (int) (v * getResources().getDisplayMetrics().density);
-    }
+    private static String orDefault(String s, String d) { return s == null ? d : s; }
+
+    private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 }
