@@ -69,6 +69,30 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+
+        <!--
+            The full-screen alarm screen (AlarmBridgePlugin → CadenceAlarmReceiver
+            → here). Shown over the lock screen with the screen turned on; the
+            showWhenLocked/turnScreenOn flags are also set in code (API 27+).
+            Not exported, its own task affinity so it never mixes with the main
+            app's task, and kept out of recents.
+        -->
+        <activity
+            android:name=".CadenceAlarmActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:showOnLockScreen="true"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+
+        <!--
+            Fires when a full-screen alarm comes due. Not exported: only this
+            app's own AlarmManager intents reach it.
+        -->
+        <receiver
+            android:name=".CadenceAlarmReceiver"
+            android:exported="false" />
     </application>
 
     <!-- Permissions -->
@@ -93,6 +117,17 @@
     -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+
+    <!--
+        Full-screen alarms. USE_FULL_SCREEN_INTENT lets a notification take over
+        the screen (the alarm screen) when a task is due. On Android 14+ it is
+        no longer auto-granted to a non-alarm/calendar app installed from outside
+        Play: the user allows it under Settings › Apps › Cadence › "Full-screen
+        notifications" (the app offers a button that opens exactly that page).
+        VIBRATE is a normal permission for the alarm's buzzing.
+    -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!--
         RECEIVE_BOOT_COMPLETED, WAKE_LOCK and POST_NOTIFICATIONS are contributed by
