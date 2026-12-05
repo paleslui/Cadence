@@ -6,6 +6,7 @@ import {
   copyBackupToClipboard, describeBackup, exportBackup, restoreBackup, validateBackup
 } from '../services/backup.js';
 import { storage } from '../services/storage.js';
+import { fullScreenAlarm } from '../services/alarmBridge.js';
 import { describeStatus, getConfig, getState, isConfigured, setConfig, syncNow } from '../services/sync.js';
 
 function SyncSection({ onSynced }) {
@@ -130,6 +131,72 @@ function DayStartSection() {
   );
 }
 
+// The full-screen alarm engine + a test, and the device-local sound/vibrate
+// choice it reads (stored under 'fsalarm.settings'). Native only — there is no
+// such alarm on the web build. The per-task switch that turns it on for a given
+// event/task is wired separately; this is the engine and a way to prove it.
+function FullScreenAlarmSection() {
+  const [cfg, setCfg] = useState({ sound: true, vibrate: true });
+  const [granted, setGranted] = useState(true);
+  const [note, setNote] = useState('');
+
+  useEffect(() => {
+    storage.get('fsalarm.settings', {}).then(s => setCfg({ sound: true, vibrate: true, ...(s || {}) })).catch(() => {});
+    fullScreenAlarm.canUseFullScreen().then(setGranted).catch(() => {});
+  }, []);
+
+  async function save(patch) {
+    const next = { ...cfg, ...patch };
+    setCfg(next);
+    await storage.set('fsalarm.settings', next);
+  }
+
+  async function test() {
+    setNote('');
+    const ok = await fullScreenAlarm.canUseFullScreen();
+    setGranted(ok);
+    if (!ok) { setNote('Grant “Full-screen notifications” first, then test again.'); return; }
+    await fullScreenAlarm.schedule({
+      id: 1900000001,
+      at: Date.now() + 15000,
+      title: 'Test alarm',
+      body: 'Lock your phone — it fires in ~15 seconds.',
+      sound: cfg.sound,
+      vibrate: cfg.vibrate
+    });
+    setNote('Armed. Lock your phone and wait ~15 seconds.');
+  }
+
+  return (
+    <section className="card">
+      <h3 className="card-h">Full-screen alarms</h3>
+      <p className="hint">
+        An alarm that takes over the screen when a task is due — swipe right for
+        “I’m on it”, left to snooze. It rings/vibrates until you answer. (The
+        per-task switch comes next; this is the engine and a test.)
+      </p>
+
+      <div className="settings-row">
+        <span>Full-screen permission</span>
+        {granted
+          ? <span className="status good">granted</span>
+          : <button className="btn ghost" onClick={() => fullScreenAlarm.openSettings()}>Grant…</button>}
+      </div>
+      <div className="settings-row">
+        <span>Sound</span>
+        <button className="btn ghost" onClick={() => save({ sound: !cfg.sound })}>{cfg.sound ? 'On' : 'Off'}</button>
+      </div>
+      <div className="settings-row">
+        <span>Vibration</span>
+        <button className="btn ghost" onClick={() => save({ vibrate: !cfg.vibrate })}>{cfg.vibrate ? 'On' : 'Off'}</button>
+      </div>
+
+      <button className="btn primary wide" onClick={test}>Test alarm (fires in ~15 s)</button>
+      {note && <p className="statusline">{note}</p>}
+    </section>
+  );
+}
+
 export function Settings({ theme, onToggleTheme, alarmState, onFixAlarms, onSynced }) {
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
@@ -232,6 +299,8 @@ export function Settings({ theme, onToggleTheme, alarmState, onFixAlarms, onSync
           )}
         </section>
       )}
+
+      {Capacitor.isNativePlatform() && <FullScreenAlarmSection />}
 
       <SyncSection onSynced={onSynced} />
 

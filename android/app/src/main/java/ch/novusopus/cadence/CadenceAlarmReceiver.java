@@ -1,0 +1,144 @@
+package ch.novusopus.cadence;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
+import android.os.PowerManager;
+
+/**
+ * Fires when a Cadence full-screen alarm comes due (set via AlarmBridgePlugin,
+ * delivered by AlarmManager). It does the one thing a background alarm trigger
+ * must: get the full-screen alarm screen (CadenceAlarmActivity) in front of the
+ * user — on the lock screen or with the screen off.
+ *
+ * Two routes to the screen, on purpose:
+ *   - a high-importance notification carrying a FULL-SCREEN INTENT, which the
+ *     system launches full-screen when the device is locked/asleep and shows as
+ *     a heads-up when it isn't; and
+ *   - a direct startActivity, so an unlocked, in-use phone still gets the full
+ *     takeover rather than only a heads-up.
+ * The activity is singleInstance, so the two routes can't stack.
+ *
+ * Not exported (see the manifest): only this app's own AlarmManager intents
+ * reach it. Display fields and the sound/vibrate choice ride along as extras,
+ * so the fired alarm — and any snooze it later sets — carries all it needs.
+ */
+public class CadenceAlarmReceiver extends BroadcastReceiver {
+
+    static final String CHANNEL_ID = "cadence_fullscreen_alarm";
+    static final String ACTION_FIRE = "ch.novusopus.cadence.alarm.FIRE";
+
+    static final String EXTRA_ID = "cadence.alarm.id";
+    static final String EXTRA_TITLE = "cadence.alarm.title";
+    static final String EXTRA_BODY = "cadence.alarm.body";
+    static final String EXTRA_WHEN = "cadence.alarm.when";
+    static final String EXTRA_SOUND = "cadence.alarm.sound";
+    static final String EXTRA_VIBRATE = "cadence.alarm.vibrate";
+    static final String EXTRA_MODULE = "cadence.alarm.module";
+    static final String EXTRA_ROUTE_ID = "cadence.alarm.routeId";
+
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        if (intent == null) return;
+
+        int id = intent.getIntExtra(EXTRA_ID, 0);
+        String title = intent.getStringExtra(EXTRA_TITLE);
+        String body = intent.getStringExtra(EXTRA_BODY);
+        if (title == null) title = "Cadence";
+        if (body == null) body = "";
+
+        // Briefly hold a wake lock so posting the notification / starting the
+        // activity isn't cut short while the device is dozing.
+        PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        PowerManager.WakeLock wl = null;
+        try {
+            if (pm != null) {
+                wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "cadence:alarm-fire");
+                wl.acquire(10_000L);
+            }
+        } catch (Exception ignored) {}
+
+        ensureChannel(context);
+
+        Intent activityIntent = new Intent(context, CadenceAlarmActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_CLEAR_TASK
+                    | Intent.FLAG_ACTIVITY_NO_USER_ACTION
+                    | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
+        copyExtras(intent, activityIntent);
+
+        PendingIntent fsPi = PendingIntent.getActivity(context, id, activityIntent, piFlags());
+
+        Notification.Builder b;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            b = new Notification.Builder(context, CHANNEL_ID);
+        } else {
+            b = new Notification.Builder(context);
+            b.setPriority(Notification.PRIORITY_MAX);
+        }
+        b.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+         .setContentTitle(title)
+         .setContentText(body)
+         .setCategory(Notification.CATEGORY_ALARM)
+         .setOngoing(true)
+         .setAutoCancel(false)
+         .setContentIntent(fsPi)
+         .setFullScreenIntent(fsPi, true);
+
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) {
+            try { nm.notify(id, b.build()); } catch (Exception ignored) {}
+        }
+
+        // Also bring the activity up directly — covers the unlocked, in-use case
+        // where a full-screen intent would otherwise be only a heads-up. Alarm
+        // apps (holding the exact-alarm appop, using setAlarmClock) are allowed
+        // this background activity start; if it's blocked, the notification above
+        // is the fallback, so a failure here is not fatal.
+        try {
+            context.startActivity(activityIntent);
+        } catch (Exception ignored) {}
+
+        if (wl != null) { try { wl.release(); } catch (Exception ignored) {} }
+    }
+
+    static void ensureChannel(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null || nm.getNotificationChannel(CHANNEL_ID) != null) return;
+        NotificationChannel ch = new NotificationChannel(
+            CHANNEL_ID, "Full-screen alarms", NotificationManager.IMPORTANCE_HIGH);
+        ch.setDescription("Alarms that take over the screen when a task is due.");
+        try { ch.setBypassDnd(true); } catch (Exception ignored) {}
+        ch.enableLights(true);
+        // The alarm ACTIVITY owns the sound and vibration (it loops them until
+        // you answer), so the channel itself stays silent — no double sound.
+        ch.setSound(null, null);
+        ch.enableVibration(false);
+        ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        nm.createNotificationChannel(ch);
+    }
+
+    /** Copy the alarm's payload from one intent to another (fire ↔ activity). */
+    static void copyExtras(Intent from, Intent to) {
+        to.putExtra(EXTRA_ID, from.getIntExtra(EXTRA_ID, 0));
+        to.putExtra(EXTRA_TITLE, from.getStringExtra(EXTRA_TITLE));
+        to.putExtra(EXTRA_BODY, from.getStringExtra(EXTRA_BODY));
+        to.putExtra(EXTRA_WHEN, from.getLongExtra(EXTRA_WHEN, 0L));
+        to.putExtra(EXTRA_SOUND, from.getBooleanExtra(EXTRA_SOUND, true));
+        to.putExtra(EXTRA_VIBRATE, from.getBooleanExtra(EXTRA_VIBRATE, true));
+        to.putExtra(EXTRA_MODULE, from.getStringExtra(EXTRA_MODULE));
+        to.putExtra(EXTRA_ROUTE_ID, from.getStringExtra(EXTRA_ROUTE_ID));
+    }
+
+    static int piFlags() {
+        int f = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) f |= PendingIntent.FLAG_IMMUTABLE;
+        return f;
+    }
+}
