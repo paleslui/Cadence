@@ -1345,6 +1345,34 @@ div.cal-item { cursor: default; }
 /* the run editor (correcting a finished run's times) */
 .tev-run-edit-title { font-size: var(--fs-title); font-weight: 600; line-height: 1.3; margin: 0 0 var(--sp-3); overflow-wrap: anywhere; }
 .tev-run-edit input[type="datetime-local"] { color-scheme: var(--scheme); font-family: var(--mono); font-size: var(--fs-mono); min-height: 42px; }
+
+/* ==========================================================================
+   ALARMS (reminders module) — a list like a clock app's: big time, a label,
+   how it repeats, and an on/off switch. A FAB adds one.
+   ========================================================================== */
+.reminders { position: relative; min-height: 60vh; }
+.alarm-list { list-style: none; margin: 0; padding: 0; }
+.alarm-row { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) 2px; border-bottom: 1px solid var(--line); }
+.alarm-row.off { opacity: 0.5; }
+.alarm-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; background: transparent; border: 0; color: var(--ink); text-align: left; cursor: pointer; padding: 6px 0; }
+.alarm-time { font-size: 40px; font-weight: 300; line-height: 1.05; letter-spacing: -0.01em; }
+.alarm-ampm { font-size: 17px; font-weight: 500; color: var(--muted); }
+.alarm-meta { display: flex; flex-wrap: wrap; gap: 3px 10px; align-items: baseline; }
+.alarm-label { font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
+.alarm-repeat { font-family: var(--mono); font-size: 12px; color: var(--brass); }
+.alarm-row.off .alarm-repeat { color: var(--muted); }
+
+.switch { flex: none; width: 46px; height: 28px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); position: relative; cursor: pointer; transition: background var(--t-fast) var(--ease-out), border-color var(--t-fast); }
+.switch .switch-knob { position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: var(--muted); transition: transform var(--t-fast) var(--ease-out), background var(--t-fast); }
+.switch.on { background: color-mix(in srgb, var(--brass) 32%, transparent); border-color: var(--brass); }
+.switch.on .switch-knob { transform: translateX(18px); background: var(--brass); }
+
+.seg-row { display: flex; gap: 6px; margin-bottom: var(--gutter); }
+.day-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--sp-4); }
+.day-chips .chip { min-width: 46px; text-align: center; }
+
+.fab { position: fixed; right: max(var(--gutter), env(safe-area-inset-right)); bottom: calc(env(safe-area-inset-bottom) + 22px); width: 56px; height: 56px; border-radius: 50%; background: var(--brass); color: #1c160c; border: 0; font-size: 30px; font-weight: 300; line-height: 1; box-shadow: var(--elev-2); cursor: pointer; z-index: 30; display: grid; place-items: center; }
+.fab:active { transform: translateY(1px); }
 .tev-note { margin: 0 2px var(--sp-4); }
 /* a success line that has said its piece: the words go, the room stays until
    the next thing somebody does (TaskEventsPanel, say) */
