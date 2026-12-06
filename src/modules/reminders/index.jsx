@@ -1,130 +1,233 @@
-// modules/reminders/index.jsx — the seed module, and the app's walking skeleton:
-// it exercises the whole native pipeline (permission → schedule → OS fires it).
-import { useEffect, useState } from 'react';
+// modules/reminders/index.jsx — Alarms.
+//
+// What used to be quiet notifications is now a list of FULL-SCREEN alarms (the
+// native engine, services/alarmBridge.js): each one takes over the screen when
+// it is due, and you answer it by swiping. They are device-local — they live on
+// the phone where they fire, and never sync to the Mac.
+//
+// Each alarm repeats on a set of weekdays (one = weekly, all seven = every day)
+// or fires once on a date and then turns itself off, and it can be switched on
+// and off without losing it. Scheduling is a rolling window of occurrences —
+// the next few weeks are queued with the OS so they fire even when the app is
+// closed, and `reconcile` tops the window up (and retires spent one-offs) as the
+// app is used.
+import { useCallback, useEffect, useState } from 'react';
 import { makeId } from '../../services/scheduler.js';
-import { fmtClock, fmtDay, relative, toLocalInput } from '../../services/time.js';
+import { fullScreenAlarm } from '../../services/alarmBridge.js';
+import { AlarmEditor } from './AlarmEditor.jsx';
+import {
+  isRecurring, migrate, newAlarm, occurrencesOf, repeatLabel, timeParts
+} from './model.js';
 
 const KEY = 'reminders.items';
 
-async function load(ctx) { return (await ctx.storage.get(KEY, [])) || []; }
+async function load(ctx) { return migrate((await ctx.storage.get(KEY, [])) || []); }
 async function save(ctx, items) { await ctx.storage.set(KEY, items); }
 
-function Screen({ ctx }) {
-  const [items, setItems] = useState([]);
-  const [title, setTitle] = useState('');
-  const [when, setWhen] = useState(() => {
-    const d = new Date(Date.now() + 60 * 60 * 1000); d.setSeconds(0, 0);
-    return toLocalInput(d);
-  });
-  const [perm, setPerm] = useState('prompt');
-  const [msg, setMsg] = useState('');
-  const [err, setErr] = useState('');
+async function cancelAlarm(a) {
+  for (const id of a.alarmIds || []) { await fullScreenAlarm.cancel(id); }
+}
 
-  async function refresh() {
-    setItems((await load(ctx)).filter(r => new Date(r.at) > new Date())
-      .sort((a, b) => new Date(a.at) - new Date(b.at)));
-    setPerm(await ctx.scheduler.permission());
+// Cancel whatever this alarm had queued and, if it's on, queue the next window
+// of occurrences. Returns the alarm with its fresh ids and how far it reaches.
+async function scheduleAlarm(ctx, a) {
+  await cancelAlarm(a);
+  const stamp = new Date().toISOString();
+  if (!a.enabled) return { ...a, alarmIds: [], scheduledThrough: null, updatedAt: stamp };
+
+  const occ = occurrencesOf(a, new Date(), 60, 20);
+  if (!occ.length) {
+    // A one-off whose moment has passed turns itself off; a recurring alarm
+    // with no future slot just carries no queue for now.
+    return { ...a, enabled: isRecurring(a) ? a.enabled : false, alarmIds: [], scheduledThrough: null, updatedAt: stamp };
   }
-  useEffect(() => { refresh(); /* eslint-disable-next-line */ }, []);
-
-  async function ensurePermission() {
-    if ((await ctx.scheduler.permission()) === 'granted') return true;
-    const ok = await ctx.scheduler.requestPermission();
-    setPerm(ok ? 'granted' : 'denied');
-    if (!ok) setMsg('Notifications are blocked. Enable them in Settings → Apps → Cadence.');
-    return ok;
-  }
-
-  async function add(atDate, label) {
+  const fs = (await ctx.storage.get('fsalarm.settings', {})) || {};
+  const ids = [];
+  for (const at of occ) {
+    const id = makeId('reminders');
     try {
-      if (!(await ensurePermission())) return;
-      const id = makeId('reminders');
-      const reminder = { id, title: label || title || 'Reminder', at: atDate.toISOString() };
-      await ctx.scheduler.schedule({ id, title: 'Cadence', body: reminder.title, at: atDate, extra: { module: 'reminders' } });
-      const next = [...(await load(ctx)), reminder];
-      await save(ctx, next);
-      setTitle('');
-      setErr('');
-    setMsg(`Set ${label ? '' : '“' + reminder.title + '” '}for ${fmtClock(atDate)}.`);
-      await refresh();
-      ctx.refresh();
-    } catch (e) {
-      // Never fail silently: a dead-looking button is the worst outcome.
-      setMsg('');
-      setErr('Could not schedule that: ' + (e?.message || 'unknown error'));
+      await fullScreenAlarm.schedule({
+        id, at, title: a.label || 'Reminder', body: '',
+        sound: fs.sound !== false, vibrate: fs.vibrate !== false,
+        module: 'reminders', routeId: String(a.id)
+      });
+      ids.push(id);
+    } catch { /* one failed slot must not lose the rest */ }
+  }
+  return { ...a, alarmIds: ids, scheduledThrough: occ[occ.length - 1].toISOString(), updatedAt: stamp };
+}
+
+// The skeleton calls this on start, on foreground and on its clock tick: keep
+// the rolling window full and retire one-offs whose time has come. Cheap when
+// there's nothing to do — it only reschedules an alarm whose queue is running
+// low (within ten days of its end) or empty.
+export async function reconcileReminders(ctx) {
+  const items = await load(ctx);
+  const now = new Date();
+  let changed = false;
+  const next = [];
+  for (const a of items) {
+    if (!a.enabled) { next.push(a); continue; }
+    if (!isRecurring(a) && !occurrencesOf(a, now, 60, 1).length) {
+      await cancelAlarm(a);
+      next.push({ ...a, enabled: false, alarmIds: [], scheduledThrough: null });
+      changed = true;
+      continue;
     }
+    const empty = !a.alarmIds || !a.alarmIds.length;
+    const through = a.scheduledThrough ? new Date(a.scheduledThrough).getTime() : 0;
+    // A recurring alarm tops up as its window drains; a one-off is scheduled
+    // once and left alone (it would otherwise re-cancel/-schedule every tick).
+    const low = isRecurring(a) ? (empty || through < now.getTime() + 10 * 86400000) : empty;
+    if (low) { next.push(await scheduleAlarm(ctx, a)); changed = true; }
+    else next.push(a);
   }
+  if (changed) await save(ctx, next);
+  return changed;
+}
 
-  async function onAdd() {
-    const d = new Date(when);
-    if (isNaN(d) || d <= new Date()) { setErr('Pick a time in the future.'); return; }
-    await add(d);
-  }
+function Screen({ ctx, params, onParamsUsed }) {
+  const [items, setItems] = useState([]);
+  const [editing, setEditing] = useState(null);   // null | 'new' | alarm
+  const [fsOk, setFsOk] = useState(true);
+  const [busy, setBusy] = useState(false);
 
-  async function onTest() {
-    await add(new Date(Date.now() + 60 * 1000), 'Test reminder (1 min)');
-  }
+  const refresh = useCallback(async () => {
+    const list = await load(ctx);
+    list.sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+    setItems(list);
+    setFsOk(await fullScreenAlarm.canUseFullScreen());
+  }, [ctx]);
 
-  async function remove(r) {
-    setErr('');
-    await ctx.scheduler.cancel(r.id);
-    await save(ctx, (await load(ctx)).filter(x => x.id !== r.id));
+  useEffect(() => { refresh(); }, [refresh]);
+
+  // Opened with a request to add (from the dashboard, say).
+  useEffect(() => {
+    if (params && params.add) { setEditing('new'); onParamsUsed?.(); }
+  }, [params, onParamsUsed]);
+
+  async function persist(list) {
+    await save(ctx, list);
     await refresh();
     ctx.refresh();
   }
 
+  async function toggle(a) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (!a.enabled) await ctx.scheduler.requestPermission();   // notifications, for the alarm's notification
+      const updated = await scheduleAlarm(ctx, { ...a, enabled: !a.enabled });
+      const all = await load(ctx);
+      await persist(all.map(x => (x.id === a.id ? updated : x)));
+    } finally { setBusy(false); }
+  }
+
+  async function saveAlarm(draft) {
+    setBusy(true);
+    try {
+      await ctx.scheduler.requestPermission();
+      const all = await load(ctx);
+      const exists = all.some(x => x.id === draft.id);
+      const base = exists ? draft : newAlarm(draft);
+      const updated = await scheduleAlarm(ctx, { ...base, enabled: true });
+      const list = exists ? all.map(x => (x.id === updated.id ? updated : x)) : [...all, updated];
+      await persist(list);
+      setEditing(null);
+      setFsOk(await fullScreenAlarm.canUseFullScreen());
+    } finally { setBusy(false); }
+  }
+
+  async function removeAlarm(a) {
+    await cancelAlarm(a);
+    const all = await load(ctx);
+    await persist(all.filter(x => x.id !== a.id));
+    setEditing(null);
+  }
+
+  if (editing) {
+    const alarm = editing === 'new' ? null : editing;
+    return (
+      <AlarmEditor
+        initial={alarm}
+        onSave={saveAlarm}
+        onCancel={() => setEditing(null)}
+        onDelete={alarm ? () => removeAlarm(alarm) : null}
+      />
+    );
+  }
+
   return (
-    <div className="module">
-      <p className="module-lede">Reminders that fire like an alarm — at the exact minute, even if the app is closed.</p>
+    <div className="module reminders">
+      <p className="module-lede">
+        Full-screen alarms that take over the screen when they’re due — you answer by
+        swiping. They stay on this phone and don’t sync.
+      </p>
 
-      <div className="card">
-        <label className="field">
-          <span>What</span>
-          <input value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Call the landlord" />
-        </label>
-        <label className="field">
-          <span>When</span>
-          <input type="datetime-local" value={when} onChange={e => setWhen(e.target.value)} />
-        </label>
-        <div className="row-btns">
-          <button className="btn primary" onClick={onAdd}>Set reminder</button>
-          <button className="btn ghost" onClick={onTest}>Test in 1 min</button>
+      {!fsOk && (
+        <div className="alert-strip">
+          <span>Allow full-screen alarms so they can take over the screen.</span>
+          <button className="btn tiny" onClick={() => fullScreenAlarm.openSettings()}>Grant…</button>
         </div>
-        {msg && <p className="statusline">{msg}</p>}
-        {err && <p className="hint warn">{err}</p>}
-        {perm === 'denied' && <p className="hint warn">Notifications are currently blocked for Cadence.</p>}
-      </div>
+      )}
 
-      <h3 className="section-h">Upcoming</h3>
-      {items.length === 0 && <p className="empty">Nothing scheduled. Set one above.</p>}
-      <ul className="list">
-        {items.map(r => (
-          <li key={r.id} className="list-item">
-            <div>
-              <div className="li-title">{r.title}</div>
-              <div className="li-sub">{fmtDay(new Date(r.at))} · {fmtClock(new Date(r.at))} · {relative(new Date(r.at))}</div>
-            </div>
-            <button className="btn tiny" onClick={() => remove(r)}>Cancel</button>
-          </li>
-        ))}
+      {items.length === 0 && (
+        <div className="empty-state">
+          No alarms yet.<br />
+          <span className="hint">Tap + to add one — a weekday, every day, or a single date.</span>
+        </div>
+      )}
+
+      <ul className="alarm-list">
+        {items.map(a => {
+          const tp = timeParts(a.time);
+          return (
+            <li key={a.id} className={'alarm-row' + (a.enabled ? '' : ' off')}>
+              <button className="alarm-main" onClick={() => setEditing(a)}>
+                <span className="alarm-time">{tp.text}<span className="alarm-ampm"> {tp.suffix}</span></span>
+                <span className="alarm-meta">
+                  <span className="alarm-label">{a.label || 'Reminder'}</span>
+                  <span className="alarm-repeat">{repeatLabel(a)}</span>
+                </span>
+              </button>
+              <button
+                className={'switch' + (a.enabled ? ' on' : '')}
+                role="switch" aria-checked={a.enabled} disabled={busy}
+                aria-label={a.enabled ? 'Turn off' : 'Turn on'}
+                onClick={() => toggle(a)}
+              ><span className="switch-knob" /></button>
+            </li>
+          );
+        })}
       </ul>
+
+      <button className="fab" onClick={() => setEditing('new')} aria-label="Add alarm">+</button>
     </div>
   );
 }
 
 async function summary(ctx) {
-  const items = (await load(ctx)).filter(r => new Date(r.at) > new Date());
-  if (!items.length) return ['Nothing scheduled'];
-  const next = items.sort((a, b) => new Date(a.at) - new Date(b.at))[0];
-  return [`${items.length} upcoming`, `next ${relative(new Date(next.at))}`];
+  const on = (await load(ctx)).filter(a => a.enabled);
+  if (!on.length) return ['No alarms on'];
+  let soonest = null;
+  for (const a of on) {
+    const o = occurrencesOf(a, new Date(), 60, 1)[0];
+    if (o && (!soonest || o < soonest)) soonest = o;
+  }
+  const lines = [`${on.length} alarm${on.length === 1 ? '' : 's'} on`];
+  if (soonest) {
+    lines.push(`next ${soonest.toLocaleDateString([], { weekday: 'short' })} ${soonest.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`);
+  }
+  return lines;
 }
 
 export default {
   id: 'reminders',
-  title: 'Reminders',
-  tagline: 'Alarms for anything, at an exact time',
+  title: 'Alarms',
+  tagline: 'Full-screen alarms, on a schedule',
   accent: '#E0A458',
   glyph: 'bell',
   summary,
+  reconcile: reconcileReminders,
   Screen
 };
