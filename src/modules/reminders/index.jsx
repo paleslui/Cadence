@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { makeId } from '../../services/scheduler.js';
 import { fullScreenAlarm } from '../../services/alarmBridge.js';
+import { deleteAlarmImage, readAlarmImage, saveAlarmImage } from '../../services/alarmImages.js';
 import { AlarmEditor } from './AlarmEditor.jsx';
 import {
   isRecurring, migrate, newAlarm, occurrencesOf, repeatLabel, timeParts
@@ -49,7 +50,7 @@ async function scheduleAlarm(ctx, a) {
       await fullScreenAlarm.schedule({
         id, at, title: a.label || 'Reminder', body: '',
         sound: fs.sound !== false, vibrate: fs.vibrate !== false,
-        module: 'reminders', routeId: String(a.id)
+        module: 'reminders', routeId: String(a.id), image: a.image || ''
       });
       ids.push(id);
     } catch { /* one failed slot must not lose the rest */ }
@@ -89,8 +90,21 @@ export async function reconcileReminders(ctx) {
 function Screen({ ctx, params, onParamsUsed }) {
   const [items, setItems] = useState([]);
   const [editing, setEditing] = useState(null);   // null | 'new' | alarm
+  const [editingImageUrl, setEditingImageUrl] = useState(null); // data URL of the editing alarm's saved wallpaper
   const [fsOk, setFsOk] = useState(true);
   const [busy, setBusy] = useState(false);
+
+  // Open the editor for a new alarm or an existing one, loading its saved
+  // wallpaper (if any) into a data URL so the editor can preview it.
+  const openEditor = useCallback(async (alarmOrNew) => {
+    if (alarmOrNew === 'new' || !alarmOrNew) {
+      setEditingImageUrl(null);
+      setEditing('new');
+      return;
+    }
+    setEditingImageUrl(alarmOrNew.image ? await readAlarmImage(alarmOrNew.image) : null);
+    setEditing(alarmOrNew);
+  }, []);
 
   const refresh = useCallback(async () => {
     const list = await load(ctx);
@@ -105,12 +119,12 @@ function Screen({ ctx, params, onParamsUsed }) {
   // the calendar).
   useEffect(() => {
     if (!params) return;
-    if (params.add) { setEditing('new'); onParamsUsed?.(); return; }
+    if (params.add) { openEditor('new'); onParamsUsed?.(); return; }
     if (params.editId != null) {
       (async () => {
         const all = await load(ctx);
         const a = all.find(x => String(x.id) === String(params.editId));
-        if (a) setEditing(a);
+        if (a) await openEditor(a);
         onParamsUsed?.();
       })();
     }
@@ -140,20 +154,37 @@ function Screen({ ctx, params, onParamsUsed }) {
       await ctx.scheduler.requestPermission();
       const all = await load(ctx);
       const exists = all.some(x => x.id === draft.id);
-      const base = exists ? draft : newAlarm(draft);
-      const updated = await scheduleAlarm(ctx, { ...base, enabled: true });
+      const prev = exists ? all.find(x => x.id === draft.id) : null;
+      const { imageData, ...rest } = draft;          // imageData is a transient data URL, never persisted
+      const base = exists ? rest : newAlarm(rest);
+
+      // Resolve the per-alarm wallpaper file (stored by filename in the app's
+      // data dir; the native alarm screen reads it back by name).
+      let image = base.image || null;
+      if (imageData) {
+        if (prev?.image) await deleteAlarmImage(prev.image);   // replacing an old picture
+        image = await saveAlarmImage(base.id, imageData);
+      } else if (prev?.image && !base.image) {
+        await deleteAlarmImage(prev.image);                    // picture cleared
+        image = null;
+      }
+
+      const updated = await scheduleAlarm(ctx, { ...base, image, enabled: true });
       const list = exists ? all.map(x => (x.id === updated.id ? updated : x)) : [...all, updated];
       await persist(list);
       setEditing(null);
+      setEditingImageUrl(null);
       setFsOk(await fullScreenAlarm.canUseFullScreen());
     } finally { setBusy(false); }
   }
 
   async function removeAlarm(a) {
     await cancelAlarm(a);
+    if (a.image) await deleteAlarmImage(a.image);
     const all = await load(ctx);
     await persist(all.filter(x => x.id !== a.id));
     setEditing(null);
+    setEditingImageUrl(null);
   }
 
   if (editing) {
@@ -161,8 +192,9 @@ function Screen({ ctx, params, onParamsUsed }) {
     return (
       <AlarmEditor
         initial={alarm}
+        initialImageUrl={editingImageUrl}
         onSave={saveAlarm}
-        onCancel={() => setEditing(null)}
+        onCancel={() => { setEditing(null); setEditingImageUrl(null); }}
         onDelete={alarm ? () => removeAlarm(alarm) : null}
       />
     );
@@ -194,7 +226,7 @@ function Screen({ ctx, params, onParamsUsed }) {
           const tp = timeParts(a.time);
           return (
             <li key={a.id} className={'alarm-row' + (a.enabled ? '' : ' off')}>
-              <button className="alarm-main" onClick={() => setEditing(a)}>
+              <button className="alarm-main" onClick={() => openEditor(a)}>
                 <span className="alarm-time">{tp.text}<span className="alarm-ampm"> {tp.suffix}</span></span>
                 <span className="alarm-meta">
                   <span className="alarm-label">{a.label || 'Reminder'}</span>
@@ -212,7 +244,7 @@ function Screen({ ctx, params, onParamsUsed }) {
         })}
       </ul>
 
-      <button className="fab" onClick={() => setEditing('new')} aria-label="Add alarm">+</button>
+      <button className="fab" onClick={() => openEditor('new')} aria-label="Add alarm">+</button>
     </div>
   );
 }

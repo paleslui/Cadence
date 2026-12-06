@@ -3,12 +3,15 @@ package ch.novusopus.cadence;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
+import android.graphics.RectF;
 import android.graphics.Shader;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -46,6 +49,9 @@ public class CadenceAlarmView extends FrameLayout {
 
     private Listener listener;
     private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final RectF dst = new RectF();
+    private Bitmap bg;          // the alarm's own (blurred) wallpaper, or null
 
     private View handle;
     private IconMark leftIcon, rightIcon;
@@ -62,17 +68,40 @@ public class CadenceAlarmView extends FrameLayout {
 
     public void setListener(Listener l) { this.listener = l; }
 
+    /** The alarm's own wallpaper (already small/soft); null keeps the gold look. */
+    public void setBackgroundBitmap(Bitmap b) { bg = b; invalidate(); }
+
     @Override
     protected void onDraw(Canvas canvas) {
         int w = getWidth(), h = getHeight();
         if (w == 0 || h == 0) { super.onDraw(canvas); return; }
-        float r = Math.max(w, h) * 0.72f;
-        // transparent centre → a faint gold wash at the very edge
-        bgPaint.setShader(new RadialGradient(w / 2f, h / 2f, r,
-            new int[]{ 0x00000000, 0x00000000, (0x33 << 24) | GOLD },
-            new float[]{ 0f, 0.82f, 1f }, Shader.TileMode.CLAMP));
-        canvas.drawRect(0, 0, w, h, bgPaint);
+        if (bg != null && !bg.isRecycled()) {
+            // Cover: scale the (small, soft) wallpaper to fill, centre-cropped —
+            // stretched up it reads as frosted glass; a scrim keeps text legible.
+            float bw = bg.getWidth(), bh = bg.getHeight();
+            float scale = Math.max(w / bw, h / bh);
+            float dw = bw * scale, dh = bh * scale;
+            float left = (w - dw) / 2f, top = (h - dh) / 2f;
+            dst.set(left, top, left + dw, top + dh);
+            canvas.drawBitmap(bg, null, dst, bmpPaint);
+            canvas.drawColor(0x73000000);
+        } else {
+            // transparent centre → a faint gold wash at the very edge
+            float r = Math.max(w, h) * 0.72f;
+            bgPaint.setShader(new RadialGradient(w / 2f, h / 2f, r,
+                new int[]{ 0x00000000, 0x00000000, (0x33 << 24) | GOLD },
+                new float[]{ 0f, 0.82f, 1f }, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, w, h, bgPaint);
+        }
         super.onDraw(canvas);
+    }
+
+    private GradientDrawable frostedPanel() {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(0x24FFFFFF);                 // translucent white — milk glass
+        g.setCornerRadius(dp(24));
+        g.setStroke(Math.max(1, dp(1) / 2), 0x3DFFFFFF);
+        return g;
     }
 
     private void build(String title, String body) {
@@ -97,39 +126,49 @@ public class CadenceAlarmView extends FrameLayout {
             col.addView(bd);
         }
 
-        LayoutParams colLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        col.setBackground(frostedPanel());
+        col.setPadding(dp(26), dp(22), dp(26), dp(24));
+        LayoutParams colLp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         colLp.gravity = Gravity.CENTER_HORIZONTAL;
-        colLp.topMargin = dp(130);
+        colLp.topMargin = dp(120);
+        colLp.leftMargin = dp(28); colLp.rightMargin = dp(28);
         addView(col, colLp);
 
+        // Bottom frosted panel: the track (icons + handle) and the hint.
+        LinearLayout bottom = new LinearLayout(getContext());
+        bottom.setOrientation(LinearLayout.VERTICAL);
+        bottom.setGravity(Gravity.CENTER_HORIZONTAL);
+        bottom.setBackground(frostedPanel());
+        bottom.setPadding(dp(18), dp(18), dp(18), dp(16));
+
         track = new FrameLayout(getContext());
-        LayoutParams trackLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(96));
-        trackLp.gravity = Gravity.BOTTOM;
-        trackLp.bottomMargin = dp(78);
-        trackLp.leftMargin = dp(40); trackLp.rightMargin = dp(40);
-        addView(track, trackLp);
+        bottom.addView(track, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(84)));
 
         leftIcon = new IconMark(getContext(), IconMark.SNOOZE);
-        LayoutParams liLp = new LayoutParams(dp(54), dp(54));
+        FrameLayout.LayoutParams liLp = new FrameLayout.LayoutParams(dp(54), dp(54));
         liLp.gravity = Gravity.LEFT | Gravity.CENTER_VERTICAL;
         track.addView(leftIcon, liLp);
 
         rightIcon = new IconMark(getContext(), IconMark.CHECK);
-        LayoutParams riLp = new LayoutParams(dp(54), dp(54));
+        FrameLayout.LayoutParams riLp = new FrameLayout.LayoutParams(dp(54), dp(54));
         riLp.gravity = Gravity.RIGHT | Gravity.CENTER_VERTICAL;
         track.addView(rightIcon, riLp);
 
         handle = new HandleView(getContext());
-        LayoutParams hLp = new LayoutParams(dp(70), dp(70));
+        FrameLayout.LayoutParams hLp = new FrameLayout.LayoutParams(dp(70), dp(70));
         hLp.gravity = Gravity.CENTER;
         track.addView(handle, hLp);
 
         TextView hint = new TextView(getContext());
         hint.setText("drag ← snooze   ·   clear →");
         hint.setTextColor(MUTED); hint.setTextSize(12); hint.setGravity(Gravity.CENTER);
-        LayoutParams hintLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hintLp.gravity = Gravity.BOTTOM; hintLp.bottomMargin = dp(40);
-        addView(hint, hintLp);
+        hint.setPadding(0, dp(10), 0, 0);
+        bottom.addView(hint, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        LayoutParams bottomLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bottomLp.gravity = Gravity.BOTTOM;
+        bottomLp.bottomMargin = dp(40); bottomLp.leftMargin = dp(20); bottomLp.rightMargin = dp(20);
+        addView(bottom, bottomLp);
 
         handle.setOnTouchListener((v, ev) -> {
             boolean r = onHandleTouch(ev);

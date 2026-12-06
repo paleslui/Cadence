@@ -1371,6 +1371,10 @@ div.cal-item { cursor: default; }
 .day-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--sp-4); }
 .day-chips .chip { min-width: 46px; text-align: center; }
 
+/* per-alarm wallpaper picker */
+.alarm-bg-card .alarm-bg-preview { width: 100%; aspect-ratio: 9 / 16; max-height: 220px; border-radius: 14px; background-size: cover; background-position: center; background-color: #141414; border: 1px solid var(--line); margin-bottom: var(--sp-3); }
+.alarm-bg-card .alarm-bg-preview.empty { display: grid; place-items: center; text-align: center; padding: 0 18px; color: var(--muted); font-size: 13px; aspect-ratio: auto; min-height: 92px; }
+
 .fab { position: fixed; right: max(var(--gutter), env(safe-area-inset-right)); bottom: calc(env(safe-area-inset-bottom) + 22px); width: 56px; height: 56px; border-radius: 50%; background: var(--brass); color: #1c160c; border: 0; font-size: 30px; font-weight: 300; line-height: 1; box-shadow: var(--elev-2); cursor: pointer; z-index: 30; display: grid; place-items: center; }
 .fab:active { transform: translateY(1px); }
 
