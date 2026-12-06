@@ -31,7 +31,8 @@ export const fullScreenAlarm = {
       sound: trigger.sound !== false,
       vibrate: trigger.vibrate !== false,
       module: trigger.module || '',
-      routeId: trigger.routeId || ''
+      routeId: trigger.routeId || '',
+      image: trigger.image || ''
     });
   },
 

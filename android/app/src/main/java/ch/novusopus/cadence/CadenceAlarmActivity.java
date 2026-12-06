@@ -6,6 +6,8 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
@@ -22,6 +24,8 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+
+import java.io.File;
 
 /**
  * The full-screen alarm. Shows over the lock screen, turns the screen on, and
@@ -64,7 +68,39 @@ public class CadenceAlarmActivity extends Activity implements CadenceAlarmView.L
         view.setListener(this);
         setContentView(view);
 
+        String image = it.getStringExtra(CadenceAlarmReceiver.EXTRA_IMAGE);
+        if (image != null && !image.isEmpty()) loadWallpaper(image);
+
         startAlarmFeedback();
+    }
+
+    // The alarm's own wallpaper (reminders module), from the app's data dir.
+    // Decoded small on a background thread — a soft, frosted backdrop (the view
+    // stretches it) rather than a sharp photo, and cheap on memory.
+    private void loadWallpaper(String name) {
+        new Thread(() -> {
+            final Bitmap b = decodeSoft(name);
+            if (b != null) runOnUiThread(() -> { if (view != null) view.setBackgroundBitmap(b); });
+        }).start();
+    }
+
+    private Bitmap decodeSoft(String name) {
+        try {
+            File f = new File(getFilesDir(), name);
+            if (!f.exists()) return null;
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(f.getAbsolutePath(), bounds);
+            int min = Math.min(bounds.outWidth, bounds.outHeight);
+            if (min <= 0) return null;
+            int sample = 1;
+            while (min / (sample * 2) >= 220) sample *= 2;   // downscale → soft
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = sample;
+            return BitmapFactory.decodeFile(f.getAbsolutePath(), opts);
+        } catch (Throwable e) {
+            return null;
+        }
     }
 
     @Override

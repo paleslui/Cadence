@@ -41,6 +41,7 @@ public class CadenceAlarmReceiver extends BroadcastReceiver {
     static final String EXTRA_VIBRATE = "cadence.alarm.vibrate";
     static final String EXTRA_MODULE = "cadence.alarm.module";
     static final String EXTRA_ROUTE_ID = "cadence.alarm.routeId";
+    static final String EXTRA_IMAGE = "cadence.alarm.image";   // a wallpaper filename in the app's data dir
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -134,6 +135,7 @@ public class CadenceAlarmReceiver extends BroadcastReceiver {
         to.putExtra(EXTRA_VIBRATE, from.getBooleanExtra(EXTRA_VIBRATE, true));
         to.putExtra(EXTRA_MODULE, from.getStringExtra(EXTRA_MODULE));
         to.putExtra(EXTRA_ROUTE_ID, from.getStringExtra(EXTRA_ROUTE_ID));
+        to.putExtra(EXTRA_IMAGE, from.getStringExtra(EXTRA_IMAGE));
     }
 
     static int piFlags() {
