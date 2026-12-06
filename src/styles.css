@@ -1373,6 +1373,11 @@ div.cal-item { cursor: default; }
 
 .fab { position: fixed; right: max(var(--gutter), env(safe-area-inset-right)); bottom: calc(env(safe-area-inset-bottom) + 22px); width: 56px; height: 56px; border-radius: 50%; background: var(--brass); color: #1c160c; border: 0; font-size: 30px; font-weight: 300; line-height: 1; box-shadow: var(--elev-2); cursor: pointer; z-index: 30; display: grid; place-items: center; }
 .fab:active { transform: translateY(1px); }
+
+/* an alarm (reminders) shown in the calendar — gold, like its own module */
+.cal-run.is-alarm { border-left-color: var(--brass); }
+.cal-run-kind.is-alarm { color: var(--brass); }
+.cal-alarm-dot { background: var(--brass); }
 .tev-note { margin: 0 2px var(--sp-4); }
 /* a success line that has said its piece: the words go, the room stays until
    the next thing somebody does (TaskEventsPanel, say) */

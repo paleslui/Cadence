@@ -101,9 +101,20 @@ function Screen({ ctx, params, onParamsUsed }) {
 
   useEffect(() => { refresh(); }, [refresh]);
 
-  // Opened with a request to add (from the dashboard, say).
+  // Opened from elsewhere: to add one, or to edit a specific alarm (tapped in
+  // the calendar).
   useEffect(() => {
-    if (params && params.add) { setEditing('new'); onParamsUsed?.(); }
+    if (!params) return;
+    if (params.add) { setEditing('new'); onParamsUsed?.(); return; }
+    if (params.editId != null) {
+      (async () => {
+        const all = await load(ctx);
+        const a = all.find(x => String(x.id) === String(params.editId));
+        if (a) setEditing(a);
+        onParamsUsed?.();
+      })();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params, onParamsUsed]);
 
   async function persist(list) {
