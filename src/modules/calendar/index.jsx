@@ -38,6 +38,7 @@ import {
   deleteTaskEvent, editTaskRun, endTaskRun, extendTaskRun, loadTaskEvents, saveTaskEvent, skipTaskRun, startTaskRun
 } from '../taskEvents/store.js';
 import { dateKey, dayLabel, isDone, liveItems } from '../planner/model.js';
+import { migrate as migrateAlarms } from '../reminders/model.js';
 import { dayAgenda, nextUp, todayTimeline } from './month.js';
 import { nowLine, taskEventAlerts, taskEventReconcile, taskEventSummary } from '../taskEvents/hooks.js';
 import { reconcile } from '../taskEvents/model.js';
@@ -46,8 +47,10 @@ import { deleteEntry, loadEntries, reconcileEntryAlarms, saveEntry } from './ent
 
 const ACCENT = '#B5657A';        // rose — the one hue in the palette no module wore
 const ITEMS = 'planner.items';   // the hooks read it; only the planner's own store writes it
+const ALARMS = 'reminders.items'; // the alarms (reminders module) — read only, to show them here
 
 const load = async ctx => liveItems((await ctx.storage.get(ITEMS, [])) || []);
+const loadAlarms = async ctx => migrateAlarms((await ctx.storage.get(ALARMS, [])) || []).filter(a => a.enabled);
 
 const NO_EVENTS = { events: [], runs: [] };
 
@@ -57,6 +60,7 @@ function Screen({ ctx, params, onParamsUsed }) {
   const planner = usePlanner(ctx);
   const [te, setTe] = useState(null);           // { events, runs } — task events
   const [entries, setEntries] = useState(null); // the calendar's own entries, tombstones included
+  const [alarms, setAlarms] = useState([]);     // enabled alarms (reminders), shown on their days
   const [day, setDay] = useState(null);
   const [tab, setTab] = useState(null);
   // Task events are states in time — waiting, running, past their plan — so
@@ -65,8 +69,12 @@ function Screen({ ctx, params, onParamsUsed }) {
 
   useEffect(() => {
     let alive = true;
-    Promise.all([loadTaskEvents(ctx).catch(() => NO_EVENTS), loadEntries(ctx).catch(() => [])])
-      .then(([events, own]) => { if (alive) { setTe(events); setEntries(own); } })
+    Promise.all([
+      loadTaskEvents(ctx).catch(() => NO_EVENTS),
+      loadEntries(ctx).catch(() => []),
+      loadAlarms(ctx).catch(() => [])
+    ])
+      .then(([events, own, al]) => { if (alive) { setTe(events); setEntries(own); setAlarms(al); } })
       .catch(() => { if (alive) { setTe(NO_EVENTS); setEntries([]); } });
     return () => { alive = false; };
   }, [ctx]);
@@ -159,6 +167,8 @@ function Screen({ ctx, params, onParamsUsed }) {
         entryActions={entryActions}
         itemActions={itemActions}
         runActions={runActions}
+        alarms={alarms}
+        onOpenAlarm={id => ctx.navigate('reminders', { editId: id })}
       />
     </div>
   );

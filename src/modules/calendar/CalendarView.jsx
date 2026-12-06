@@ -33,6 +33,7 @@ import { runsIndex } from '../taskEvents/history.js';
 import { RunEntry } from '../taskEvents/RunEntry.jsx';
 import { RunEditor } from '../taskEvents/RunEditor.jsx';
 import { titleFor } from '../taskEvents/labels.js';
+import { occursOnKey, repeatLabel } from '../reminders/model.js';
 
 const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 const VIEWS = [
@@ -107,7 +108,8 @@ function Entry({ item, planKey, onOpen }) {
 export function CalendarView({
   items, day = null, todayKey = dateKey(), initialView = 'month', onPlanDay, eventsTab = null, tab = null,
   eventsNow = null, runs = [], events = [], now = new Date(), onOpenEvent = null, entries = [],
-  entryActions = null, itemActions = null, runActions = null, initialEditing = null
+  entryActions = null, itemActions = null, runActions = null, alarms = [], onOpenAlarm = null,
+  initialEditing = null
 }) {
   const views = eventsTab ? [...VIEWS, { id: 'events', label: 'Events' }] : VIEWS;
   const tabId = t => (t && typeof t === 'object' ? t.id : t);
@@ -209,18 +211,41 @@ export function CalendarView({
   const monthRuns = useMemo(() => new Set(cells.filter(c => !c.outside)
     .flatMap(c => runsOn(c.key).filter(e => e.kind === 'running' || e.kind === 'ended').map(e => e.run.id))).size,
   [cells, runsOn]);
+  // Device-local full-screen alarms (reminders module) that land on a day: a
+  // gold row in the week and the agenda, a gold dot in the month. A tap opens
+  // the alarm in its module.
+  const alarmsOn = key => (alarms || [])
+    .filter(a => occursOnKey(a, key))
+    .sort((x, y) => (x.time || '').localeCompare(y.time || ''));
+  const alarmRow = a => (
+    <li key={'al' + a.id}>
+      <button className="cal-run is-alarm" onClick={onOpenAlarm ? () => onOpenAlarm(a.id) : undefined}>
+        <span className="cal-when">{a.time}</span>
+        <span className="cal-what">
+          <span className="cal-entry-title">{a.label || 'Alarm'}</span>
+          <span className="cal-entry-sub">alarm{' '}· {repeatLabel(a)}</span>
+        </span>
+        <span className="cal-run-kind is-alarm">Alarm</span>
+      </button>
+    </li>
+  );
+
   // A day is one timeline (month.js, dayOrder): the calendar's entries without
   // a clock first, a run carried in from the day before, then entries, tasks
-  // and runs by the clock, untimed tasks last.
-  const dayList = (key, tasks) => dayOrder({ entries: entriesOn(key), tasks, runs: runsOn(key) }).map(x => (
-    x.type === 'entry'
-      ? <EntryRow key={'e' + x.value.id} entry={x.value}
-          onOpen={entryActions ? () => openEditor({ type: 'entry', id: x.value.id }) : null} />
-      : x.type === 'task'
-        ? <Entry key={x.value.id} item={x.value} planKey={key}
-            onOpen={itemActions ? () => openEditor({ type: 'task', id: x.value.id, day: key }) : () => onPlanDay(key)} />
-        : runRow(x.value, key)
-  ));
+  // and runs by the clock, untimed tasks last — then the day's alarms.
+  const dayList = (key, tasks) => [
+    ...dayOrder({ entries: entriesOn(key), tasks, runs: runsOn(key) }).map(x => (
+      x.type === 'entry'
+        ? <EntryRow key={'e' + x.value.id} entry={x.value}
+            onOpen={entryActions ? () => openEditor({ type: 'entry', id: x.value.id }) : null} />
+        : x.type === 'task'
+          ? <Entry key={x.value.id} item={x.value} planKey={key}
+              onOpen={itemActions ? () => openEditor({ type: 'task', id: x.value.id, day: key }) : () => onPlanDay(key)} />
+          : runRow(x.value, key)
+    )),
+    ...alarmsOn(key).map(alarmRow)
+  ];
+  const agendaAlarms = alarmsOn(selected);
   // the month's own entries, for the line under its name
   const monthEntries = useMemo(() => cells.filter(c => !c.outside).reduce((n, c) => n + entriesOn(c.key).length, 0),
     [cells, entriesOn]);
@@ -434,6 +459,7 @@ export function CalendarView({
           {WEEKDAYS.map(w => <div key={w} className="cal-wd">{w}</div>)}
           {cells.map(c => {
             const ran = runsOn(c.key).length;
+            const al = alarmsOn(c.key).length;
             const own = entriesOn(c.key);
             const total = c.total + own.length;
             // a square per entry, a dot per open task, a ring per run — four
@@ -444,7 +470,7 @@ export function CalendarView({
               <button
                 key={c.key}
                 className={
-                  'cal-day' + (c.outside ? ' out' : '') + (total || ran ? ' has' : '') +
+                  'cal-day' + (c.outside ? ' out' : '') + (total || ran || al ? ' has' : '') +
                   (c.planned ? ' planned' : '') + (c.key === selected ? ' sel' : '') +
                   (c.today ? ' today' : '')
                 }
@@ -464,6 +490,7 @@ export function CalendarView({
                   {runsOn(c.key).slice(0, marks.rings).map(e => (
                     <span key={'r' + e.run.id} className={'cal-ring is-' + e.kind} />
                   ))}
+                  {al > 0 && <span className="cal-dot cal-alarm-dot" />}
                   {marks.more > 0 && <span className="cal-more">+{marks.more}</span>}
                 </span>
               </button>
@@ -475,6 +502,7 @@ export function CalendarView({
           {week.map(d => {
             const total = d.entries.length + entriesOn(d.key).length;
             const ran = runsOn(d.key).length;
+            const al = alarmsOn(d.key).length;
             return (
               <li key={d.key}
                 className={'cal-wrow' + (d.key === selected ? ' sel' : '') + (d.today ? ' today' : '')}>
@@ -484,7 +512,7 @@ export function CalendarView({
                   <span>{d.date.toLocaleDateString([], { weekday: 'short' })}</span>
                   <b>{d.day}</b>
                 </button>
-                {total === 0 && ran === 0 ? (
+                {total === 0 && ran === 0 && al === 0 ? (
                   <span className="cal-wnone">—</span>
                 ) : (
                   <ul className="cal-wlist">{dayList(d.key, d.entries)}</ul>
@@ -499,19 +527,20 @@ export function CalendarView({
         <div className="eyebrow">
           {selected === todayKey ? 'Today' : dayLabel(selected)}
           <span className="eyebrow-count">
-            {agendaDated + agendaRuns.length === 0
+            {agendaDated + agendaRuns.length + agendaAlarms.length === 0
               ? 'clear'
-              // entries and runs counted apart, as the month's header and its
-              // cells count them: a run is not an entry (a task and the
+              // entries, runs and alarms counted apart, as the month's header and
+              // its cells count them: a run is not an entry (a task and the
               // calendar's own entry both are — a dated task IS one)
               : [
                 agendaDated && `${agendaDated} ${agendaDated === 1 ? 'entry' : 'entries'}`,
-                agendaRuns.length && `${agendaRuns.length} run${agendaRuns.length === 1 ? '' : 's'}`
+                agendaRuns.length && `${agendaRuns.length} run${agendaRuns.length === 1 ? '' : 's'}`,
+                agendaAlarms.length && `${agendaAlarms.length} alarm${agendaAlarms.length === 1 ? '' : 's'}`
               ].filter(Boolean).join(' · ')}
           </span>
         </div>
 
-        {agendaDated + agendaRuns.length === 0 ? (
+        {agendaDated + agendaRuns.length + agendaAlarms.length === 0 ? (
           <div className="empty-state">
             Nothing lands on this day.<br />
             <span className="hint">
