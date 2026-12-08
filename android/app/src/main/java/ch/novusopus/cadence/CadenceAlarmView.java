@@ -20,11 +20,14 @@ import android.view.ViewAnimationUtils;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
+import java.util.Random;
 
 /**
  * The full-screen alarm's look and its one gesture: a handle in the middle you
@@ -44,10 +47,13 @@ public class CadenceAlarmView extends FrameLayout {
     }
 
     private static final int GOLD = 0xE0A458;
+    private static final int GOLD_FULL = 0xFFE0A458; // opaque, for text/marks
     private static final int INK = 0xFFF4F1EA;      // near-white text
     private static final int MUTED = 0xFF8A8694;
 
     private Listener listener;
+    private List<Item> reviewItems;                 // day-review mode: the checklist
+    private boolean allDone;                         // review mode: everything ticked
     private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final RectF dst = new RectF();
@@ -66,7 +72,26 @@ public class CadenceAlarmView extends FrameLayout {
         build(title, body);
     }
 
+    // Day-review mode: the whole screen is the day's checklist in a glass panel,
+    // with the same swipe track below. `allDone` turns it into a celebration.
+    public CadenceAlarmView(Context c, String title, String body, List<Item> items, boolean allDone) {
+        super(c);
+        setWillNotDraw(false);
+        setBackgroundColor(Color.BLACK);
+        this.reviewItems = items;
+        this.allDone = allDone;
+        buildReview(title, body);
+        if (allDone) startConfetti();
+    }
+
     public void setListener(Listener l) { this.listener = l; }
+
+    /** One checklist row for day-review mode. */
+    public static class Item {
+        public final String title;
+        public final boolean done;
+        public Item(String title, boolean done) { this.title = title; this.done = done; }
+    }
 
     /** The alarm's own wallpaper (already small/soft); null keeps the gold look. */
     public void setBackgroundBitmap(Bitmap b) { bg = b; invalidate(); }
@@ -134,7 +159,78 @@ public class CadenceAlarmView extends FrameLayout {
         colLp.leftMargin = dp(28); colLp.rightMargin = dp(28);
         addView(col, colLp);
 
-        // Bottom frosted panel: the track (icons + handle) and the hint.
+        LinearLayout bottom = buildBottom();
+        LayoutParams bottomLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bottomLp.gravity = Gravity.BOTTOM;
+        bottomLp.bottomMargin = dp(40); bottomLp.leftMargin = dp(20); bottomLp.rightMargin = dp(20);
+        addView(bottom, bottomLp);
+    }
+
+    // The day-review layout: the day's checklist in one glass panel (scrollable),
+    // the swipe track beneath it. The background and swipe are the same alarm.
+    private void buildReview(String title, String body) {
+        LinearLayout root = new LinearLayout(getContext());
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(22), dp(64), dp(22), dp(34));
+
+        ScrollView scroll = new ScrollView(getContext());
+
+        LinearLayout panel = new LinearLayout(getContext());
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackground(frostedPanel());
+        panel.setPadding(dp(22), dp(20), dp(22), dp(18));
+
+        TextView t = new TextView(getContext());
+        t.setText(title); t.setTextColor(INK); t.setTextSize(26);
+        panel.addView(t);
+
+        if (body != null && !body.isEmpty()) {
+            TextView bd = new TextView(getContext());
+            bd.setText(body); bd.setTextColor(allDone ? GOLD_FULL : MUTED); bd.setTextSize(15);
+            bd.setPadding(0, dp(6), 0, dp(14));
+            panel.addView(bd);
+        }
+
+        if (reviewItems != null) {
+            for (Item it : reviewItems) {
+                LinearLayout row = new LinearLayout(getContext());
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(0, dp(7), 0, dp(7));
+
+                TextView mark = new TextView(getContext());
+                mark.setText(it.done ? "✓" : "○");   // ✓ or ○
+                mark.setTextColor(it.done ? GOLD_FULL : MUTED);
+                mark.setTextSize(18);
+                mark.setWidth(dp(30));
+                row.addView(mark);
+
+                TextView label = new TextView(getContext());
+                label.setText(it.title == null ? "" : it.title);
+                label.setTextColor(it.done ? MUTED : INK);
+                label.setTextSize(16);
+                if (it.done) label.setPaintFlags(label.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
+                row.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                panel.addView(row);
+            }
+        }
+
+        scroll.addView(panel);
+        root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        LinearLayout bottom = buildBottom();
+        LinearLayout.LayoutParams bottomLp =
+            new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bottomLp.topMargin = dp(14);
+        root.addView(bottom, bottomLp);
+
+        addView(root, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    // The bottom frosted panel: the track (icons + handle) and the hint. Shared
+    // by the ordinary alarm and the day review, so the gesture is identical.
+    private LinearLayout buildBottom() {
         LinearLayout bottom = new LinearLayout(getContext());
         bottom.setOrientation(LinearLayout.VERTICAL);
         bottom.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -165,16 +261,19 @@ public class CadenceAlarmView extends FrameLayout {
         hint.setPadding(0, dp(10), 0, 0);
         bottom.addView(hint, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        LayoutParams bottomLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bottomLp.gravity = Gravity.BOTTOM;
-        bottomLp.bottomMargin = dp(40); bottomLp.leftMargin = dp(20); bottomLp.rightMargin = dp(20);
-        addView(bottom, bottomLp);
-
         handle.setOnTouchListener((v, ev) -> {
             boolean r = onHandleTouch(ev);
             if (ev.getActionMasked() == MotionEvent.ACTION_UP) v.performClick();
             return r;
         });
+        return bottom;
+    }
+
+    // A one-shot confetti fall over the top of everything, for the all-done
+    // review. Non-interactive, so the swipe handle underneath still works.
+    private void startConfetti() {
+        addView(new ConfettiView(getContext()),
+            new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
     private boolean onHandleTouch(MotionEvent ev) {
@@ -326,6 +425,57 @@ public class CadenceAlarmView extends FrameLayout {
             c.drawLine(cx - off, cy, cx - off + s, cy + s, chev);
             c.drawLine(cx + off - s, cy - s, cx + off, cy, chev);
             c.drawLine(cx + off, cy, cx + off - s, cy + s, chev);
+        }
+
+        private float dpf(float v) { return v * getResources().getDisplayMetrics().density; }
+    }
+
+    // --- confetti (the all-done celebration) ---
+
+    static class ConfettiView extends View {
+        private static final int N = 90;
+        private final int[] palette = { 0xFFE0A458, 0xFFF4F1EA, 0xFFE07B39, 0xFF7E9B6A, 0xFF5B84B1 };
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Random rnd = new Random();
+        private final float[] x = new float[N], y = new float[N], vy = new float[N], vx = new float[N];
+        private final float[] rot = new float[N], vr = new float[N], size = new float[N];
+        private final int[] col = new int[N];
+        private long last;
+
+        ConfettiView(Context c) {
+            super(c);
+            for (int i = 0; i < N; i++) reset(i, true);
+        }
+
+        private void reset(int i, boolean initial) {
+            x[i] = rnd.nextFloat();
+            y[i] = initial ? -rnd.nextFloat() * 0.7f : -0.05f - rnd.nextFloat() * 0.2f;
+            vy[i] = 0.12f + rnd.nextFloat() * 0.24f;   // fraction of height per second
+            vx[i] = (rnd.nextFloat() - 0.5f) * 0.08f;
+            rot[i] = rnd.nextFloat() * 360f;
+            vr[i] = (rnd.nextFloat() - 0.5f) * 360f;
+            size[i] = dpf(6) + rnd.nextFloat() * dpf(6);
+            col[i] = palette[rnd.nextInt(palette.length)];
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            int w = getWidth(), h = getHeight();
+            long now = System.nanoTime();
+            float dt = last == 0 ? 0 : Math.min(0.05f, (now - last) / 1e9f);
+            last = now;
+            for (int i = 0; i < N; i++) {
+                y[i] += vy[i] * dt;
+                x[i] += vx[i] * dt;
+                rot[i] += vr[i] * dt;
+                if (y[i] > 1.12f) reset(i, false);
+                float px = x[i] * w, py = y[i] * h;
+                p.setColor(col[i]);
+                canvas.save();
+                canvas.rotate(rot[i], px, py);
+                canvas.drawRect(px - size[i] / 2, py - size[i] / 4, px + size[i] / 2, py + size[i] / 4, p);
+                canvas.restore();
+            }
+            postInvalidateOnAnimation();
         }
 
         private float dpf(float v) { return v * getResources().getDisplayMetrics().density; }

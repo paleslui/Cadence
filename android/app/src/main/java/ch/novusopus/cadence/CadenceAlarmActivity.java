@@ -50,6 +50,7 @@ public class CadenceAlarmActivity extends Activity implements CadenceAlarmView.L
     private Vibrator vibrator;
     private CadenceAlarmView view;
     private boolean soundOn = true, vibrateOn = true;
+    private boolean reviewAllDone = false;   // day review, everything ticked → celebrate
     private View overlay;
     private int snoozeH = 0, snoozeM = 10;
 
@@ -64,7 +65,16 @@ public class CadenceAlarmActivity extends Activity implements CadenceAlarmView.L
         soundOn = it.getBooleanExtra(CadenceAlarmReceiver.EXTRA_SOUND, true);
         vibrateOn = it.getBooleanExtra(CadenceAlarmReceiver.EXTRA_VIBRATE, true);
 
-        view = new CadenceAlarmView(this, title, body);
+        boolean review = "review".equals(it.getStringExtra(CadenceAlarmReceiver.EXTRA_MODE));
+        if (review) {
+            java.util.List<CadenceAlarmView.Item> items = parseChecklist(it.getStringExtra(CadenceAlarmReceiver.EXTRA_CHECKLIST));
+            boolean done = !items.isEmpty();
+            for (CadenceAlarmView.Item x : items) if (!x.done) { done = false; break; }
+            reviewAllDone = done;
+            view = new CadenceAlarmView(this, title, body, items, done);
+        } else {
+            view = new CadenceAlarmView(this, title, body);
+        }
         view.setListener(this);
         setContentView(view);
 
@@ -275,8 +285,57 @@ public class CadenceAlarmActivity extends Activity implements CadenceAlarmView.L
     // --- sound + vibration, looping until answered ---
 
     private void startAlarmFeedback() {
+        // The all-done day review celebrates instead of nagging: a single victory
+        // chime and a short cheer of a buzz, not the looping alarm.
+        if (reviewAllDone) {
+            if (soundOn) playVictory();
+            if (vibrateOn) vibrateOnce();
+            return;
+        }
         if (soundOn) startSound();
         if (vibrateOn) startVibration();
+    }
+
+    // A one-shot victory chime (res/raw/cadence_victory). Falls back to the
+    // ordinary alarm sound if the asset is somehow missing.
+    private void playVictory() {
+        try {
+            player = MediaPlayer.create(this, R.raw.cadence_victory);
+            if (player == null) { startSound(); return; }
+            player.setLooping(false);
+            player.start();
+        } catch (Exception e) {
+            player = null;
+            startSound();
+        }
+    }
+
+    private void vibrateOnce() {
+        vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+        if (vibrator == null || !vibrator.hasVibrator()) return;
+        long[] pattern = { 0, 110, 70, 110, 70, 220 };
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1));
+            } else {
+                vibrator.vibrate(pattern, -1);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    // review mode: JSON [{t,d}] → the checklist rows.
+    private java.util.List<CadenceAlarmView.Item> parseChecklist(String json) {
+        java.util.List<CadenceAlarmView.Item> out = new java.util.ArrayList<>();
+        if (json == null || json.isEmpty()) return out;
+        try {
+            org.json.JSONArray arr = new org.json.JSONArray(json);
+            for (int i = 0; i < arr.length(); i++) {
+                org.json.JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                out.add(new CadenceAlarmView.Item(o.optString("t", ""), o.optBoolean("d", false)));
+            }
+        } catch (Exception ignored) { /* a malformed list shows as just the title */ }
+        return out;
     }
 
     private void startSound() {

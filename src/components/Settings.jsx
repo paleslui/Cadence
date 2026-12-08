@@ -197,6 +197,64 @@ function FullScreenAlarmSection() {
   );
 }
 
+// The day-review full-screen alarm (services/dayReview.js): on/off and how many
+// hours before the day's rollover it fires. Device-local, in planner.settings.
+function DayReviewSection() {
+  const [on, setOn] = useState(false);
+  const [hours, setHours] = useState(1);
+  const [start, setStart] = useState('');
+
+  useEffect(() => {
+    storage.get('planner.settings', {}).then(s => {
+      setOn(!!(s && s.dayReview));
+      setHours(s && s.dayReviewHours != null ? Number(s.dayReviewHours) : 1);
+      setStart((s && s.dayStart) || '');
+    }).catch(() => {});
+  }, []);
+
+  async function patch(p) {
+    const s = (await storage.get('planner.settings', {})) || {};
+    await storage.set('planner.settings', { ...s, ...p });
+  }
+  async function toggle() { const v = !on; setOn(v); await patch({ dayReview: v }); }
+  async function setH(v) {
+    const n = Math.min(23, Math.max(0, Math.round(Number(v) || 0)));
+    setHours(n); await patch({ dayReviewHours: n });
+  }
+
+  const toMin = s => { const m = /^(\d{1,2}):(\d{2})$/.exec(s || ''); return m ? (+m[1] * 60 + +m[2]) : 0; };
+  const fireMin = ((toMin(start) - hours * 60) % 1440 + 1440) % 1440;
+  const fireLabel = `${String(Math.floor(fireMin / 60)).padStart(2, '0')}:${String(fireMin % 60).padStart(2, '0')}`;
+
+  return (
+    <section className="card">
+      <h3 className="card-h">Day review alarm</h3>
+      <p className="hint">
+        A full-screen alarm a set number of hours before your day ends, showing the
+        day’s whole checklist — a nudge for what’s still open, or a cheer when it’s
+        all done. Swipe to clear or snooze, like any alarm. On this phone only.
+      </p>
+      <div className="settings-row" style={{ marginTop: 12 }}>
+        <span>Day review</span>
+        <button className="btn ghost" onClick={toggle}>{on ? 'On' : 'Off'}</button>
+      </div>
+      {on && (
+        <>
+          <div className="settings-row">
+            <span>Hours before day’s end</span>
+            <input type="number" min="0" max="23" step="1" value={hours}
+              onChange={e => setH(e.target.value)} style={{ width: 64 }}
+              aria-label="Hours before the day ends" />
+          </div>
+          <p className="hint" style={{ marginTop: 8 }}>
+            Your day rolls over at {start && start !== '00:00' ? start : 'midnight'}, so it fires around {fireLabel}.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function Settings({ theme, onToggleTheme, alarmState, onFixAlarms, onSynced }) {
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
@@ -301,6 +359,8 @@ export function Settings({ theme, onToggleTheme, alarmState, onFixAlarms, onSync
       )}
 
       {Capacitor.isNativePlatform() && <FullScreenAlarmSection />}
+
+      {Capacitor.isNativePlatform() && <DayReviewSection />}
 
       <SyncSection onSynced={onSynced} />
 

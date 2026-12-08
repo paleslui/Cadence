@@ -42,6 +42,8 @@ public class CadenceAlarmReceiver extends BroadcastReceiver {
     static final String EXTRA_MODULE = "cadence.alarm.module";
     static final String EXTRA_ROUTE_ID = "cadence.alarm.routeId";
     static final String EXTRA_IMAGE = "cadence.alarm.image";   // a wallpaper filename in the app's data dir
+    static final String EXTRA_MODE = "cadence.alarm.mode";     // "" ordinary alarm · "review" the day's checklist
+    static final String EXTRA_CHECKLIST = "cadence.alarm.checklist"; // review mode: JSON [{t,d}]
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -136,6 +138,8 @@ public class CadenceAlarmReceiver extends BroadcastReceiver {
         to.putExtra(EXTRA_MODULE, from.getStringExtra(EXTRA_MODULE));
         to.putExtra(EXTRA_ROUTE_ID, from.getStringExtra(EXTRA_ROUTE_ID));
         to.putExtra(EXTRA_IMAGE, from.getStringExtra(EXTRA_IMAGE));
+        to.putExtra(EXTRA_MODE, from.getStringExtra(EXTRA_MODE));
+        to.putExtra(EXTRA_CHECKLIST, from.getStringExtra(EXTRA_CHECKLIST));
     }
 
     static int piFlags() {
