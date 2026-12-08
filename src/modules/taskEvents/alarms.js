@@ -46,7 +46,11 @@ export function announceAlarm(event, run) {
       planned ? `It runs for ${planned} from the moment you tap Start.` : null,
       'It waits on the home screen until you start it — or skip it under Calendar → Events.'
     ].filter(Boolean).join('\n'),
-    summaryText: event ? scheduleLabel(event.schedule) : 'Task event'
+    summaryText: event ? scheduleLabel(event.schedule) : 'Task event',
+    // When the event is set to take over the screen, the announcement is a
+    // full-screen alarm (with its wallpaper) rather than a notification.
+    fullscreen: !!(event && event.fullscreen),
+    image: (event && event.image) || null
   };
 }
 
@@ -84,7 +88,7 @@ export function desiredAlarms(events, runs, now = new Date()) {
 
 /** Everything that, if it changed, means the queued notification is stale. */
 export function signature(a) {
-  return [a.at, a.title, a.body, a.largeBody, a.summaryText].join('\u0001');
+  return [a.at, a.title, a.body, a.largeBody, a.summaryText, a.image].join('\u0001');
 }
 
 /**

@@ -11,12 +11,33 @@
 // the answer the whole form is for — what the event is waiting on, or when it
 // will next be announced — read from the same place the list reads it from
 // (upcomingOf), so the two can never disagree.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActionSheet } from '../../components/ActionSheet.jsx';
+import { readAlarmImage } from '../../services/alarmImages.js';
 import {
   deviceZone, draftChanges, draftOf, draftProblem, reconcile, scheduleOfDraft, startsOnOf, upcomingOf
 } from './model.js';
 import { whenLabel } from './labels.js';
+
+// A picked gallery File → a downscaled JPEG data URL (keeps the saved file small).
+function downscale(file, max = 1280, quality = 0.82) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      try { resolve(c.toDataURL('image/jpeg', quality)); } catch (e) { reject(e); }
+    };
+    img.onerror = reject;
+    img.src = url;
+  });
+}
 
 const EVERY = [
   { id: 'month', one: 'Month', many: 'Months' },
@@ -80,6 +101,40 @@ export function EventEditor({
   const set = patch => setD(prev => ({ ...prev, ...patch }));
   const atRef = useRef(null);
 
+  // The full-screen alarm's wallpaper (device-local file): preview loaded here,
+  // a new pick / removal handed back on save for the store to resolve.
+  const [imageUrl, setImageUrl] = useState(null);
+  const [imageData, setImageData] = useState(null);
+  const [imageRemoved, setImageRemoved] = useState(false);
+  const [imgBusy, setImgBusy] = useState(false);
+  const fileRef = useRef(null);
+
+  useEffect(() => {
+    let alive = true;
+    if (event && event.image) {
+      readAlarmImage(event.image).then(u => { if (alive && u) setImageUrl(u); }).catch(() => {});
+    }
+    return () => { alive = false; };
+  }, [event]);
+
+  const imageChanged = !!imageData || (imageRemoved && !!(event && event.image));
+
+  async function onFile(e) {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    setImgBusy(true);
+    try {
+      const url = await downscale(file);
+      setImageData(url); setImageUrl(url); setImageRemoved(false);
+    } catch { /* ignore an unreadable image */ }
+    setImgBusy(false);
+  }
+  function removeImage() {
+    setImageData(null); setImageUrl(null); setImageRemoved(true);
+    set({ image: null });
+  }
+
   const recurring = d.kind === 'recurring';
   const here = deviceZone();
   const zoneElsewhere = recurring && !!d.tz && !!here && d.tz !== here;
@@ -117,7 +172,8 @@ export function EventEditor({
     // old): a one-off set for this very minute must not slip into the past
     // between the check and the save.
     if (draftProblem(final, new Date(), base)) return;
-    if (!event || changed) onSave(changes); else onCancel();
+    const patch = imageChanged ? { ...changes, imageData, imageRemoved } : changes;
+    if (!event || changed || imageChanged) onSave(patch); else onCancel();
   }
 
   return (
@@ -203,6 +259,29 @@ export function EventEditor({
               options={[{ id: 'hours', label: 'Hours' }, { id: 'days', label: 'Days' }]} />
           </div>
         </div>
+
+        <label className="check-row">
+          <input type="checkbox" checked={!!d.fullscreen} onChange={e => set({ fullscreen: e.target.checked })} />
+          <span>
+            Full-screen alarm{' '}
+            <em className="hint-inline">when it can be started — swipe to answer</em>
+          </span>
+        </label>
+        {d.fullscreen && (
+          <div className="card alarm-bg-card">
+            {imageUrl
+              ? <div className="alarm-bg-preview" style={{ backgroundImage: `url(${imageUrl})` }} />
+              : <div className="alarm-bg-preview empty">No image — the alarm uses the dark Cadence look.</div>}
+            <div className="row-btns">
+              <button type="button" className="btn ghost" disabled={imgBusy} onClick={() => fileRef.current?.click()}>
+                {imgBusy ? 'Loading…' : (imageUrl ? 'Change image' : 'Choose from gallery')}
+              </button>
+              {imageUrl && <button type="button" className="btn ghost danger" onClick={removeImage}>Remove</button>}
+            </div>
+            <p className="hint">Behind this alarm, frosted like glass. The planned-end nudge stays a quiet notification. On this phone.</p>
+            <input ref={fileRef} type="file" accept="image/*" onChange={onFile} style={{ display: 'none' }} />
+          </div>
+        )}
 
         <p id="tev-answer" className={'tev-next' + (problem && tried ? ' warn' : '')} aria-live="polite">
           {problem && tried ? PROBLEMS[problem] : answer || PROBLEMS[problem] || 'Fill it in to see when it comes round.'}

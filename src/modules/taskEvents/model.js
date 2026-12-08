@@ -437,7 +437,7 @@ function mergeLoose(mine, theirs, settled) {
 // (`fieldAt`), and a merge settles them one by one: renaming on the phone while
 // moving the schedule on the laptop keeps both, rather than one device's edit
 // silently erasing the other's — the planner's completions pattern, per field.
-export const EVENT_FIELDS = ['title', 'schedule', 'defaultDuration'];
+export const EVENT_FIELDS = ['title', 'schedule', 'defaultDuration', 'fullscreen', 'image'];
 
 // The parts of a definition a merge settles by rule; every other field — the
 // edited ones and anything a later version adds — is settled per field.
@@ -450,6 +450,12 @@ export function newEvent(partial = {}, now = new Date()) {
     title: '',
     defaultDuration: { value: 1, unit: 'hours' },
     schedule: { kind: 'recurring', every: 'week', n: 1, anchor: 'start', time: '09:00' },
+    // When the run is announced (ready to start), deliver it as a full-screen
+    // alarm rather than a quiet notification, optionally with a wallpaper. The
+    // END nudge stays a plain notification regardless. Device-local file; only
+    // the name syncs.
+    fullscreen: false,
+    image: null,
     createdAt: at,
     updatedAt: at,
     updatedBy: null,
@@ -1262,7 +1268,9 @@ export function draftOf(event, now = new Date()) {
     startsOn: recurring && parseKey(recurring.startsOn) ? recurring.startsOn : '',
     tz: (recurring && recurring.tz) || null,
     value: String(d.value),
-    unit: d.unit
+    unit: d.unit,
+    fullscreen: !!(event && event.fullscreen),
+    image: (event && event.image) || null
   };
 }
 
@@ -1319,7 +1327,9 @@ export function eventPatchOf(draft) {
   return {
     title: String(draft.title).trim(),
     schedule: scheduleOfDraft(draft),
-    defaultDuration: normalizeDuration(durationOfDraft(draft))
+    defaultDuration: normalizeDuration(durationOfDraft(draft)),
+    fullscreen: !!draft.fullscreen,
+    image: draft.image || null
   };
 }
 

@@ -463,7 +463,7 @@ const TWO_H = { value: 2, unit: 'hours' };
   // Thursday 1 Oct, 09:00: the default "Mondays at 09:00" first falls on Monday 5 Oct.
   check('newEvent: the default schedule starts on its first occurrence', ev.schedule.startsOn, '2026-10-05');
   ok('newEvent: a recurring schedule carries a zone', typeof ev.schedule.tz === 'string' && ev.schedule.tz.length > 0);
-  check('newEvent: every field stamped', ev.fieldAt, { title: t0, schedule: t0, defaultDuration: t0 });
+  check('newEvent: every field stamped', ev.fieldAt, { title: t0, schedule: t0, defaultDuration: t0, fullscreen: t0, image: t0 });
 
   const same0 = updateEvent(ev, { title: 'Bookkeeping', schedule: { ...ev.schedule } }, L(2026, 10, 2));
   ok('updateEvent: an unchanged save returns the event itself', same0 === ev);
@@ -1045,7 +1045,7 @@ var TWO_H_R = { value: 2, unit: 'hours' };
 
   // Only what changed is saved — a field the other device edited meanwhile
   // must not be stamped over by a save that never touched it.
-  check('changes: a new event saves everything', Object.keys(draftChanges(null, d)).sort(), ['defaultDuration', 'schedule', 'title']);
+  check('changes: a new event saves everything', Object.keys(draftChanges(null, d)).sort(), ['defaultDuration', 'fullscreen', 'image', 'schedule', 'title']);
   check('changes: an untouched edit saves nothing', draftChanges(d, { ...d }), {});
   check('changes: a rename saves only the title', draftChanges(d, { ...d, title: 'Ledger' }), { title: 'Ledger' });
   check('changes: a new duration only the duration', Object.keys(draftChanges(d, { ...d, value: '5' })), ['defaultDuration']);
