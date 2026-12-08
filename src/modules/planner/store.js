@@ -2,6 +2,8 @@
 // the scheduling side-effects, so the view components stay presentational.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { makeId } from '../../services/scheduler.js';
+import { fullScreenAlarm } from '../../services/alarmBridge.js';
+import { deleteAlarmImage, saveAlarmImage } from '../../services/alarmImages.js';
 import {
   addDays, applyCarryOver, convertPlan, dateKey, isDone, liveItems, newItem,
   normalizeItems, plannedAlarms, successorOf, todayKey, toggleDone, tombstone, touch
@@ -79,8 +81,12 @@ export function usePlanner(ctx) {
   // ahead we've covered (`remindThrough`); the window is topped up on app open.
   const syncReminder = useCallback(async (item) => {
     const previous = item.reminderIds || (item.reminderId != null ? [item.reminderId] : []);
+    // An id could have been a notification OR a full-screen alarm (the task may
+    // have flipped between the two). Cancel it both ways — each is a no-op if
+    // the id isn't that kind — so nothing is left ringing.
     for (const id of previous) {
       try { await ctx.scheduler.cancel(id); } catch { /* already gone */ }
+      try { await fullScreenAlarm.cancel(id); } catch { /* already gone */ }
     }
     const cleared = { ...item, reminderId: null, reminderIds: [], remindThrough: null };
 
@@ -93,18 +99,34 @@ export function usePlanner(ctx) {
       : await ctx.scheduler.requestPermission();
     if (!granted) return cleared;
 
+    const fullscreen = !!item.fullscreen;
+    const fs = fullscreen ? ((await ctx.storage.get('fsalarm.settings', {})) || {}) : null;
     const ids = [];
     let through = null;
     for (const alarm of alarms) {
       const id = makeId('planner');
       try {
-        await ctx.scheduler.schedule({
-          id,
-          title: item.title || 'Task',
-          body: repeating ? 'Cadence · every day' : 'Scheduled in Cadence',
-          at: alarm.at,
-          extra: { module: 'planner', itemId: item.id }
-        });
+        if (fullscreen) {
+          await fullScreenAlarm.schedule({
+            id,
+            at: alarm.at,
+            title: item.title || 'Task',
+            body: repeating ? 'Cadence · every day' : 'Scheduled in Cadence',
+            sound: fs.sound !== false,
+            vibrate: fs.vibrate !== false,
+            image: item.image || '',
+            module: 'planner',
+            routeId: item.id
+          });
+        } else {
+          await ctx.scheduler.schedule({
+            id,
+            title: item.title || 'Task',
+            body: repeating ? 'Cadence · every day' : 'Scheduled in Cadence',
+            at: alarm.at,
+            extra: { module: 'planner', itemId: item.id }
+          });
+        }
         ids.push(id);
         through = alarm.key;
       } catch (e) {
@@ -117,20 +139,43 @@ export function usePlanner(ctx) {
     return { ...cleared, reminderIds: ids, remindThrough: through };
   }, [ctx]);
 
+  // Resolve the full-screen alarm's wallpaper (a device-local file) from the
+  // editor's payload — imageData (a new JPEG data URL) or imageRemoved — into a
+  // filename on the patch, deleting the old file on replace/remove. Strips the
+  // transient fields so they are never persisted.
+  const resolveImage = useCallback(async (id, patch, prevImage = null) => {
+    if (!patch || (!patch.imageData && !patch.imageRemoved)) return patch;
+    const p = { ...patch };
+    if (p.imageData) {
+      const name = await saveAlarmImage(id, p.imageData);
+      if (prevImage && prevImage !== name) await deleteAlarmImage(prevImage);
+      p.image = name || null;
+    } else if (p.imageRemoved) {
+      if (prevImage) await deleteAlarmImage(prevImage);
+      p.image = null;
+    }
+    delete p.imageData;
+    delete p.imageRemoved;
+    return p;
+  }, []);
+
   const add = useCallback(async (partial) => {
-    const created = touch(await syncReminder(newItem(partial)), deviceIdSync());
+    const base = newItem(partial);
+    const resolved = await resolveImage(base.id, base, null);
+    const created = touch(await syncReminder(resolved), deviceIdSync());
     await persist([...raw, created]);
     return created;
-  }, [raw, persist, syncReminder]);
+  }, [raw, persist, syncReminder, resolveImage]);
 
   const update = useCallback(async (id, patch) => {
     const idx = raw.findIndex(i => i.id === id);
     if (idx < 0) return;
-    const merged = touch(await syncReminder({ ...raw[idx], ...patch }), deviceIdSync());
+    const resolved = await resolveImage(id, patch, raw[idx].image);
+    const merged = touch(await syncReminder({ ...raw[idx], ...resolved }), deviceIdSync());
     const next = [...raw];
     next[idx] = merged;
     await persist(next);
-  }, [raw, persist, syncReminder]);
+  }, [raw, persist, syncReminder, resolveImage]);
 
   // Deleting writes a tombstone rather than dropping the row: once two devices
   // sync, a removed row would simply be copied back from the other side.
@@ -138,7 +183,11 @@ export function usePlanner(ctx) {
     const it = raw.find(i => i.id === id);
     if (!it) return;
     const ids = it.reminderIds || (it.reminderId != null ? [it.reminderId] : []);
-    for (const rid of ids) { try { await ctx.scheduler.cancel(rid); } catch { /* noop */ } }
+    for (const rid of ids) {
+      try { await ctx.scheduler.cancel(rid); } catch { /* noop */ }
+      try { await fullScreenAlarm.cancel(rid); } catch { /* noop */ }
+    }
+    if (it.image) { try { await deleteAlarmImage(it.image); } catch { /* already gone */ } }
     const dead = tombstone({ ...it, reminderIds: [], reminderId: null }, deviceIdSync());
     await persist(raw.map(i => (i.id === id ? dead : i)));
   }, [ctx, raw, persist]);
