@@ -8,6 +8,7 @@ import { Dashboard } from './components/Dashboard.jsx';
 import { Settings } from './components/Settings.jsx';
 import { syncNow } from './services/sync.js';
 import { drainWidgetOps, updateWidget } from './services/widget.js';
+import { reconcileDayReview } from './services/dayReview.js';
 import { Icon } from './components/Icons.jsx';
 
 // Storage keys left behind by modules that no longer exist. Habits was removed
@@ -115,6 +116,10 @@ export default function App() {
       if (!m.reconcile) continue;
       try { if (await m.reconcile(hookCtx)) moved = true; } catch { /* a module must not break the app */ }
     }
+    // The day-review alarm isn't a module of its own — it reads the planner and
+    // the settings and keeps its one native alarm fresh. Same cadence; never a
+    // "moved" (device-local bookkeeping, nothing a view or sync shows).
+    try { await reconcileDayReview(hookCtx); } catch { /* must not break the app */ }
     if (moved) { setDataVersion(v => v + 1); refresh(); }
     return moved;
   }, [hookCtx, refresh]);

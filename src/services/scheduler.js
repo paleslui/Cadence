@@ -37,7 +37,7 @@ export const scheduler = {
     try { await LocalNotifications.changeExactNotificationSetting(); } catch { /* not available */ }
   },
 
-  // trigger: { id:number, title, body, at:Date|number|string, extra?, largeBody?, summaryText? }
+  // trigger: { id:number, title, body, at:Date|number|string, extra?, largeBody?, summaryText?, channelId? }
   async schedule(trigger) {
     const at = trigger.at instanceof Date ? trigger.at : new Date(trigger.at);
     if (!Number.isSafeInteger(trigger.id) || trigger.id > INT_MAX || trigger.id < 1) {
@@ -56,6 +56,9 @@ export const scheduler = {
         // given — a trigger without them reaches the plugin exactly as before.
         ...(trigger.largeBody ? { largeBody: trigger.largeBody } : {}),
         ...(trigger.summaryText ? { summaryText: trigger.summaryText } : {}),
+        // Android only: route this notification to a specific channel (the end
+        // nudge has its own, so its sound/vibration are the user's to set).
+        ...(trigger.channelId ? { channelId: trigger.channelId } : {}),
         schedule: { at, allowWhileIdle: true },
         extra: trigger.extra || {}
       }]

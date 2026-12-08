@@ -23,7 +23,14 @@
 // alarm is this device's business, and the other device sets its own from the
 // same synced entries — which is also how an edit made there reaches the alarm
 // here, on the next pass after the sync that brings it.
-import { addDaysKey, dayKeyOf, isLive, reminderAt, reminderLabel, timeLabel, toMs } from './entries.js';
+import {
+  addDaysKey, dayKeyOf, endReminderAt, fullscreenAt, isFullscreen, isLive,
+  reminderAt, reminderLabel, timeLabel, toMs
+} from './entries.js';
+
+// The dedicated channel the end nudge rides on, so its sound and vibration are
+// the user's to retune in Android settings — separate from everything else.
+export const END_CHANNEL = 'cadence_ending';
 
 const iso = ms => new Date(ms).toISOString();
 
@@ -72,25 +79,92 @@ export function reminderAlarm(entry, at = reminderAt(entry)) {
   };
 }
 
-/** Every reminder that should be queued at `now`: still ahead, inside the window, soonest first. */
-export function desiredEntryAlarms(entries, now = new Date()) {
+/**
+ * The end nudge for an entry with one — a plain notification at its end time,
+ * meant only to say the end is near (so something new can begin). Never a
+ * full-screen takeover: it rides the END_CHANNEL so its own sound/vibration
+ * are the user's to set.
+ */
+export function endEntryAlarm(entry, at = endReminderAt(entry)) {
+  const title = entry.title || 'Calendar entry';
+  const where = [timeLabel(entry), entry.location].filter(Boolean).join(' · ');
+  return {
+    key: `${entry.id}#end@${iso(at)}`,
+    entryId: entry.id,
+    kind: 'end',
+    at: iso(at),
+    title,
+    body: `${title} · ending (${entry.endTime})`,
+    largeBody: [`${title} is reaching its end time, ${entry.endTime}.`, where, firstLines(entry.note)]
+      .filter(Boolean).join('\n'),
+    summaryText: 'Calendar · ending soon'
+  };
+}
+
+/**
+ * The start reminder as a FULL-SCREEN alarm (the native engine), for an entry
+ * whose reminder is set to take over the screen. Carries its wallpaper name.
+ */
+export function fullscreenEntryAlarm(entry, at = fullscreenAt(entry)) {
+  const title = entry.title || 'Calendar entry';
+  const lead = Number.isInteger(entry.reminderMinutes) && entry.reminderMinutes > 0;
+  return {
+    key: `${entry.id}@${iso(at)}`,
+    entryId: entry.id,
+    kind: 'fullscreen',
+    at: iso(at),
+    title,
+    body: lead ? `${title} ${fromThen(entry, at)}` : `${title} · starts now`,
+    image: entry.image || null
+  };
+}
+
+/**
+ * The NOTIFICATIONS an entry wants queued at `now`: the start reminder for one
+ * that is NOT full-screen, plus the end nudge for one that has it on. Soonest
+ * first, capped. (Full-screen entries' start takeover is desiredEntryFullscreen.)
+ */
+export function desiredEntryNotifications(entries, now = new Date()) {
   const n = toMs(now);
   const until = n + HORIZON_DAYS * 86400000;
   const out = [];
   for (const e of entries || []) {
     if (!isLive(e)) continue;
-    const at = reminderAt(e);
-    if (at == null || !(at > n) || at > until) continue;
-    out.push(reminderAlarm(e, at));
+    if (!isFullscreen(e)) {
+      const at = reminderAt(e);
+      if (at != null && at > n && at <= until) out.push(reminderAlarm(e, at));
+    }
+    const end = endReminderAt(e);
+    if (end != null && end > n && end <= until) out.push(endEntryAlarm(e, end));
   }
   return out
     .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
     .slice(0, MAX_QUEUED);
 }
 
-/** Everything that, if it changed, means the queued notification is stale. */
+/** The full-screen start takeovers an entry wants queued: still ahead, in-window. */
+export function desiredEntryFullscreen(entries, now = new Date()) {
+  const n = toMs(now);
+  const until = n + HORIZON_DAYS * 86400000;
+  const out = [];
+  for (const e of entries || []) {
+    if (!isLive(e) || !isFullscreen(e)) continue;
+    const at = fullscreenAt(e);
+    if (at != null && at > n && at <= until) out.push(fullscreenEntryAlarm(e, at));
+  }
+  return out
+    .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+    .slice(0, MAX_QUEUED);
+}
+
+// Back-compat: the notifications pass used to be the only one. Kept so older
+// callers (and the test suite) still resolve; for a set of entries with no
+// full-screen ones it is exactly desiredEntryNotifications.
+export const desiredEntryAlarms = desiredEntryNotifications;
+
+/** Everything that, if it changed, means the queued alarm is stale. */
 export function signature(a) {
-  return [a.at, a.title, a.body, a.largeBody, a.summaryText].join('\u0001');
+  return [a.at, a.title, a.body, a.largeBody, a.summaryText, a.image].join('\u0001');
 }
 
 /**

@@ -344,7 +344,7 @@ export function CalendarView({
           busy={busy}
           refusal={refusal}
           onCancel={() => closeEditor(back)}
-          onSave={changes => write(() => entryActions.save(entry ? entry.id : null, changes), res => {
+          onSave={(changes, image) => write(() => entryActions.save(entry ? entry.id : null, changes, image), res => {
             // a moved entry takes the calendar with it, so it is seen where it went
             const saved = res && res.result;
             if (saved && saved.date && saved.date !== selected) choose(saved.date);

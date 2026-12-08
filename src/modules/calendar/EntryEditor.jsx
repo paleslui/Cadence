@@ -13,13 +13,35 @@
 // way. The header says what KIND of record this is, so a calendar entry is
 // never mistaken for a planner task (the calendar edits those too, in the
 // planner's own form — PlannerItemEdit).
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActionSheet } from '../../components/ActionSheet.jsx';
+import { readAlarmImage } from '../../services/alarmImages.js';
 import { dayLabel } from '../planner/model.js';
 import {
   REMINDERS, dayKeyOf, draftOfEntry, entryDraftChanges, entryDraftProblem, entryPatchOf, isPastDay, isTimed,
   reminderAt, reminderLabel, timeLabel
 } from './entries.js';
+
+// A picked gallery File → a downscaled JPEG data URL (keeps the saved file
+// small). The same preparation the alarms module uses for its wallpapers.
+function downscale(file, max = 1280, quality = 0.82) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      try { resolve(c.toDataURL('image/jpeg', quality)); } catch (e) { reject(e); }
+    };
+    img.onerror = reject;
+    img.src = url;
+  });
+}
 
 const PROBLEMS = {
   title: 'Give it a name.',
@@ -82,6 +104,39 @@ export function EntryEditor({
   const [confirm, setConfirm] = useState(false);
   const set = patch => setD(prev => ({ ...prev, ...patch }));
 
+  // The full-screen alarm's wallpaper: a device-local file, loaded here for a
+  // preview and handed back on save as a payload the store resolves to a name.
+  const [imageUrl, setImageUrl] = useState(null);     // preview (data URL)
+  const [imageData, setImageData] = useState(null);   // a freshly picked JPEG, if any
+  const [imageName] = useState(entry && entry.image ? entry.image : null); // the existing file
+  const [removed, setRemoved] = useState(false);
+  const [imgBusy, setImgBusy] = useState(false);
+  const fileRef = useRef(null);
+
+  useEffect(() => {
+    let alive = true;
+    if (imageName) readAlarmImage(imageName).then(u => { if (alive && u) setImageUrl(u); }).catch(() => {});
+    return () => { alive = false; };
+  }, [imageName]);
+
+  const imageChanged = !!imageData || (removed && !!imageName);
+
+  async function onFile(e) {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    setImgBusy(true);
+    try {
+      const url = await downscale(file);
+      setImageData(url); setImageUrl(url); setRemoved(false);
+    } catch { /* ignore an unreadable image */ }
+    setImgBusy(false);
+  }
+  function removeImage() {
+    setImageData(null); setImageUrl(null); setRemoved(true);
+    set({ image: null });
+  }
+
   const problem = entryDraftProblem(d);
   const changes = entryDraftChanges(base, d);
   const changed = Object.keys(changes).length > 0;
@@ -97,7 +152,8 @@ export function EntryEditor({
     if (busy) return;
     setTried(true);
     if (problem) return;
-    if (!entry || changed) onSave(changes); else onCancel();
+    const image = { changed: imageChanged, data: imageData, name: imageName, removed };
+    if (!entry || changed || imageChanged) onSave(changes, image); else onCancel();
   }
 
   const title = entry ? 'Calendar entry' : 'New calendar entry';
@@ -174,6 +230,49 @@ export function EntryEditor({
               ))}
             </select>
           </label>
+        )}
+
+        {timed && (
+          <>
+            <label className="check-row">
+              <input type="checkbox" checked={!!d.fullscreen} onChange={e => set({ fullscreen: e.target.checked })} />
+              <span>
+                Full-screen alarm{' '}
+                <em className="hint-inline">takes over the screen — swipe to answer</em>
+              </span>
+            </label>
+            {d.fullscreen && (
+              <>
+                <p className="hint" style={{ marginTop: -4 }}>
+                  {d.reminder === '' || d.reminder == null
+                    ? 'Fires at the start, instead of a quiet notification. On this phone only.'
+                    : 'Fires at the reminder time, instead of a quiet notification. On this phone only.'}
+                </p>
+                <div className="card alarm-bg-card">
+                  {imageUrl
+                    ? <div className="alarm-bg-preview" style={{ backgroundImage: `url(${imageUrl})` }} />
+                    : <div className="alarm-bg-preview empty">No image — the alarm uses the dark Cadence look.</div>}
+                  <div className="row-btns">
+                    <button type="button" className="btn ghost" disabled={imgBusy} onClick={() => fileRef.current?.click()}>
+                      {imgBusy ? 'Loading…' : (imageUrl ? 'Change image' : 'Choose from gallery')}
+                    </button>
+                    {imageUrl && <button type="button" className="btn ghost danger" onClick={removeImage}>Remove</button>}
+                  </div>
+                  <p className="hint">A background for this alarm, frosted like glass. Stays on this phone.</p>
+                  <input ref={fileRef} type="file" accept="image/*" onChange={onFile} style={{ display: 'none' }} />
+                </div>
+              </>
+            )}
+            {d.endTime && (
+              <label className="check-row">
+                <input type="checkbox" checked={!!d.endRemind} onChange={e => set({ endRemind: e.target.checked })} />
+                <span>
+                  Remind at end{' '}
+                  <em className="hint-inline">a quiet notification when {d.endTime} arrives</em>
+                </span>
+              </label>
+            )}
+          </>
         )}
 
         <p id="cal-answer" className={'tev-next cal-next' + (shown || refusal ? ' warn' : '')} aria-live="polite">

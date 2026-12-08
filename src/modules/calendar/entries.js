@@ -128,7 +128,18 @@ export const UNITS = Object.freeze({
   when: ['kind', 'allDay', 'time', 'endTime'],
   location: ['location'],
   note: ['note'],
-  reminder: ['reminderMinutes']
+  // `fullscreen` travels with the reminder: whether to be reminded, and how.
+  // When on, the start reminder is a full-screen alarm (the native engine)
+  // rather than a quiet notification.
+  reminder: ['reminderMinutes', 'fullscreen'],
+  // A second, optional nudge at the end time — always a plain notification,
+  // never full-screen. Its own unit so moving the event and turning the end
+  // nudge on from two devices both survive.
+  endReminder: ['endRemind'],
+  // The full-screen alarm's own wallpaper: a filename in the app's data dir.
+  // Only the NAME syncs; the file itself is written per-device (and only the
+  // phone ever has it), so the reference is harmless on the Mac.
+  image: ['image']
 });
 const UNIT_OF = Object.fromEntries(Object.entries(UNITS).flatMap(([u, fs]) => fs.map(f => [f, u])));
 export const ENTRY_FIELDS = Object.keys(UNIT_OF);
@@ -185,6 +196,9 @@ function cleanValue(field, v) {
     case 'reminderMinutes':
       if (v == null || v === '') return null;
       return typeof v === 'string' && /^\s*\d+\s*$/.test(v) ? Number(v) : v;
+    case 'fullscreen':
+    case 'endRemind': return !!v;
+    case 'image': return v == null || v === '' ? null : String(v);
     default: return v;
   }
 }
@@ -220,7 +234,17 @@ function applyPatch(entry, patch) {
     if (!given('endTime')) next.endTime = null;
   }
   if (next.time == null && !given('endTime')) next.endTime = null;
-  if (UNITS.when.some(given) && !isTimed(next) && !given('reminderMinutes')) next.reminderMinutes = null;
+  // An edit of WHEN that leaves the entry without a time of day drops all three
+  // reminder decisions and the wallpaper with it — none of them mean anything
+  // on a note or an all-day event.
+  if (UNITS.when.some(given) && !isTimed(next)) {
+    if (!given('reminderMinutes')) next.reminderMinutes = null;
+    if (!given('fullscreen')) next.fullscreen = false;
+    if (!given('endRemind')) next.endRemind = false;
+    if (!given('image')) next.image = null;
+  }
+  // The end nudge needs an end time: drop it whenever there is none to nudge at.
+  if (!isTime(next.endTime) && !given('endRemind')) next.endRemind = false;
   return next;
 }
 
@@ -270,6 +294,9 @@ export function newEntry(partial = {}, now = new Date(), by = null) {
     location: '',
     note: '',
     reminderMinutes: null,
+    fullscreen: false,
+    endRemind: false,
+    image: null,
     createdAt: at,
     updatedAt: at,
     updatedBy: by || null,
@@ -480,6 +507,31 @@ export function reminderAt(e) {
   return Number.isNaN(s) ? null : s - m * 60000;
 }
 
+/** Is the start reminder delivered as a full-screen alarm (vs a notification)? */
+export function isFullscreen(e) {
+  return !!e && isTimed(e) && !!e.fullscreen;
+}
+
+/**
+ * When a live, timed, full-screen entry's take-over alarm is due (ms) — the
+ * same moment as its reminder, but if no lead was chosen it fires at the start
+ * (a full-screen alarm with no time would be pointless). Null when it isn't a
+ * full-screen entry.
+ */
+export function fullscreenAt(e) {
+  if (!isLive(e) || !isTimed(e) || !e.fullscreen) return null;
+  const m = Number.isInteger(e.reminderMinutes) && e.reminderMinutes >= 0 ? e.reminderMinutes : 0;
+  const s = startAt(e);
+  return Number.isNaN(s) ? null : s - m * 60000;
+}
+
+/** When the optional end nudge is due (ms) — the entry's end time — or null. */
+export function endReminderAt(e) {
+  if (!isLive(e) || !isTimed(e) || !e.endRemind || !isTime(e.endTime)) return null;
+  const t = endAt(e);
+  return Number.isNaN(t) ? null : t;
+}
+
 // --- labels ------------------------------------------------------------------------
 //
 // Fixed-format and locale-free, so a notification's text (written once, when
@@ -528,7 +580,10 @@ export function draftOfEntry(entry, { date = null, kind = 'event', now = new Dat
       endTime: timed && isTime(entry.endTime) ? entry.endTime : '',
       location: entry.location || '',
       note: entry.note || '',
-      reminder: timed && Number.isInteger(entry.reminderMinutes) ? String(entry.reminderMinutes) : ''
+      reminder: timed && Number.isInteger(entry.reminderMinutes) ? String(entry.reminderMinutes) : '',
+      fullscreen: timed && !!entry.fullscreen,
+      endRemind: timed && isTime(entry.endTime) && !!entry.endRemind,
+      image: (timed && entry.image) || null
     };
   }
   const n = new Date(toMs(now));
@@ -544,7 +599,10 @@ export function draftOfEntry(entry, { date = null, kind = 'event', now = new Dat
     endTime: '',
     location: '',
     note: '',
-    reminder: ''
+    reminder: '',
+    fullscreen: false,
+    endRemind: false,
+    image: null
   };
 }
 
@@ -566,7 +624,10 @@ export function entryPatchOf(draft) {
     note: String(draft.note || '').trim() ? String(draft.note) : '',
     reminderMinutes: timed && time != null && draft.reminder !== '' && draft.reminder != null
       ? Number(draft.reminder)
-      : null
+      : null,
+    fullscreen: timed && time != null ? !!draft.fullscreen : false,
+    endRemind: timed && time != null && normTime(draft.endTime) != null ? !!draft.endRemind : false,
+    image: timed && time != null ? (draft.image || null) : null
   };
 }
 

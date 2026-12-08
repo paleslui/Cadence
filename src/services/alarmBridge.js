@@ -17,7 +17,10 @@ const isAndroid = () => Capacitor.getPlatform() === 'android';
 export const fullScreenAlarm = {
   isNative: isAndroid,
 
-  // trigger: { id:number, at:Date|number|string, title, body, sound?, vibrate?, module?, routeId? }
+  // trigger: { id:number, at:Date|number|string, title, body, sound?, vibrate?,
+  //            module?, routeId?, image?, mode?, checklist? }
+  // mode 'review' turns the screen into the day's checklist (checklist is a JSON
+  // string [{t,d}] of title+done); the default mode is the ordinary alarm.
   async schedule(trigger) {
     if (!isAndroid()) return;
     const at = trigger.at instanceof Date ? trigger.at.getTime()
@@ -32,7 +35,9 @@ export const fullScreenAlarm = {
       vibrate: trigger.vibrate !== false,
       module: trigger.module || '',
       routeId: trigger.routeId || '',
-      image: trigger.image || ''
+      image: trigger.image || '',
+      mode: trigger.mode || '',
+      checklist: trigger.checklist || ''
     });
   },
 
