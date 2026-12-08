@@ -24,6 +24,8 @@
 // always safe — and it puts a clobbered Start back on the very next pass,
 // which runSync makes right after every sync.
 import { makeId } from '../../services/scheduler.js';
+import { fullScreenAlarm } from '../../services/alarmBridge.js';
+import { deleteAlarmImage, saveAlarmImage } from '../../services/alarmImages.js';
 import { deviceIdSync } from '../../services/device.js';
 import { purgeTombstones } from '../../services/merge.js';
 import {
@@ -32,9 +34,14 @@ import {
 } from './model.js';
 import { checkBook, desiredAlarms, planAlarms, signature } from './alarms.js';
 
-export const ITEMS = 'taskEvents.items';     // definitions — synced
-export const RUNS = 'taskEvents.runs';       // runs — synced
-export const ALARMS = 'taskEvents.alarms';   // this device's alarm book — never synced
+export const ITEMS = 'taskEvents.items';       // definitions — synced
+export const RUNS = 'taskEvents.runs';         // runs — synced
+export const ALARMS = 'taskEvents.alarms';     // this device's notification book — never synced
+export const ALARMS_FS = 'taskEvents.fsAlarms'; // this device's full-screen-alarm book — never synced
+
+// The "ending soon" channel the end nudge rides on (created natively in
+// MainActivity with its own sound + vibration).
+const END_CHANNEL = 'cadence_ending';
 
 // The module whose name an alarm carries in `extra.module`. Task events live
 // inside the Calendar, so their alarms are the calendar's on the home spine.
@@ -113,18 +120,28 @@ function fold(loaded, mine, merge) {
 // system dialog at you. Without it nothing is scheduled and nothing recorded,
 // so the next pass simply tries again.
 async function syncAlarms(ctx, events, runs, now, ask) {
+  // "Has it fired yet?" is a question for the real clock, not for the moment
+  // this pass was asked to run as: a pass held up while the alarm went off
+  // must not take a delivered notification for a lost one and send it again.
+  const real = Math.max(toMs(now), Date.now());
+  const desired = desiredAlarms(events, runs, now);
+  // The announcement takes over the screen only when its event asks to; the
+  // end nudge is always a plain notification (on its own channel).
+  const fsDesired = desired.filter(a => a.kind === 'announce' && a.fullscreen);
+  const notifDesired = desired.filter(a => !(a.kind === 'announce' && a.fullscreen));
+  await syncNotifications(ctx, notifDesired, real, ask);
+  await syncFullscreen(ctx, fsDesired, real);
+}
+
+async function syncNotifications(ctx, desired, real, ask) {
   const stored = (await ctx.storage.get(ALARMS, {})) || {};
+  if (!desired.length && !Object.keys(stored).length) return;
   // The book against what the OS actually holds (see checkBook): a restore,
   // a reinstall or switching exact alarms off can empty the queue under it.
   let pending = null;
   try { pending = await ctx.scheduler.pending(); } catch { pending = null; }
-  // "Has it fired yet?" is a question for the real clock, not for the moment
-  // this pass was asked to run as: a pass held up while the alarm went off
-  // must not take a delivered notification for a lost one and send it again.
-  // The second of slack covers an alarm going off between the two reads.
-  const real = Math.max(toMs(now), Date.now());
   const checked = checkBook(stored, pending, real + 1000);
-  const plan = planAlarms(checked.book, desiredAlarms(events, runs, now), real);
+  const plan = planAlarms(checked.book, desired, real);
   for (const c of [...checked.cancel, ...plan.cancel]) {
     if (c.id == null) continue;
     try { await ctx.scheduler.cancel(c.id); } catch { /* already gone */ }
@@ -147,6 +164,7 @@ async function syncAlarms(ctx, events, runs, now, ask) {
             at: new Date(toMs(a.at)),
             largeBody: a.largeBody,
             summaryText: a.summaryText,
+            ...(a.kind === 'end' ? { channelId: END_CHANNEL } : {}),
             extra: { module: HOST, taskEvent: a.kind, runId: a.runId }
           });
           book[a.key] = { id, kind: a.kind, at: a.at, sig: signature(a) };
@@ -158,6 +176,43 @@ async function syncAlarms(ctx, events, runs, now, ask) {
     }
   }
   if (!sameJson(book, stored)) await ctx.storage.set(ALARMS, book);
+}
+
+// Full-screen announcements, through the native engine. A book of its own; no
+// OS pending-query to check against (native alarms aren't visible to
+// LocalNotifications), so planAlarms is driven by the book alone.
+async function syncFullscreen(ctx, desired, real) {
+  const stored = (await ctx.storage.get(ALARMS_FS, {})) || {};
+  if (!desired.length && !Object.keys(stored).length) return;
+  const plan = planAlarms(stored, desired, real);
+  for (const c of plan.cancel) {
+    if (c.id == null) continue;
+    try { await fullScreenAlarm.cancel(c.id); } catch { /* already gone */ }
+  }
+  const book = { ...plan.keep };
+  if (plan.schedule.length) {
+    const fs = (await ctx.storage.get('fsalarm.settings', {})) || {};
+    for (const a of plan.schedule) {
+      const id = makeId('taskEvents');
+      try {
+        await fullScreenAlarm.schedule({
+          id,
+          at: new Date(toMs(a.at)),
+          title: a.title,
+          body: a.body,
+          sound: fs.sound !== false,
+          vibrate: fs.vibrate !== false,
+          image: a.image || '',
+          module: HOST,
+          routeId: a.runId
+        });
+        book[a.key] = { id, kind: a.kind, at: a.at, sig: signature(a) };
+      } catch (e) {
+        console.error('Cadence: could not schedule a task event full-screen alarm', e);
+      }
+    }
+  }
+  if (!sameJson(book, stored)) await ctx.storage.set(ALARMS_FS, book);
 }
 
 /**
@@ -284,19 +339,43 @@ export function skipTaskRun(ctx, runId, now = new Date()) {
  * edited schedule, the replacement of the waiting one — is the reconcile that
  * every transact ends with; this only writes the definition.
  */
-export function saveTaskEvent(ctx, id, patch, now = new Date()) {
+export async function saveTaskEvent(ctx, id, patch, now = new Date()) {
+  // The full-screen announcement's wallpaper is a device-local FILE; only its
+  // name rides in the (synced) definition. Resolve the editor's payload
+  // (imageData / imageRemoved) into a filename before the write. Done outside
+  // the transaction because it is async; the transaction stays synchronous.
+  const p = { ...patch };
+  const eventId = id || ('tev_' + Math.random().toString(36).slice(2, 10));
+  if (p.imageData || p.imageRemoved) {
+    let prevImage = null;
+    if (id) {
+      const prev = (await loadTaskEvents(ctx)).events.find(e => e && e.id === id && !e.deleted);
+      prevImage = prev && prev.image ? prev.image : null;
+    }
+    if (p.imageRemoved) {
+      if (prevImage) await deleteAlarmImage(prevImage);
+      p.image = null;
+    } else {
+      const name = await saveAlarmImage(eventId, p.imageData);
+      if (prevImage && prevImage !== name) await deleteAlarmImage(prevImage);
+      p.image = name || null;
+    }
+    delete p.imageData;
+    delete p.imageRemoved;
+  }
+  if (!id) p.id = eventId;
   return transact(ctx, ({ events, now: at }) => {
     // A one-off being SET must lie ahead on this clock, not on the screen's:
     // one that passed in between would be saved and never announced.
-    const s = patch && patch.schedule;
+    const s = p && p.schedule;
     if (s && s.kind === 'once' && !(toMs(s.at) > toMs(at))) throw new Error('once-at');
     if (!id) {
-      const ev = newEvent({ ...patch, updatedBy: deviceIdSync() }, at);
+      const ev = newEvent({ ...p, updatedBy: deviceIdSync() }, at);
       return { events: [...events, ev], result: ev };
     }
     const i = events.findIndex(e => e && e.id === id && !e.deleted);
     if (i < 0) throw new Error('no-event');
-    const ev = updateEvent(events[i], patch, at, deviceIdSync());
+    const ev = updateEvent(events[i], p, at, deviceIdSync());
     return ev === events[i] ? { result: ev } : { events: replace(events, i, ev), result: ev };
   }, { now, ask: true });
 }
@@ -307,8 +386,13 @@ export function saveTaskEvent(ctx, id, patch, now = new Date()) {
  * Its waiting announcement goes with it (reconcile tombstones it, alarms
  * follow); runs that already happened stay, as history.
  */
-export function deleteTaskEvent(ctx, id, now = new Date()) {
-  return transact(ctx, ({ events, runs, now: at }) => {
+export async function deleteTaskEvent(ctx, id, now = new Date()) {
+  let imageName = null;
+  try {
+    const ev = (await loadTaskEvents(ctx)).events.find(e => e && e.id === id && !e.deleted);
+    imageName = ev && ev.image ? ev.image : null;
+  } catch { /* the tombstone is what counts */ }
+  const res = await transact(ctx, ({ events, runs, now: at }) => {
     const i = events.findIndex(e => e && e.id === id && !e.deleted);
     if (i < 0) throw new Error('no-event');
     if (runs.some(r => r && !r.deleted && r.eventId === id && statusOf(r, at) === 'running')) {
@@ -316,4 +400,7 @@ export function deleteTaskEvent(ctx, id, now = new Date()) {
     }
     return { events: replace(events, i, tombstoneEvent(events[i], at, deviceIdSync())), result: true };
   }, { now });
+  // Only when the delete actually went through (not refused for a running run).
+  if (res.ok && res.changed && imageName) { try { await deleteAlarmImage(imageName); } catch { /* gone */ } }
+  return res;
 }
