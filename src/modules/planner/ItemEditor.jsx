@@ -1,19 +1,71 @@
 // modules/planner/ItemEditor.jsx — one form for creating and editing.
 // Fixed dailies use a trimmed version of it: they have no area, priority or
 // date, since they simply happen every day.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { readAlarmImage } from '../../services/alarmImages.js';
 import { AREAS, PRIORITIES, canRemind, subsOf } from './model.js';
+
+// A picked gallery File → a downscaled JPEG data URL (keeps the saved file small).
+function downscale(file, max = 1280, quality = 0.82) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      try { resolve(c.toDataURL('image/jpeg', quality)); } catch (e) { reject(e); }
+    };
+    img.onerror = reject;
+    img.src = url;
+  });
+}
 
 export function ItemEditor({ initial, onSave, onCancel, onDelete }) {
   const [f, setF] = useState({
     title: '', kind: 'task', area: 'private', sub: null, priority: 'B', notes: '',
-    date: null, start: null, remind: false, repeat: 'none',
+    date: null, start: null, remind: false, fullscreen: false, image: null, repeat: 'none',
     ...initial
   });
   const set = (k, v) => setF(prev => ({ ...prev, [k]: v }));
   const subs = subsOf(f.area);
   const isFixed = f.kind === 'fixed';
   const remindable = canRemind(f);
+
+  // The full-screen alarm's wallpaper: preview loaded from the saved file; a new
+  // pick / a removal ride on the form as imageData / imageRemoved.
+  const [imageUrl, setImageUrl] = useState(null);
+  const [imgBusy, setImgBusy] = useState(false);
+  const fileRef = useRef(null);
+
+  useEffect(() => {
+    let alive = true;
+    if (initial && initial.image) {
+      readAlarmImage(initial.image).then(u => { if (alive && u) setImageUrl(u); }).catch(() => {});
+    }
+    return () => { alive = false; };
+  }, [initial]);
+
+  async function onFile(e) {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    setImgBusy(true);
+    try {
+      const url = await downscale(file);
+      setImageUrl(url);
+      setF(prev => ({ ...prev, imageData: url, imageRemoved: false }));
+    } catch { /* ignore an unreadable image */ }
+    setImgBusy(false);
+  }
+  function removeImage() {
+    setImageUrl(null);
+    setF(prev => ({ ...prev, imageData: null, imageRemoved: true }));
+  }
 
   return (
     <div className="editor">
@@ -127,6 +179,34 @@ export function ItemEditor({ initial, onSave, onCancel, onDelete }) {
       </label>
       {f.remind && remindable && (f.repeat !== 'none' || isFixed) && (
         <p className="hint">Alerts are scheduled a couple of weeks ahead and refill when you open the app.</p>
+      )}
+
+      {f.remind && remindable && (
+        <>
+          <label className="check-row">
+            <input type="checkbox" checked={!!f.fullscreen}
+              onChange={e => set('fullscreen', e.target.checked)} />
+            <span>
+              Full-screen alarm{' '}
+              <em className="hint-inline">takes over the screen — swipe to answer</em>
+            </span>
+          </label>
+          {f.fullscreen && (
+            <div className="card alarm-bg-card">
+              {imageUrl
+                ? <div className="alarm-bg-preview" style={{ backgroundImage: `url(${imageUrl})` }} />
+                : <div className="alarm-bg-preview empty">No image — the alarm uses the dark Cadence look.</div>}
+              <div className="row-btns">
+                <button type="button" className="btn ghost" disabled={imgBusy} onClick={() => fileRef.current?.click()}>
+                  {imgBusy ? 'Loading…' : (imageUrl ? 'Change image' : 'Choose from gallery')}
+                </button>
+                {imageUrl && <button type="button" className="btn ghost danger" onClick={removeImage}>Remove</button>}
+              </div>
+              <p className="hint">A background for this alarm, frosted like glass. Stays on this phone.</p>
+              <input ref={fileRef} type="file" accept="image/*" onChange={onFile} style={{ display: 'none' }} />
+            </div>
+          )}
+        </>
       )}
 
       <label className="field">

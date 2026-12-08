@@ -154,6 +154,8 @@ export function newItem(partial = {}) {
     date: null,          // 'YYYY-MM-DD' — presence makes it a calendar entry
     start: null,         // 'HH:MM'
     remind: false,
+    fullscreen: false,   // deliver the reminder as a full-screen alarm (phone only)
+    image: null,         // that alarm's wallpaper: a filename in the app's data dir
     reminderId: null,
     repeat: 'none',      // none | daily | weekdays | weekly
     planned: null,       // 'YYYY-MM-DD' this item is on the daily plan for
