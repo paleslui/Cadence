@@ -31,7 +31,7 @@ public class CadenceCalWidgetProvider extends AppWidgetProvider {
     private static final int BRASS = 0xFFE0A458, MUTED = 0xFF9A94A3;
 
     /** The period label for a face, read from the snapshot's own labels. */
-    private static String periodLabel(Context context, String mode) {
+    static String periodLabel(Context context, String mode) {
         String raw = context.getSharedPreferences(WidgetBridgePlugin.PREFS, Context.MODE_PRIVATE)
             .getString(WidgetBridgePlugin.KEY_CAL, null);
         if (raw == null) return "";

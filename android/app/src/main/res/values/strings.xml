@@ -17,4 +17,9 @@
     <string name="cal_week">Week</string>
     <string name="cal_month">Month</string>
     <string name="cal_empty">Nothing scheduled</string>
+
+    <!-- Combined widget -->
+    <string name="combo_widget_description">Checklist and calendar in one — tap to flip</string>
+    <string name="combo_tab_list">Checklist</string>
+    <string name="combo_tab_cal">Calendar</string>
 </resources>
