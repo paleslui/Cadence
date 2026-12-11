@@ -100,12 +100,14 @@ public class CadenceCalWidgetProvider extends AppWidgetProvider {
         v.setOnClickPendingIntent(R.id.cal_root, openPi);
         v.setPendingIntentTemplate(R.id.cal_list, openPi);
 
-        // The collection. The face rides in the adapter intent's data URI so a
-        // flip makes a DIFFERENT intent and the launcher rebinds the list.
+        // The collection. The adapter intent is STABLE per widget (data keyed by
+        // id only, NOT by face): a flip keeps the same factory, so saving the
+        // face + notifyAppWidgetViewDataChanged reloads the rows from prefs with
+        // no rebind. Baking the face into the intent is what made the old toggle
+        // stick — the launcher raced tearing down and rebinding the service.
         Intent adapter = new Intent(context, CadenceCalService.class);
         adapter.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
-        adapter.putExtra("cadence.mode", mode);
-        adapter.setData(Uri.parse(adapter.toUri(Intent.URI_INTENT_SCHEME)));
+        adapter.setData(Uri.parse("cadence://callist/" + widgetId));
         v.setRemoteAdapter(R.id.cal_list, adapter);
         v.setEmptyView(R.id.cal_list, R.id.cal_empty);
         return v;
