@@ -10,4 +10,11 @@
     <string name="widget_description">Today’s plan at a glance — tap to open Cadence</string>
     <string name="widget_empty">No plan for today</string>
     <string name="widget_label_fallback">Today</string>
+
+    <!-- Calendar widget -->
+    <string name="cal_widget_description">Your calendar — today, this week, or this month</string>
+    <string name="cal_today">Today</string>
+    <string name="cal_week">Week</string>
+    <string name="cal_month">Month</string>
+    <string name="cal_empty">Nothing scheduled</string>
 </resources>

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One timed thing on the Today face: a tinted colour bar, the time, then the
+     title. RemoteViews-safe (LinearLayout / TextView). The bar is a 3dp-wide
+     TextView whose background colour the factory tints per entry. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingTop="5dp"
+    android:paddingBottom="5dp">
+
+    <TextView
+        android:id="@+id/row_bar"
+        android:layout_width="3dp"
+        android:layout_height="20dp"
+        android:layout_marginRight="9dp"
+        android:background="@color/widget_muted" />
+
+    <TextView
+        android:id="@+id/row_time"
+        android:layout_width="52dp"
+        android:layout_height="wrap_content"
+        android:fontFamily="monospace"
+        android:maxLines="1"
+        android:textColor="@color/widget_muted"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/row_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:textColor="@color/widget_ink"
+        android:textSize="13sp" />
+</LinearLayout>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Calendar widget metadata. Like the checklist widget, real updates are
+     pushed by the app's reloadWidget() broadcast after a snapshot rewrite; the
+     30-min updatePeriodMillis (the OS floor) is only a net that re-binds after
+     a missed broadcast or a launcher restart. The face (Today/Week/Month) is
+     per-widget state the provider keeps; tapping a face header flips it.
+     previewLayout (Android 12+) shows the real widget in the picker — no
+     previewImage, GrapheneOS is new enough. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/cal_widget_description"
+    android:initialLayout="@layout/cadence_cal_widget"
+    android:minWidth="250dp"
+    android:minHeight="140dp"
+    android:minResizeWidth="180dp"
+    android:minResizeHeight="110dp"
+    android:previewLayout="@layout/cadence_cal_widget"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="4"
+    android:targetCellHeight="3"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />

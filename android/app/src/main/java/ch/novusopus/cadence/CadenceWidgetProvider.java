@@ -3,6 +3,7 @@ package ch.novusopus.cadence;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
+import android.appwidget.AppWidgetProviderInfo;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -44,11 +45,22 @@ public class CadenceWidgetProvider extends AppWidgetProvider {
 
     @Override
     public void onDisabled(Context context) {
-        // Last widget removed → nothing may read the snapshot any more, so
-        // the plaintext copy is erased immediately — the pending-ops queue
-        // with it (clear() drops both keys; an undrained tick dies with the
-        // widget that made it). setItem also refuses to write while no widget
-        // exists, so the file stays empty.
+        clearIfNoneRemain(context);
+    }
+
+    /**
+     * Erase the plaintext snapshot once NO Cadence widget of any kind is left
+     * on a home screen — the checklist's last removal used to wipe it outright,
+     * which would blank a calendar widget still placed. Checked across every
+     * provider this package declares, so whichever one is removed last clears.
+     */
+    static void clearIfNoneRemain(Context context) {
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        for (AppWidgetProviderInfo info : manager.getInstalledProviders()) {
+            if (!context.getPackageName().equals(info.provider.getPackageName())) continue;
+            int[] ids = manager.getAppWidgetIds(info.provider);
+            if (ids != null && ids.length > 0) return;   // one still placed — keep the snapshot
+        }
         context.getSharedPreferences(WidgetBridgePlugin.PREFS, Context.MODE_PRIVATE)
             .edit().clear().apply();
     }
