@@ -895,6 +895,886 @@
           "de": "gerissen; clever",
           "fr": "malin; rusé"
         }
+      },
+      {
+        "w": "intesa",
+        "pos": "n.f.",
+        "def": "accordo, esplicito o tacito, su obiettivi e modi di agire",
+        "ex": "In riunione si è trovata un'intesa di massima.",
+        "tr": {
+          "en": "understanding; accord",
+          "de": "Einvernehmen; Übereinkunft",
+          "fr": "entente; accord"
+        }
+      },
+      {
+        "w": "sintonia",
+        "pos": "n.f.",
+        "def": "consonanza spontanea di idee e sensibilità, come sulla stessa lunghezza d'onda",
+        "ex": "Con il nuovo socio siamo subito entrati in sintonia.",
+        "tr": {
+          "en": "rapport; same wavelength",
+          "de": "Einklang",
+          "fr": "être en phase"
+        }
+      },
+      {
+        "w": "armonia",
+        "pos": "n.f.",
+        "def": "equilibrio sereno d'insieme, senza attriti, in un gruppo o tra le parti",
+        "ex": "A Natale, per una volta, in famiglia regnava l'armonia.",
+        "tr": {
+          "en": "harmony",
+          "de": "Eintracht; Harmonie",
+          "fr": "harmonie"
+        }
+      },
+      {
+        "w": "affinità",
+        "pos": "n.f.",
+        "def": "somiglianza di gusti, carattere o interessi che avvicina due persone",
+        "ex": "Tra le due nuore c'è una certa affinità.",
+        "tr": {
+          "en": "affinity",
+          "de": "Wesensverwandtschaft",
+          "fr": "affinité"
+        }
+      },
+      {
+        "w": "complicità",
+        "pos": "n.f.",
+        "def": "intesa intima e un po' maliziosa, fatta di sguardi e sottintesi; (dir.) concorso in un reato",
+        "ex": "A tavola, i cugini si scambiavano sguardi di complicità.",
+        "tr": {
+          "en": "complicity; secret bond",
+          "de": "stilles Einverständnis",
+          "fr": "complicité"
+        }
+      },
+      {
+        "w": "affiatamento",
+        "pos": "n.m.",
+        "def": "coesione di un gruppo che, per lunga consuetudine, lavora o vive bene insieme",
+        "ex": "In riunione si vede l'affiatamento del team.",
+        "tr": {
+          "en": "team chemistry; close rapport",
+          "de": "Eingespieltheit; Zusammenhalt",
+          "fr": "cohésion; esprit d'équipe"
+        }
+      },
+      {
+        "w": "libagione",
+        "pos": "n.f.",
+        "def": "bevuta abbondante e festosa (in origine, vino versato in offerta agli dèi)",
+        "ex": "Dopo abbondanti libagioni, lo zio si mise a cantare.",
+        "tr": {
+          "en": "libation; drinking",
+          "de": "Zecherei; Trankopfer",
+          "fr": "libation"
+        }
+      },
+      {
+        "w": "distillato",
+        "pos": "n.m.",
+        "def": "acquavite ottenuta per distillazione (grappa, cognac...); fig. essenza concentrata",
+        "ex": "A fine cena ci offrì un distillato di pere.",
+        "tr": {
+          "en": "spirit; distillate",
+          "de": "Brand; Destillat",
+          "fr": "eau-de-vie; distillat"
+        }
+      },
+      {
+        "w": "impeccabile",
+        "pos": "agg.",
+        "def": "senza il minimo difetto o errore, nell'aspetto o nell'esecuzione",
+        "ex": "Si presentò al consiglio in un completo impeccabile.",
+        "tr": {
+          "en": "impeccable; flawless",
+          "de": "tadellos",
+          "fr": "impeccable"
+        }
+      },
+      {
+        "w": "raffinato",
+        "pos": "agg.",
+        "def": "elegante con gusto colto e sottile, frutto di educazione e sensibilità",
+        "ex": "Per il fidanzamento scelsero un ristorante raffinato.",
+        "tr": {
+          "en": "refined; sophisticated",
+          "de": "erlesen; kultiviert",
+          "fr": "raffiné"
+        }
+      },
+      {
+        "w": "curato",
+        "pos": "agg.",
+        "def": "fatto o tenuto con attenzione ai dettagli; di persona, in ordine e ben tenuta",
+        "ex": "Una presentazione curata fa sempre buona impressione.",
+        "tr": {
+          "en": "polished; well-groomed",
+          "de": "gepflegt; sorgfältig",
+          "fr": "soigné"
+        }
+      },
+      {
+        "w": "distinto",
+        "pos": "agg.",
+        "def": "di aspetto e modi signorili, che ispirano rispetto",
+        "ex": "Un signore distinto presiedeva l'assemblea.",
+        "tr": {
+          "en": "distinguished",
+          "de": "vornehm",
+          "fr": "distingué"
+        }
+      },
+      {
+        "w": "inappuntabile",
+        "pos": "agg.",
+        "def": "a cui non si può muovere alcun appunto; ineccepibile per correttezza e forma",
+        "ex": "In riunione il suo contegno fu inappuntabile.",
+        "tr": {
+          "en": "irreproachable",
+          "de": "einwandfrei",
+          "fr": "irréprochable"
+        }
+      },
+      {
+        "w": "trepidazione",
+        "pos": "n.f.",
+        "def": "ansia di chi attende qualcosa, sospeso tra speranza e timore",
+        "ex": "Attendevamo con trepidazione l'esito della trattativa.",
+        "tr": {
+          "en": "trepidation; anxious suspense",
+          "de": "bange Erwartung",
+          "fr": "fébrilité; appréhension"
+        }
+      },
+      {
+        "w": "eccitazione",
+        "pos": "n.f.",
+        "def": "agitazione euforica e nervosa per qualcosa di atteso; anche eccitamento fisico",
+        "ex": "I bambini aspettavano i regali in preda all'eccitazione.",
+        "tr": {
+          "en": "excitement",
+          "de": "Aufregung",
+          "fr": "excitation"
+        }
+      },
+      {
+        "w": "commozione",
+        "pos": "n.f.",
+        "def": "emozione intensa e tenera che stringe la gola e fa venire le lacrime",
+        "ex": "Il brindisi del nonno suscitò una commozione generale.",
+        "tr": {
+          "en": "emotion; being moved",
+          "de": "Rührung",
+          "fr": "émotion"
+        }
+      },
+      {
+        "w": "brigata",
+        "pos": "n.f.",
+        "def": "allegro gruppo di amici che stanno insieme per divertirsi; (mil.) brigata",
+        "ex": "A pranzo arrivò tutta l'allegra brigata dei cugini.",
+        "tr": {
+          "en": "merry band; company",
+          "de": "fröhliche Runde",
+          "fr": "joyeuse bande"
+        }
+      },
+      {
+        "w": "comitiva",
+        "pos": "n.f.",
+        "def": "gruppo di persone che si spostano o vanno in gita insieme",
+        "ex": "Al matrimonio arrivò da Napoli una comitiva di parenti.",
+        "tr": {
+          "en": "party; group (on an outing)",
+          "de": "Reisegruppe; Gesellschaft",
+          "fr": "groupe (en excursion)"
+        }
+      },
+      {
+        "w": "sodalizio",
+        "pos": "n.m.",
+        "def": "legame stabile fondato su interessi, ideali o lavoro comuni; anche associazione",
+        "ex": "Il loro sodalizio professionale dura da trent'anni.",
+        "tr": {
+          "en": "partnership; fellowship",
+          "de": "Bund; Partnerschaft",
+          "fr": "association; compagnonnage"
+        }
+      },
+      {
+        "w": "flemmatico",
+        "pos": "agg.",
+        "def": "di temperamento calmo e lento, che non si scompone né si affretta mai",
+        "ex": "Lo zio, flemmatico, finì il caffè prima di rispondere.",
+        "tr": {
+          "en": "phlegmatic",
+          "de": "phlegmatisch",
+          "fr": "flegmatique"
+        }
+      },
+      {
+        "w": "imperturbabile",
+        "pos": "agg.",
+        "def": "che nessuna provocazione o difficoltà riesce a turbare",
+        "ex": "Davanti alle critiche degli azionisti restò imperturbabile.",
+        "tr": {
+          "en": "imperturbable; unflappable",
+          "de": "unerschütterlich",
+          "fr": "imperturbable"
+        }
+      },
+      {
+        "w": "quieto",
+        "pos": "agg.",
+        "def": "calmo e silenzioso, che evita agitazioni e contrasti",
+        "ex": "Per amor del quieto vivere, non commentò il regalo della suocera.",
+        "tr": {
+          "en": "quiet; peaceful",
+          "de": "ruhig; still",
+          "fr": "tranquille; paisible"
+        }
+      },
+      {
+        "w": "impassibile",
+        "pos": "agg.",
+        "def": "che non lascia trasparire alcuna emozione sul volto",
+        "ex": "Ascoltò la controproposta con volto impassibile.",
+        "tr": {
+          "en": "impassive; poker-faced",
+          "de": "ungerührt; unbewegt",
+          "fr": "impassible"
+        }
+      },
+      {
+        "w": "placido",
+        "pos": "agg.",
+        "def": "di una calma dolce e serena, quasi sonnolenta",
+        "ex": "Dopo pranzo il nonno sonnecchiava placido in poltrona.",
+        "tr": {
+          "en": "placid",
+          "de": "friedlich; gelassen",
+          "fr": "placide"
+        }
+      },
+      {
+        "w": "frustrazione",
+        "pos": "n.f.",
+        "def": "senso di impotenza e irritazione per un ostacolo che impedisce di raggiungere uno scopo",
+        "ex": "L'ennesimo rinvio della riunione generò frustrazione.",
+        "tr": {
+          "en": "frustration",
+          "de": "Frustration",
+          "fr": "frustration"
+        }
+      },
+      {
+        "w": "insuccesso",
+        "pos": "n.m.",
+        "def": "esito negativo di un'iniziativa; il fatto oggettivo del non riuscire",
+        "ex": "Il lancio del prodotto si è rivelato un insuccesso.",
+        "tr": {
+          "en": "failure; flop",
+          "de": "Misserfolg",
+          "fr": "échec"
+        }
+      },
+      {
+        "w": "disincanto",
+        "pos": "n.m.",
+        "def": "sguardo lucido e distaccato di chi non si fa più illusioni; realismo un po' ironico",
+        "ex": "Parla delle promesse dei vertici con un certo disincanto.",
+        "tr": {
+          "en": "disenchantment; wry detachment",
+          "de": "Abgeklärtheit; Illusionslosigkeit",
+          "fr": "désenchantement"
+        }
+      },
+      {
+        "w": "disillusione",
+        "pos": "n.f.",
+        "def": "amarezza per la perdita graduale di speranze e ideali smentiti dalla realtà",
+        "ex": "Dopo anni di promesse mancate, prevale la disillusione.",
+        "tr": {
+          "en": "disillusionment",
+          "de": "Desillusionierung",
+          "fr": "désillusion"
+        }
+      },
+      {
+        "w": "disinganno",
+        "pos": "n.m.",
+        "def": "risveglio improvviso da un errore o da un inganno; scoperta della verità",
+        "ex": "Scoprire i veri conti fu un brusco disinganno.",
+        "tr": {
+          "en": "rude awakening; disabusal",
+          "de": "Ernüchterung; böses Erwachen",
+          "fr": "désabusement; réveil brutal"
+        }
+      },
+      {
+        "w": "disappunto",
+        "pos": "n.m.",
+        "def": "contrarietà e lieve irritazione per qualcosa andato diversamente dal previsto",
+        "ex": "Con evidente disappunto, il presidente rinviò la seduta.",
+        "tr": {
+          "en": "annoyance; dismay",
+          "de": "Verdruss; Unmut",
+          "fr": "contrariété; dépit"
+        }
+      },
+      {
+        "w": "verbalizzare",
+        "pos": "v.",
+        "def": "mettere a verbale, registrare per iscritto quanto detto o deciso in una seduta",
+        "ex": "Chiedo che la mia obiezione venga verbalizzata.",
+        "tr": {
+          "en": "to minute; put on record",
+          "de": "protokollieren",
+          "fr": "consigner au procès-verbal"
+        }
+      },
+      {
+        "w": "demandare",
+        "pos": "v.",
+        "def": "affidare ad altri, spec. a un organo o ufficio, una decisione o un compito",
+        "ex": "La questione è demandata al comitato tecnico.",
+        "tr": {
+          "en": "to refer; delegate",
+          "de": "übertragen; verweisen an",
+          "fr": "déléguer; renvoyer à"
+        }
+      },
+      {
+        "w": "ravvisare",
+        "pos": "v.",
+        "def": "riconoscere, dopo attento esame, l'esistenza di qualcosa (un motivo, un rischio)",
+        "ex": "Non ravvisiamo motivi per modificare il contratto.",
+        "tr": {
+          "en": "to discern; see (grounds for)",
+          "de": "erkennen; feststellen",
+          "fr": "discerner; relever"
+        }
+      },
+      {
+        "w": "auspicare",
+        "pos": "v.",
+        "def": "augurarsi formalmente che qualcosa avvenga, esprimendo un desiderio motivato",
+        "ex": "Auspichiamo una rapida conclusione dell'accordo.",
+        "tr": {
+          "en": "to hope for; call for",
+          "de": "sich wünschen; befürworten",
+          "fr": "souhaiter; appeler de ses vœux"
+        }
+      },
+      {
+        "w": "convocare",
+        "pos": "v.",
+        "def": "chiamare ufficialmente a riunirsi persone o un organo collegiale",
+        "ex": "Il presidente ha convocato il consiglio per lunedì.",
+        "tr": {
+          "en": "to convene; summon",
+          "de": "einberufen",
+          "fr": "convoquer"
+        }
+      },
+      {
+        "w": "dirimere",
+        "pos": "v.",
+        "def": "risolvere in modo definitivo una controversia o un dubbio (privo di participio passato)",
+        "ex": "Serve un arbitro per dirimere la questione.",
+        "tr": {
+          "en": "to settle; resolve",
+          "de": "schlichten; beilegen",
+          "fr": "trancher; régler"
+        }
+      },
+      {
+        "w": "perorare",
+        "pos": "v.",
+        "def": "difendere con calore una causa o una richiesta davanti a chi deve decidere",
+        "ex": "Andò dal direttore a perorare la causa del suo team.",
+        "tr": {
+          "en": "to plead; advocate",
+          "de": "plädieren; sich einsetzen für",
+          "fr": "plaider"
+        }
+      },
+      {
+        "w": "rimarcare",
+        "pos": "v.",
+        "def": "far notare con insistenza, sottolineare un punto",
+        "ex": "Tengo a rimarcare che i tempi erano già stretti.",
+        "tr": {
+          "en": "to point out; stress",
+          "de": "hervorheben; betonen",
+          "fr": "souligner"
+        }
+      },
+      {
+        "w": "addivenire",
+        "pos": "v.",
+        "def": "giungere, dopo trattative, a un accordo o a una decisione (uso formale)",
+        "ex": "Speriamo di addivenire a un accordo entro venerdì.",
+        "tr": {
+          "en": "to reach (an agreement)",
+          "de": "gelangen zu",
+          "fr": "parvenir à"
+        }
+      },
+      {
+        "w": "recepire",
+        "pos": "v.",
+        "def": "accogliere e fare propria un'indicazione, una richiesta o una norma",
+        "ex": "Abbiamo recepito le vostre osservazioni nella nuova bozza.",
+        "tr": {
+          "en": "to take on board; transpose",
+          "de": "übernehmen; umsetzen",
+          "fr": "prendre en compte; transposer"
+        }
+      },
+      {
+        "w": "avallare",
+        "pos": "v.",
+        "def": "dare il proprio appoggio autorevole a una decisione o tesi, rendendola credibile",
+        "ex": "Il consiglio non intende avallare questa scelta.",
+        "tr": {
+          "en": "to endorse; back",
+          "de": "befürworten; absegnen",
+          "fr": "cautionner; avaliser"
+        }
+      },
+      {
+        "w": "differire",
+        "pos": "v.",
+        "def": "rinviare a una data successiva (tr.); essere diverso (intr.)",
+        "ex": "La firma è stata differita a fine mese.",
+        "tr": {
+          "en": "to postpone; differ",
+          "de": "verschieben; sich unterscheiden",
+          "fr": "différer"
+        }
+      },
+      {
+        "w": "circoscrivere",
+        "pos": "v.",
+        "def": "delimitare con precisione l'ambito di un problema o contenerne l'estensione",
+        "ex": "Prima di decidere, circoscriviamo il problema.",
+        "tr": {
+          "en": "to narrow down; contain",
+          "de": "eingrenzen",
+          "fr": "circonscrire"
+        }
+      },
+      {
+        "w": "convenire",
+        "pos": "v.",
+        "def": "trovarsi d'accordo, ammettere; impers. essere vantaggioso ('conviene')",
+        "ex": "Converrete che i numeri parlano chiaro.",
+        "tr": {
+          "en": "to agree; be advisable",
+          "de": "übereinkommen; sich lohnen",
+          "fr": "convenir"
+        }
+      },
+      {
+        "w": "interlocutorio",
+        "pos": "agg.",
+        "def": "non definitivo, di semplice confronto in attesa della decisione finale",
+        "ex": "È stato un incontro interlocutorio: nessuna decisione presa.",
+        "tr": {
+          "en": "exploratory; preliminary",
+          "de": "sondierend; vorläufig",
+          "fr": "exploratoire"
+        }
+      },
+      {
+        "w": "vincolante",
+        "pos": "agg.",
+        "def": "che obbliga giuridicamente o moralmente chi vi aderisce",
+        "ex": "Il parere del comitato non è vincolante.",
+        "tr": {
+          "en": "binding",
+          "de": "verbindlich",
+          "fr": "contraignant"
+        }
+      },
+      {
+        "w": "tassativo",
+        "pos": "agg.",
+        "def": "che non ammette eccezioni né discussioni",
+        "ex": "La scadenza del 30 è tassativa.",
+        "tr": {
+          "en": "strict; non-negotiable",
+          "de": "zwingend; strikt",
+          "fr": "impératif; formel"
+        }
+      },
+      {
+        "w": "congruo",
+        "pos": "agg.",
+        "def": "adeguato e proporzionato allo scopo o alle circostanze",
+        "ex": "Chiediamo un congruo preavviso per ogni modifica.",
+        "tr": {
+          "en": "adequate; fair",
+          "de": "angemessen",
+          "fr": "approprié; raisonnable"
+        }
+      },
+      {
+        "w": "interlocutore",
+        "pos": "n.m.",
+        "def": "chi partecipa a un dialogo o a una trattativa come controparte di riferimento",
+        "ex": "Ci serve un interlocutore unico in azienda.",
+        "tr": {
+          "en": "counterpart; point of contact",
+          "de": "Ansprechpartner",
+          "fr": "interlocuteur"
+        }
+      },
+      {
+        "w": "fattispecie",
+        "pos": "n.f.",
+        "def": "il caso concreto in esame; 'nella fattispecie' = in questo caso specifico",
+        "ex": "Nella fattispecie, la clausola non si applica.",
+        "tr": {
+          "en": "case in point",
+          "de": "vorliegender Fall; Sachverhalt",
+          "fr": "cas d'espèce"
+        }
+      },
+      {
+        "w": "criticità",
+        "pos": "n.f.",
+        "def": "punto debole o problema che richiede attenzione (lessico aziendale)",
+        "ex": "Il report evidenzia tre criticità nella logistica.",
+        "tr": {
+          "en": "issue; pain point",
+          "de": "Schwachstelle",
+          "fr": "point critique"
+        }
+      },
+      {
+        "w": "segnatamente",
+        "pos": "avv.",
+        "def": "in particolare, specificamente (registro formale)",
+        "ex": "Alcuni reparti, segnatamente il commerciale, sono in ritardo.",
+        "tr": {
+          "en": "notably; namely",
+          "de": "insbesondere; namentlich",
+          "fr": "notamment"
+        }
+      },
+      {
+        "w": "tempestivamente",
+        "pos": "avv.",
+        "def": "al momento giusto, senza ritardi che compromettano l'esito",
+        "ex": "Vi preghiamo di comunicarci tempestivamente ogni variazione.",
+        "tr": {
+          "en": "promptly; in a timely manner",
+          "de": "rechtzeitig; umgehend",
+          "fr": "en temps utile"
+        }
+      },
+      {
+        "w": "debitamente",
+        "pos": "avv.",
+        "def": "nel modo dovuto, secondo le regole o le forme richieste",
+        "ex": "Il modulo va restituito debitamente firmato.",
+        "tr": {
+          "en": "duly",
+          "de": "ordnungsgemäß",
+          "fr": "dûment"
+        }
+      },
+      {
+        "w": "convivialità",
+        "pos": "n.f.",
+        "def": "piacere di stare insieme a tavola, in un clima allegro e cordiale",
+        "ex": "Il pranzo della domenica è un rito di convivialità.",
+        "tr": {
+          "en": "conviviality",
+          "de": "Geselligkeit",
+          "fr": "convivialité"
+        }
+      },
+      {
+        "w": "deferenza",
+        "pos": "n.f.",
+        "def": "rispetto riguardoso verso chi è più anziano o di rango superiore",
+        "ex": "Il giovane socio si rivolgeva al fondatore con deferenza.",
+        "tr": {
+          "en": "deference",
+          "de": "Ehrerbietung",
+          "fr": "déférence"
+        }
+      },
+      {
+        "w": "cordialità",
+        "pos": "n.f.",
+        "def": "calore schietto e affabile nei rapporti, anche formali",
+        "ex": "La trattativa si svolse in un clima di cordialità.",
+        "tr": {
+          "en": "cordiality; warmth",
+          "de": "Herzlichkeit",
+          "fr": "cordialité"
+        }
+      },
+      {
+        "w": "premura",
+        "pos": "n.f.",
+        "def": "attenzione sollecita e gentile verso gli altri; anche fretta ('ho premura')",
+        "ex": "Ebbe la premura di avvisare tutti del ritardo.",
+        "tr": {
+          "en": "thoughtfulness; haste",
+          "de": "Fürsorge; Eile",
+          "fr": "sollicitude; hâte"
+        }
+      },
+      {
+        "w": "garbo",
+        "pos": "n.m.",
+        "def": "gentilezza misurata e discreta nei modi e nelle parole",
+        "ex": "Declinò l'invito con molto garbo.",
+        "tr": {
+          "en": "tact; grace",
+          "de": "Takt; Anmut",
+          "fr": "délicatesse; tact"
+        }
+      },
+      {
+        "w": "ricorrenza",
+        "pos": "n.f.",
+        "def": "giorno in cui si celebra un anniversario o una festa che si ripete",
+        "ex": "Per la ricorrenza delle nozze d'oro si riunì tutta la famiglia.",
+        "tr": {
+          "en": "anniversary; occasion",
+          "de": "Jahrestag; Gedenktag",
+          "fr": "anniversaire; fête"
+        }
+      },
+      {
+        "w": "bomboniera",
+        "pos": "n.f.",
+        "def": "piccolo oggetto con confetti donato agli invitati a nozze, battesimi e simili",
+        "ex": "Alla fine del ricevimento gli sposi distribuirono le bomboniere.",
+        "tr": {
+          "en": "favour (with sugared almonds)",
+          "de": "Gastgeschenk (mit Zuckermandeln)",
+          "fr": "boîte à dragées"
+        }
+      },
+      {
+        "w": "parentela",
+        "pos": "n.f.",
+        "def": "legame di sangue o acquisito tra persone; il grado di tale legame",
+        "ex": "Tra noi c'è una lontana parentela.",
+        "tr": {
+          "en": "kinship; relation",
+          "de": "Verwandtschaft",
+          "fr": "parenté"
+        }
+      },
+      {
+        "w": "parentado",
+        "pos": "n.m.",
+        "def": "l'insieme dei parenti, tutto il clan familiare (spesso con tono scherzoso)",
+        "ex": "Al matrimonio c'era tutto il parentado, fino ai cugini di terzo grado.",
+        "tr": {
+          "en": "the whole family; kinsfolk",
+          "de": "die ganze Sippschaft",
+          "fr": "toute la parentèle"
+        }
+      },
+      {
+        "w": "consuocero",
+        "pos": "n.m.",
+        "def": "ciascuno dei genitori di uno sposo rispetto ai genitori dell'altro",
+        "ex": "Dopo il secondo brindisi, i consuoceri si davano già del tu.",
+        "tr": {
+          "en": "co-father-in-law",
+          "de": "Mitschwiegervater",
+          "fr": "co-beau-père"
+        }
+      },
+      {
+        "w": "affettuosità",
+        "pos": "n.f.",
+        "def": "modo affettuoso di comportarsi; al plurale, gesti e parole d'affetto",
+        "ex": "La nonna ci riempiva di affettuosità.",
+        "tr": {
+          "en": "affectionateness; endearments",
+          "de": "Zärtlichkeit",
+          "fr": "tendresse; câlineries"
+        }
+      },
+      {
+        "w": "effusione",
+        "pos": "n.f.",
+        "def": "manifestazione calorosa ed esplicita dei sentimenti, con abbracci e parole",
+        "ex": "La zia ci accolse con grandi effusioni.",
+        "tr": {
+          "en": "effusiveness; gushing",
+          "de": "Gefühlsüberschwang",
+          "fr": "effusion"
+        }
+      },
+      {
+        "w": "rimpatriata",
+        "pos": "n.f.",
+        "def": "incontro informale tra amici o parenti che non si vedevano da tempo",
+        "ex": "Sabato facciamo una rimpatriata con i cugini di Torino.",
+        "tr": {
+          "en": "reunion; get-together",
+          "de": "Wiedersehenstreffen",
+          "fr": "retrouvailles"
+        }
+      },
+      {
+        "w": "commensale",
+        "pos": "n.m.",
+        "def": "chi siede alla stessa tavola, a un pranzo o a una cena",
+        "ex": "Il nonno intratteneva i commensali con i suoi aneddoti.",
+        "tr": {
+          "en": "fellow diner",
+          "de": "Tischgenosse",
+          "fr": "convive"
+        }
+      },
+      {
+        "w": "anfitrione",
+        "pos": "n.m.",
+        "def": "chi ospita e offre un pranzo o una festa con generosità (tono elevato o scherzoso)",
+        "ex": "Lo zio, perfetto anfitrione, non lasciava mai un bicchiere vuoto.",
+        "tr": {
+          "en": "host",
+          "de": "Gastgeber",
+          "fr": "amphitryon; hôte"
+        }
+      },
+      {
+        "w": "battibecco",
+        "pos": "n.m.",
+        "def": "breve litigio a colpi di battute, più vivace che serio",
+        "ex": "Il solito battibecco tra zii sulla politica animò il pranzo.",
+        "tr": {
+          "en": "squabble; spat",
+          "de": "Kabbelei; Wortgefecht",
+          "fr": "prise de bec"
+        }
+      },
+      {
+        "w": "ritrovarsi",
+        "pos": "v.",
+        "def": "riunirsi di nuovo dopo un periodo di lontananza; anche trovarsi d'improvviso in una situazione",
+        "ex": "Ogni anno a Ferragosto ci ritroviamo tutti dai nonni.",
+        "tr": {
+          "en": "to get together again; find oneself",
+          "de": "sich wiedersehen; sich wiederfinden",
+          "fr": "se retrouver"
+        }
+      },
+      {
+        "w": "accomiatarsi",
+        "pos": "v.",
+        "def": "congedarsi con un saluto, prendendo commiato (registro formale)",
+        "ex": "Si accomiatò dai padroni di casa ringraziando per la cena.",
+        "tr": {
+          "en": "to take one's leave",
+          "de": "sich verabschieden",
+          "fr": "prendre congé"
+        }
+      },
+      {
+        "w": "profondersi",
+        "pos": "v.",
+        "def": "abbondare in espressioni di cortesia ('profondersi in scuse, in ringraziamenti')",
+        "ex": "Si profuse in ringraziamenti per l'ospitalità.",
+        "tr": {
+          "en": "to be profuse (in)",
+          "de": "sich ergehen in",
+          "fr": "se répandre en"
+        }
+      },
+      {
+        "w": "schermirsi",
+        "pos": "v.",
+        "def": "sottrarsi con modestia o imbarazzo a lodi, domande o richieste",
+        "ex": "Lodata per il tiramisù, la nonna si schermì con un sorriso.",
+        "tr": {
+          "en": "to demur; modestly deflect",
+          "de": "abwinken; sich zieren",
+          "fr": "se défendre (modestement)"
+        }
+      },
+      {
+        "w": "sdebitarsi",
+        "pos": "v.",
+        "def": "ricambiare un favore o una gentilezza ricevuta, sentendosene obbligati",
+        "ex": "Ci avete ospitato tante volte: lasciate che ci sdebitiamo.",
+        "tr": {
+          "en": "to repay (a kindness)",
+          "de": "sich revanchieren",
+          "fr": "s'acquitter; rendre la pareille"
+        }
+      },
+      {
+        "w": "lauto",
+        "pos": "agg.",
+        "def": "abbondante e ricco, detto di pasti o compensi",
+        "ex": "Dopo un lauto pranzo, ci concedemmo una passeggiata.",
+        "tr": {
+          "en": "lavish; sumptuous",
+          "de": "üppig",
+          "fr": "copieux; plantureux"
+        }
+      },
+      {
+        "w": "ossequioso",
+        "pos": "agg.",
+        "def": "rispettoso fino all'eccesso, con uno zelo un po' servile",
+        "ex": "Con il capo è sempre fin troppo ossequioso.",
+        "tr": {
+          "en": "obsequious",
+          "de": "unterwürfig; dienstbeflissen",
+          "fr": "obséquieux"
+        }
+      },
+      {
+        "w": "schietto",
+        "pos": "agg.",
+        "def": "sincero e diretto, senza finzioni né giri di parole; anche genuino (vino schietto)",
+        "ex": "Ti chiedo un parere schietto sul mio discorso.",
+        "tr": {
+          "en": "frank; candid",
+          "de": "unverblümt; aufrichtig",
+          "fr": "franc; direct"
+        }
+      },
+      {
+        "w": "affabile",
+        "pos": "agg.",
+        "def": "cortese e alla mano, che mette subito a proprio agio",
+        "ex": "Il fidanzato di mia sorella è stato affabile con tutti.",
+        "tr": {
+          "en": "affable; approachable",
+          "de": "umgänglich; leutselig",
+          "fr": "affable"
+        }
+      },
+      {
+        "w": "immancabilmente",
+        "pos": "avv.",
+        "def": "sempre, senza eccezione, com'era prevedibile (spesso con ironia)",
+        "ex": "A ogni pranzo, lo zio racconta immancabilmente la stessa storia.",
+        "tr": {
+          "en": "invariably; without fail",
+          "de": "unweigerlich; jedes Mal",
+          "fr": "immanquablement"
+        }
       }
     ],
     "de": [
