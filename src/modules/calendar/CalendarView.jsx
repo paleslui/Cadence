@@ -27,6 +27,7 @@ import {
 import { cellMarks, dayAgenda, dayOrder, monthCells, monthLoad, weekCells, weekRange } from './month.js';
 import { entriesByDay } from './entries.js';
 import { EntryRow } from './EntryRow.jsx';
+import { PlanGrid } from './PlanGrid.jsx';
 import { EntryEditor } from './EntryEditor.jsx';
 import { PlannerItemEdit } from './PlannerItemEdit.jsx';
 import { runsIndex } from '../taskEvents/history.js';
@@ -111,7 +112,11 @@ export function CalendarView({
   entryActions = null, itemActions = null, runActions = null, alarms = [], onOpenAlarm = null,
   initialEditing = null
 }) {
-  const views = eventsTab ? [...VIEWS, { id: 'events', label: 'Events' }] : VIEWS;
+  const views = [
+    ...VIEWS,
+    ...(entryActions ? [{ id: 'plan', label: 'Plan' }] : []),
+    ...(eventsTab ? [{ id: 'events', label: 'Events' }] : [])
+  ];
   const tabId = t => (t && typeof t === 'object' ? t.id : t);
   const known = id => views.some(v => v.id === id);
   const [view, setView] = useState(() => (known(tabId(tab)) ? tabId(tab) : initialView));
@@ -402,7 +407,18 @@ export function CalendarView({
 
       {editing && editor()}
 
-      {!editing && view !== 'events' && (
+      {!editing && view === 'plan' && (
+        <PlanGrid
+          entries={entries}
+          todayKey={todayKey}
+          busy={busy}
+          onOpen={id => openEditor({ type: 'entry', id })}
+          onCreate={patch => write(() => entryActions.save(null, patch), () => {})}
+          onMove={(id, patch) => write(() => entryActions.save(id, patch), () => {})}
+        />
+      )}
+
+      {!editing && view !== 'events' && view !== 'plan' && (
       <>
       {eventsTab && eventsNow && (
         // the Calendar's own prompt — its rose, not the brass of "looking

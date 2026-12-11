@@ -16,7 +16,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActionSheet } from '../../components/ActionSheet.jsx';
 import { readAlarmImage } from '../../services/alarmImages.js';
-import { dayLabel } from '../planner/model.js';
+import { AREAS, dayLabel, subsOf } from '../planner/model.js';
 import {
   REMINDERS, dayKeyOf, draftOfEntry, entryDraftChanges, entryDraftProblem, entryPatchOf, isPastDay, isTimed,
   reminderAt, reminderLabel, timeLabel
@@ -212,6 +212,26 @@ export function EntryEditor({
               <span>Where · optional</span>
               <input value={d.location} onChange={e => set({ location: e.target.value })} placeholder="A place, an address, a link" />
             </label>
+
+            <div className="field">
+              <span>Area · optional</span>
+              <div className="chips">
+                <button type="button" className={'chip' + (!d.area ? ' on' : '')} onClick={() => set({ area: null, sub: null })}>None</button>
+                {AREAS.map(a => (
+                  <button key={a.id} type="button" className={'chip' + (d.area === a.id ? ' on' : '')}
+                    style={{ '--chip': a.accent }} onClick={() => set({ area: a.id, sub: null })}>{a.label}</button>
+                ))}
+              </div>
+              {d.area && subsOf(d.area).length > 0 && (
+                <div className="chips" style={{ marginTop: 6 }}>
+                  {subsOf(d.area).map(s => (
+                    <button key={s.id} type="button" className={'chip' + (d.sub === s.id ? ' on' : '')}
+                      style={{ '--chip': s.accent || AREAS.find(a => a.id === d.area)?.accent }}
+                      onClick={() => set({ sub: d.sub === s.id ? null : s.id })}>{s.label}</button>
+                  ))}
+                </div>
+              )}
+            </div>
           </>
         )}
 

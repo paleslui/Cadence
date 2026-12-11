@@ -139,7 +139,11 @@ export const UNITS = Object.freeze({
   // The full-screen alarm's own wallpaper: a filename in the app's data dir.
   // Only the NAME syncs; the file itself is written per-device (and only the
   // phone ever has it), so the reference is harmless on the Mac.
-  image: ['image']
+  image: ['image'],
+  // An optional planner area (and sub-list) the entry belongs to, purely for
+  // colour: a block dropped on the plan grid wears its area's hue, while a
+  // hand-made entry leaves both null and keeps the calendar's rose.
+  area: ['area', 'sub']
 });
 const UNIT_OF = Object.fromEntries(Object.entries(UNITS).flatMap(([u, fs]) => fs.map(f => [f, u])));
 export const ENTRY_FIELDS = Object.keys(UNIT_OF);
@@ -199,6 +203,8 @@ function cleanValue(field, v) {
     case 'fullscreen':
     case 'endRemind': return !!v;
     case 'image': return v == null || v === '' ? null : String(v);
+    case 'area':
+    case 'sub': return v == null || v === '' ? null : String(v);
     default: return v;
   }
 }
@@ -297,6 +303,8 @@ export function newEntry(partial = {}, now = new Date(), by = null) {
     fullscreen: false,
     endRemind: false,
     image: null,
+    area: null,
+    sub: null,
     createdAt: at,
     updatedAt: at,
     updatedBy: by || null,
@@ -583,7 +591,9 @@ export function draftOfEntry(entry, { date = null, kind = 'event', now = new Dat
       reminder: timed && Number.isInteger(entry.reminderMinutes) ? String(entry.reminderMinutes) : '',
       fullscreen: timed && !!entry.fullscreen,
       endRemind: timed && isTime(entry.endTime) && !!entry.endRemind,
-      image: (timed && entry.image) || null
+      image: (timed && entry.image) || null,
+      area: entry.area || null,
+      sub: entry.sub || null
     };
   }
   const n = new Date(toMs(now));
@@ -602,7 +612,9 @@ export function draftOfEntry(entry, { date = null, kind = 'event', now = new Dat
     reminder: '',
     fullscreen: false,
     endRemind: false,
-    image: null
+    image: null,
+    area: null,
+    sub: null
   };
 }
 
@@ -627,7 +639,9 @@ export function entryPatchOf(draft) {
       : null,
     fullscreen: timed && time != null ? !!draft.fullscreen : false,
     endRemind: timed && time != null && normTime(draft.endTime) != null ? !!draft.endRemind : false,
-    image: timed && time != null ? (draft.image || null) : null
+    image: timed && time != null ? (draft.image || null) : null,
+    area: draft.area || null,
+    sub: draft.area ? (draft.sub || null) : null
   };
 }
 

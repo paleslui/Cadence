@@ -11,6 +11,7 @@
 //     square), and the word on the right is what it IS, in rose: EVENT or NOTE.
 //
 // A tap opens it in the calendar's own editor, on any day — past ones too.
+import { accentFor, areaOf, subLabel } from '../planner/model.js';
 import { isTimed, reminderLabel } from './entries.js';
 
 const DOT = '\u00a0· ';
@@ -22,7 +23,13 @@ export function EntryRow({ entry, onOpen = null }) {
   const note = entry.kind === 'note';
   const timed = isTimed(entry);
   const end = timed && entry.endTime && entry.endTime !== entry.time ? entry.endTime : null;
+  // A block carries an area: its hue takes the rose edge, and the area reads in
+  // the sub-line. A hand-made entry has none and stays rose.
+  const area = entry.area ? areaOf(entry.area) : null;
+  const areaLabel = area ? (subLabel(entry.area, entry.sub) ? `${area.label} · ${subLabel(entry.area, entry.sub)}` : area.label) : null;
+  const accent = entry.area ? accentFor(entry) : null;
   const sub = [
+    areaLabel,
     entry.location || null,
     firstLine(entry.note) || null,
     // one unbreakable phrase: a narrow row must not leave "2" above "h before"
@@ -46,8 +53,8 @@ export function EntryRow({ entry, onOpen = null }) {
   return (
     <li>
       {onOpen
-        ? <button className={cls} data-entry={entry.id} onClick={onOpen}>{body}</button>
-        : <div className={cls} data-entry={entry.id}>{body}</div>}
+        ? <button className={cls} data-entry={entry.id} style={accent ? { '--accent': accent } : undefined} onClick={onOpen}>{body}</button>
+        : <div className={cls} data-entry={entry.id} style={accent ? { '--accent': accent } : undefined}>{body}</div>}
     </li>
   );
 }
