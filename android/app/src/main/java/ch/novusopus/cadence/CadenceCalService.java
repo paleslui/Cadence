@@ -12,19 +12,24 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Serves the calendar widget's rows for whichever face it's on (read from the
- * adapter intent). Today → one row per timed thing; Week → seven day rows;
- * Month → six week strips of seven day cells. Reads the plaintext "cal"
- * snapshot only (see CadenceCalWidgetProvider).
+ * Serves the calendar widget's rows for whichever face it's on. The face is NOT
+ * carried in the adapter intent — it's read from prefs fresh on every
+ * onDataSetChanged, so a header tap only needs to save the face and poke the
+ * list (notifyAppWidgetViewDataChanged); the adapter intent stays stable and
+ * the launcher never has to rebind, which is what made the old toggle stick.
+ *
+ *   Today → one row per timed thing (colour bar · time · title)
+ *   Week  → seven day rows (weekday · day · colour bar · item titles)
+ *   Month → six week strips of seven day cells (day number + one busy dot)
+ *
+ * Reads only the plaintext "cal" snapshot (see CadenceCalWidgetProvider).
  */
 public class CadenceCalService extends RemoteViewsService {
 
     @Override
     public RemoteViewsFactory onGetViewFactory(Intent intent) {
         int id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
-        String mode = intent.getStringExtra("cadence.mode");
-        if (mode == null) mode = CadenceCalWidgetProvider.modeFor(getApplicationContext(), id);
-        return new Factory(getApplicationContext(), mode);
+        return new Factory(getApplicationContext(), id);
     }
 
     private static final int INK = 0xFFECE8E1, MUTED = 0xFF9A94A3, BRASS = 0xFFE0A458, FAINT = 0xFF615D6B;
@@ -36,21 +41,22 @@ public class CadenceCalService extends RemoteViewsService {
 
     private static class Factory implements RemoteViewsFactory {
         private final Context ctx;
-        private final String mode;
+        private final int widgetId;
+        private String mode = CadenceCalWidgetProvider.DEFAULT_MODE;
         private JSONArray day = new JSONArray();
         private JSONArray week = new JSONArray();
         private JSONArray month = new JSONArray();
 
         private final int[] cellDay = { R.id.c0_day, R.id.c1_day, R.id.c2_day, R.id.c3_day, R.id.c4_day, R.id.c5_day, R.id.c6_day };
         private final int[] cellDot = { R.id.c0_dot, R.id.c1_dot, R.id.c2_dot, R.id.c3_dot, R.id.c4_dot, R.id.c5_dot, R.id.c6_dot };
-        private final int[] wkDot = { R.id.wk_d0, R.id.wk_d1, R.id.wk_d2, R.id.wk_d3 };
 
-        Factory(Context ctx, String mode) { this.ctx = ctx; this.mode = mode; }
+        Factory(Context ctx, int widgetId) { this.ctx = ctx; this.widgetId = widgetId; }
 
         @Override public void onCreate() { }
 
         @Override
         public void onDataSetChanged() {
+            mode = CadenceCalWidgetProvider.modeFor(ctx, widgetId);
             day = new JSONArray(); week = new JSONArray(); month = new JSONArray();
             String raw = ctx.getSharedPreferences(WidgetBridgePlugin.PREFS, Context.MODE_PRIVATE)
                 .getString(WidgetBridgePlugin.KEY_CAL, null);
@@ -96,18 +102,25 @@ public class CadenceCalService extends RemoteViewsService {
             r.setTextViewText(R.id.wk_dow, o.optString("dow", ""));
             r.setTextViewText(R.id.wk_day, String.valueOf(o.optInt("day", 0)));
             r.setTextColor(R.id.wk_day, today ? BRASS : INK);
-            JSONArray colors = o.optJSONArray("colors");
-            int shown = colors == null ? 0 : Math.min(colors.length(), wkDot.length);
-            for (int i = 0; i < wkDot.length; i++) {
-                if (i < shown) {
-                    r.setViewVisibility(wkDot[i], View.VISIBLE);
-                    r.setInt(wkDot[i], "setColorFilter", color(colors.optString(i, null), MUTED));
-                } else {
-                    r.setViewVisibility(wkDot[i], View.GONE);
+
+            JSONArray titles = o.optJSONArray("titles");
+            int n = titles == null ? 0 : titles.length();
+            if (n == 0) {
+                r.setViewVisibility(R.id.wk_bar, View.INVISIBLE);
+                r.setTextViewText(R.id.wk_titles, "");
+            } else {
+                r.setViewVisibility(R.id.wk_bar, View.VISIBLE);
+                r.setInt(R.id.wk_bar, "setBackgroundColor", color(titles.optJSONObject(0).optString("color", null), MUTED));
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < n; i++) {
+                    if (i > 0) sb.append("  ·  ");
+                    sb.append(titles.optJSONObject(i).optString("title", ""));
                 }
+                int count = o.optInt("count", n);
+                if (count > n) sb.append("   +").append(count - n);
+                r.setTextViewText(R.id.wk_titles, sb.toString());
             }
-            int count = o.optInt("count", 0);
-            r.setTextViewText(R.id.wk_more, count > shown ? "+" + (count - shown) : "");
+            r.setOnClickFillInIntent(R.id.wk_titles, new Intent());
             return r;
         }
 
