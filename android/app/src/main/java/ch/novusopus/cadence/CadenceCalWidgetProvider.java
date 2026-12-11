@@ -6,7 +6,6 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.net.Uri;
 import android.widget.RemoteViews;
 
@@ -29,6 +28,34 @@ public class CadenceCalWidgetProvider extends AppWidgetProvider {
 
     static final String MODE_PREFIX = "cal_mode_";
     static final String DEFAULT_MODE = "today";
+    private static final int BRASS = 0xFFE0A458, MUTED = 0xFF9A94A3;
+
+    /** The period label for a face, read from the snapshot's own labels. */
+    private static String periodLabel(Context context, String mode) {
+        String raw = context.getSharedPreferences(WidgetBridgePlugin.PREFS, Context.MODE_PRIVATE)
+            .getString(WidgetBridgePlugin.KEY_CAL, null);
+        if (raw == null) return "";
+        try {
+            JSONObject labels = new JSONObject(raw).optJSONObject("labels");
+            return labels == null ? "" : labels.optString(mode, "").toUpperCase(Locale.ROOT);
+        } catch (Exception e) { return ""; }
+    }
+
+    /**
+     * A snappy, light repaint of just the header after a face flip: recolour the
+     * three buttons and relabel the period, leaving the list adapter and the
+     * click handlers untouched. partiallyUpdateAppWidget merges these few ops
+     * onto the already-hosted views, so it lands far faster than rebuilding the
+     * whole widget — which is what made the highlight lag a beat behind the tap.
+     */
+    static void paintHeader(Context context, int id, String mode) {
+        RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.cadence_cal_widget);
+        v.setTextColor(R.id.mode_today, "today".equals(mode) ? BRASS : MUTED);
+        v.setTextColor(R.id.mode_week, "week".equals(mode) ? BRASS : MUTED);
+        v.setTextColor(R.id.mode_month, "month".equals(mode) ? BRASS : MUTED);
+        v.setTextViewText(R.id.cal_period, periodLabel(context, mode));
+        AppWidgetManager.getInstance(context).partiallyUpdateAppWidget(id, v);
+    }
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] widgetIds) {
@@ -53,13 +80,6 @@ public class CadenceCalWidgetProvider extends AppWidgetProvider {
             .edit().putString(MODE_PREFIX + id, mode).apply();
     }
 
-    /** Repaint one calendar widget and poke its collection (after a mode flip). */
-    static void refresh(Context context, int id) {
-        AppWidgetManager manager = AppWidgetManager.getInstance(context);
-        manager.updateAppWidget(id, buildViews(context, id));
-        manager.notifyAppWidgetViewDataChanged(id, R.id.cal_list);
-    }
-
     /** Repaint every placed calendar widget — used after the app rewrites the snapshot. */
     static void refreshAll(Context context) {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
@@ -73,24 +93,13 @@ public class CadenceCalWidgetProvider extends AppWidgetProvider {
         RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.cadence_cal_widget);
         String mode = modeFor(context, widgetId);
 
-        // The period label straight from the snapshot's own labels.
-        String label = "";
-        SharedPreferences prefs = context.getSharedPreferences(WidgetBridgePlugin.PREFS, Context.MODE_PRIVATE);
-        String raw = prefs.getString(WidgetBridgePlugin.KEY_CAL, null);
-        if (raw != null) {
-            try {
-                JSONObject labels = new JSONObject(raw).optJSONObject("labels");
-                if (labels != null) label = labels.optString(mode, "");
-            } catch (Exception ignored) { /* empty label */ }
-        }
-        v.setTextViewText(R.id.cal_period, label.toUpperCase(Locale.ROOT));
+        v.setTextViewText(R.id.cal_period, periodLabel(context, mode));
 
         // The three face buttons: the active one in brass, the rest muted; each
         // broadcasts its face to the receiver.
-        int brass = 0xFFE0A458, muted = 0xFF9A94A3;
-        bindMode(context, v, R.id.mode_today, "today", mode, widgetId, brass, muted);
-        bindMode(context, v, R.id.mode_week, "week", mode, widgetId, brass, muted);
-        bindMode(context, v, R.id.mode_month, "month", mode, widgetId, brass, muted);
+        bindMode(context, v, R.id.mode_today, "today", mode, widgetId, BRASS, MUTED);
+        bindMode(context, v, R.id.mode_week, "week", mode, widgetId, BRASS, MUTED);
+        bindMode(context, v, R.id.mode_month, "month", mode, widgetId, BRASS, MUTED);
 
         // Tapping the header, or a row/cell, opens the app.
         Intent openApp = new Intent(context, CadenceCalWidgetReceiver.class)

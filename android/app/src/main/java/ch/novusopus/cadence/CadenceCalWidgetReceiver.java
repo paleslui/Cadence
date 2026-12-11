@@ -23,7 +23,11 @@ public class CadenceCalWidgetReceiver extends BroadcastReceiver {
             String mode = intent.getStringExtra("cadence.mode");
             if (id == AppWidgetManager.INVALID_APPWIDGET_ID || mode == null) return;
             CadenceCalWidgetProvider.setMode(context, id, mode);
-            CadenceCalWidgetProvider.refresh(context, id);
+            // Light header repaint (lands fast, no list rebind), then reload the
+            // list from the face we just saved. Keeps the highlight in step with
+            // the tap instead of trailing a full-widget update.
+            CadenceCalWidgetProvider.paintHeader(context, id, mode);
+            AppWidgetManager.getInstance(context).notifyAppWidgetViewDataChanged(id, R.id.cal_list);
             return;
         }
         if (ACTION_OPEN.equals(action)) {
