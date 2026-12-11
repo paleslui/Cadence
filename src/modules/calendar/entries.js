@@ -545,7 +545,7 @@ export function timeLabel(e) {
 }
 
 /** The choices the editor offers; any other stored value is offered too. */
-export const REMINDERS = [null, 0, 5, 10, 15, 30, 60, 120, 1440];
+export const REMINDERS = [null, 0, 5, 10, 15, 30, 60, 120, 1440, 4320, 10080, 20160];
 
 /** 'No reminder', 'At the start', '15 min before', '2 h before', '1 day before'. */
 export function reminderLabel(m) {
