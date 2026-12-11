@@ -51,8 +51,10 @@ public class CadenceWidgetTapReceiver extends BroadcastReceiver {
             String taskId = intent.getStringExtra(EXTRA_TASK_ID);
             if (taskId == null || taskId.isEmpty()) return;
             recordToggle(context, taskId);
-            // Header (done count) and the tapped row both changed.
+            // Header (done count) and the tapped row both changed. Repaint the
+            // standalone checklist widgets and the combined widget's checklist.
             CadenceWidgetProvider.refreshAll(context);
+            CadenceComboWidgetProvider.refreshAll(context);
             return;
         }
 

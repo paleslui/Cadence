@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Combined widget metadata (checklist + calendar in one). Updates arrive the
+     same way as the other two: the app's reloadWidget() broadcast after a
+     snapshot rewrite, plus the 30-min OS floor as a net. The primary face and
+     the calendar sub-face are per-widget state the provider keeps. A touch
+     taller than the calendar widget since it carries two header rows in
+     Calendar mode. previewLayout (Android 12+) shows the real widget. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/combo_widget_description"
+    android:initialLayout="@layout/cadence_combo_widget"
+    android:minWidth="250dp"
+    android:minHeight="160dp"
+    android:minResizeWidth="180dp"
+    android:minResizeHeight="130dp"
+    android:previewLayout="@layout/cadence_combo_widget"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="4"
+    android:targetCellHeight="3"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />
