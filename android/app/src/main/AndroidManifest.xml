@@ -60,6 +60,35 @@
             android:exported="false"
             android:permission="android.permission.BIND_REMOTEVIEWS" />
 
+        <!--
+            The calendar widget (Today / Week / Month). Same contract as the
+            checklist widget: renders only the plaintext "cal" snapshot the app
+            writes, no permissions of its own. Exported so widget hosts can
+            reach it (filter limits it to APPWIDGET_UPDATE); the face toggle and
+            the open-app tap go through CadenceCalWidgetReceiver (not exported),
+            and the row factory binds behind BIND_REMOTEVIEWS.
+        -->
+        <receiver
+            android:name=".CadenceCalWidgetProvider"
+            android:exported="true"
+            android:label="@string/cal_widget_description">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/cadence_cal_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".CadenceCalWidgetReceiver"
+            android:exported="false" />
+
+        <service
+            android:name=".CadenceCalService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

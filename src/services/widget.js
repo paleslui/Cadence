@@ -18,7 +18,9 @@ import { storage } from './storage.js';
 import { deviceId } from './device.js';
 import { scheduler } from './scheduler.js';
 import { dateKey, isDone, todayKey } from '../modules/planner/model.js';
+import { migrate as migrateAlarms } from '../modules/reminders/model.js';
 import { buildWidgetSnapshot } from './widgetSnapshot.js';
+import { buildCalendarSnapshot } from './calendarWidgetSnapshot.js';
 import { applyWidgetOps } from './widgetOps.js';
 
 const WidgetBridge = registerPlugin('WidgetBridge');
@@ -32,14 +34,21 @@ const OPS_KEY = 'pending_ops';
 // On the web build this is a no-op: there is no widget, and no native bridge.
 export async function updateWidget() {
   if (Capacitor.getPlatform() !== 'android') return;
-  const [items, settings] = await Promise.all([
+  const [items, settings, entries, rawAlarms] = await Promise.all([
     storage.get('planner.items', []),
-    storage.get('planner.settings', {})
+    storage.get('planner.settings', {}),
+    storage.get('calendarEntries.items', []),
+    storage.get('reminders.items', [])
   ]);
-  // The widget mirrors the checklist, so it uses the same logical "today" —
-  // the day-start setting, not midnight — for which day it snapshots.
+  // The checklist widget mirrors the checklist, so it uses the same logical
+  // "today" — the day-start setting, not midnight — for which day it snapshots.
   const snapshot = buildWidgetSnapshot(items || [], settings || {}, todayKey(settings || {}));
   await WidgetBridge.setItem({ key: 'today', value: JSON.stringify(snapshot) });
+  // The calendar widget keeps real dates (a calendar's business), so it snapshots
+  // around the wall-clock today, not the checklist's logical day.
+  const alarms = migrateAlarms(rawAlarms || []).filter(a => a.enabled);
+  const cal = buildCalendarSnapshot(items || [], entries || [], alarms, new Date());
+  await WidgetBridge.setItem({ key: 'cal', value: JSON.stringify(cal) });
   await WidgetBridge.reloadWidget();
 }
 

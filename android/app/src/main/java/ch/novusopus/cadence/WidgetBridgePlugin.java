@@ -56,6 +56,9 @@ public class WidgetBridgePlugin extends Plugin {
     /** Today's plan snapshot (stage 1). */
     static final String KEY_TODAY = "today";
 
+    /** The calendar widget's snapshot (day / week / month faces). */
+    static final String KEY_CAL = "cal";
+
     /**
      * The widget's tick queue (stage 2): [{id, done, date, ts}] appended by
      * CadenceWidgetTapReceiver, drained and cleared by the app on wake. Ids
@@ -76,10 +79,10 @@ public class WidgetBridgePlugin extends Plugin {
     @PluginMethod
     public void setItem(PluginCall call) {
         String key = call.getString("key");
-        // JS may write ONLY the snapshot. The pending-ops queue is appended
-        // by the tap receiver and retired via clearPendingOps' filter — the
-        // WebView never composes queue contents.
-        if (!KEY_TODAY.equals(key)) {
+        // JS may write ONLY the two display snapshots. The pending-ops queue is
+        // appended by the tap receiver and retired via clearPendingOps' filter —
+        // the WebView never composes queue contents.
+        if (!KEY_TODAY.equals(key) && !KEY_CAL.equals(key)) {
             call.reject("unknown widget key");
             return;
         }
