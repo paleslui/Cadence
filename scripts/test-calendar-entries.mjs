@@ -131,7 +131,12 @@ const at = min => new Date(Date.parse(T0) + min * 60000).toISOString();
     ['kind', { kind: 'note' }, x => [x.kind, x.time, x.endTime, x.allDay, x.reminderMinutes], ['note', null, null, false, null], 'when'],
     ['location', { location: 'Zahnarzt Meier' }, x => x.location, 'Zahnarzt Meier', 'location'],
     ['note', { note: 'Ask about the crown' }, x => x.note, 'Ask about the crown', 'note'],
-    ['reminderMinutes', { reminderMinutes: 60 }, x => x.reminderMinutes, 60, 'reminder']
+    ['reminderMinutes', { reminderMinutes: 60 }, x => x.reminderMinutes, 60, 'reminder'],
+    ['fullscreen', { fullscreen: true }, x => x.fullscreen, true, 'reminder'],
+    ['endRemind', { endRemind: true }, x => x.endRemind, true, 'endReminder'],
+    ['image', { image: 'bg.jpg' }, x => x.image, 'bg.jpg', 'image'],
+    ['area', { area: 'business' }, x => x.area, 'business', 'area'],
+    ['sub', { area: 'business', sub: 'p4rk' }, x => x.sub, 'p4rk', 'area']
   ];
   for (const [field, patch, read, want, unit] of edits) {
     const x = editEntry(e, patch, at(10), 'laptop');
@@ -442,7 +447,7 @@ const at = min => new Date(Date.parse(T0) + min * 60000).toISOString();
   check('label: all day', timeLabel(editEntry(e, { allDay: true }, at(1))), 'All day');
   check('label: a note', timeLabel(editEntry(e, { kind: 'note' }, at(1))), '');
   check('reminder labels', REMINDERS.map(reminderLabel),
-    ['No reminder', 'At the start', '5 min before', '10 min before', '15 min before', '30 min before', '1 h before', '2 h before', '1 day before']);
+    ['No reminder', 'At the start', '5 min before', '10 min before', '15 min before', '30 min before', '1 h before', '2 h before', '1 day before', '3 days before', '7 days before', '14 days before']);
   check('reminder labels: odd ones', [reminderLabel(90), reminderLabel(2880), reminderLabel(-1)], ['1 h 30 min before', '2 days before', '']);
 }
 
@@ -459,15 +464,15 @@ const at = min => new Date(Date.parse(T0) + min * 60000).toISOString();
 
   const e = newEntry({ id: 'cal_dr', title: 'Dentist', date: '2026-12-03', time: '14:00', endTime: '15:00', location: 'Meier', note: 'card', reminderMinutes: 15 }, T0);
   const d = draftOfEntry(e);
-  check('draft: of an entry, every field as the form holds it', d, { kind: 'event', title: 'Dentist', date: '2026-12-03', allDay: false, time: '14:00', endTime: '15:00', location: 'Meier', note: 'card', reminder: '15' });
-  check('draft: back to the same values', entryPatchOf(d), { kind: 'event', title: 'Dentist', date: '2026-12-03', allDay: false, time: '14:00', endTime: '15:00', location: 'Meier', note: 'card', reminderMinutes: 15 });
+  check('draft: of an entry, every field as the form holds it', d, { kind: 'event', title: 'Dentist', date: '2026-12-03', allDay: false, time: '14:00', endTime: '15:00', location: 'Meier', note: 'card', reminder: '15', fullscreen: false, endRemind: false, image: null, area: null, sub: null });
+  check('draft: back to the same values', entryPatchOf(d), { kind: 'event', title: 'Dentist', date: '2026-12-03', allDay: false, time: '14:00', endTime: '15:00', location: 'Meier', note: 'card', reminderMinutes: 15, fullscreen: false, endRemind: false, image: null, area: null, sub: null });
   check('draft: untouched, nothing to send', entryDraftChanges(d, d), {});
   check('draft: a rename sends the title alone', entryDraftChanges(d, { ...d, title: 'Dentist!' }), { title: 'Dentist!' });
   check('draft: a new end sends its whole unit', entryDraftChanges(d, { ...d, endTime: '15:30' }), { kind: 'event', allDay: false, time: '14:00', endTime: '15:30' });
   check('draft: all day sends when, and clears the reminder it can no longer have', entryDraftChanges(d, { ...d, allDay: true }),
-    { kind: 'event', allDay: true, time: null, endTime: null, reminderMinutes: null });
+    { kind: 'event', allDay: true, time: null, endTime: null, reminderMinutes: null, fullscreen: false });
   check('draft: to a note — no clock, no place, no reminder', entryDraftChanges(d, { ...d, kind: 'note' }),
-    { kind: 'note', allDay: false, time: null, endTime: null, location: '', reminderMinutes: null });
+    { kind: 'note', allDay: false, time: null, endTime: null, location: '', reminderMinutes: null, fullscreen: false });
   check('draft: new — everything', Object.keys(entryDraftChanges(null, d)).sort(), [...ENTRY_FIELDS].sort());
   check('draft: problems', [
     entryDraftProblem({ ...d, title: ' ' }),
