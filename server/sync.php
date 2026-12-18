@@ -93,6 +93,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    // Reject an oversized body before buffering it into memory. The decoded
+    // payload is capped again below; this just stops a huge upload early.
+    if ((int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 8 * 1024 * 1024) fail(413, 'Payload too large.');
     $body = json_decode(file_get_contents('php://input'), true);
     if (!is_array($body) || !array_key_exists('payload', $body)) fail(400, 'Expected { rev, payload }.');
 
