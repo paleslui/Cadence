@@ -782,4 +782,12 @@ Found a vulnerability? Please report it privately — see
 
 ## License
 
-[MIT](LICENSE) © Luigi Palese
+Dual-licensed, at your option, under either of:
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+- MIT license ([LICENSE-MIT](LICENSE-MIT))
+
+Unless you state otherwise, any contribution you submit for inclusion shall be
+dual-licensed as above, without additional terms.
+
+© Luigi Palese

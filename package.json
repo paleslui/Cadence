@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "description": "A personal all-in-one: a scheduling/trigger core with pluggable modules.",
+  "license": "MIT OR Apache-2.0",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
