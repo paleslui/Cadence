@@ -768,3 +768,18 @@ collection, and pushes the result back (`src/services/sync.js`, Settings →
 Sync). The app stays local-first; a device that is offline syncs later. A new kind of
 synced record is one `COLLECTIONS` line with a merge rule — see
 *If a module needs its data synced* above.
+
+## Security
+
+Sync is end-to-end encrypted: your data is sealed with AES-GCM-256 on the
+device (key derived from your passphrase via PBKDF2-SHA256) before it ever
+reaches the server, which only stores one opaque blob it cannot read. The
+passphrase and the sync token stay on your devices — they are never in this
+repository, the build, or any export.
+
+Found a vulnerability? Please report it privately — see
+[SECURITY.md](SECURITY.md). Don't open a public issue for security problems.
+
+## License
+
+[MIT](LICENSE) © Luigi Palese
