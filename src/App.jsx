@@ -12,14 +12,14 @@ import { reconcileDayReview } from './services/dayReview.js';
 import { Icon } from './components/Icons.jsx';
 
 // Storage keys left behind by modules that no longer exist. Habits was removed
-// in 2026-10 (git history keeps it): sync stopped carrying `habits.items` the
-// moment it left COLLECTIONS, but the records were still on the device and
-// every backup would have carried them on. Cleared at start, defensively — only
+// in 2026-10 and Lexicon (vocab) in 2026-12 (git history keeps both): sync
+// stopped carrying their keys the moment they left COLLECTIONS, but the records
+// were still on the device and every backup would have carried them on. Cleared at start, defensively — only
 // a key that is actually there is touched, and a failure is swallowed, since
 // tidying must never stand between you and the app. Idempotent, so it simply
 // runs on every start instead of keeping a "done" flag: a backup restored from
 // before the removal is tidied the same way on the reload that follows it.
-export const RETIRED_KEYS = ['habits.items'];
+export const RETIRED_KEYS = ['habits.items', 'vocab.learned', 'vocab.stats', 'vocab.settings'];
 
 export async function retireOrphanedKeys(store = storage) {
   let removed = 0;

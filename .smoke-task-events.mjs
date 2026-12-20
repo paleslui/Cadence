@@ -73,7 +73,7 @@ async function main() {
     ok(keys.includes('taskEvents.items'), 'taskEvents.items is a synced collection');
     ok(keys.includes('taskEvents.runs'), 'taskEvents.runs is a synced collection');
     ok(!keys.includes('taskEvents.alarms'), 'the alarm book stays on the device');
-    for (const k of ['planner.items', 'notes.items', 'vocab.learned', 'vocab.stats']) {
+    for (const k of ['planner.items', 'notes.items']) {
       ok(keys.includes(k), `${k} is still synced`);
     }
     // Habits left with its module (2026-10): its collection must not linger.

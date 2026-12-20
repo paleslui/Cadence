@@ -27,19 +27,20 @@ const eq = (a, b, name) => ok(JSON.stringify(a) === JSON.stringify(b), `${name} 
 
 async function main() {
   // --- the registry and sync ---------------------------------------------------
-  eq(MODULES.map(m => m.id), ['planner', 'calendar', 'vocab', 'notes', 'reminders'], 'the registry, in tile order');
+  eq(MODULES.map(m => m.id), ['planner', 'calendar', 'notes', 'reminders'], 'the registry, in tile order');
   ok(getModule('habits') === null, 'there is no habits module');
   ok(!SYNCED_KEYS.some(k => k.startsWith('habits')), 'and nothing of it syncs');
 
   // --- the start-up tidy --------------------------------------------------------
-  eq(RETIRED_KEYS, ['habits.items'], 'exactly habits.items is retired');
+  eq(RETIRED_KEYS, ['habits.items', 'vocab.learned', 'vocab.stats', 'vocab.settings'], 'habits and the three Lexicon keys are retired');
   await storage.clear();
   await storage.set('habits.items', [{ id: 'hab_1', title: 'Run', days: { '2026-10-01': true } }]);
   await storage.set('planner.items', [{ id: 'keep' }]);
   await storage.set('vocab.settings', { notify: true });
-  eq(await retireOrphanedKeys(), 1, 'removes the orphaned key when it is there');
+  eq(await retireOrphanedKeys(), 2, 'removes both orphaned keys when they are there');
   ok(!(await storage.keys()).includes('habits.items'), 'habits.items is gone from storage');
-  eq((await storage.keys()).sort(), ['planner.items', 'vocab.settings'], 'and nothing else was touched');
+  ok(!(await storage.keys()).includes('vocab.settings'), 'and so is vocab.settings');
+  eq((await storage.keys()).sort(), ['planner.items'], 'and nothing else was touched');
   eq(await storage.get('planner.items'), [{ id: 'keep' }], 'the planner’s records intact');
   eq(await retireOrphanedKeys(), 0, 'a second start does nothing');
   ok(!('habits.items' in (await buildBackup()).data), 'a backup taken after it carries no habits');
@@ -55,7 +56,7 @@ async function main() {
   // --- the shell's first paint -----------------------------------------------------
   const html = renderToStaticMarkup(h(App)).replace(/<!-- -->/g, '');
   ok(html.includes('class="dashboard'), 'the app opens on the dashboard');
-  ok(html.includes('week-glance'), 'with Lexicon’s week glance on it');
+  ok(!/lexicon|week-glance|vocab/i.test(html), 'and no trace of Lexicon');
   ok(!/habit/i.test(html), 'and no trace of habits');
   eq((html.match(/class="tile[ "]/g) || []).length, MODULES.length, 'one tile per module');
 

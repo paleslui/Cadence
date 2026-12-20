@@ -6,8 +6,7 @@ exact-time native notification), and every feature is a module pointed at that c
 
 It began as the **skeleton + home screen** with the native notification pipeline
 wired end-to-end (a working Reminders module proved it). It now carries the
-planner, the calendar (with entries of its own and its task events), notes,
-Lexicon and reminders, synced between phone and laptop.
+planner, the calendar (with entries of its own and its task events), notes and reminders, synced between phone and laptop.
 
 ## Architecture
 
@@ -31,8 +30,7 @@ skeleton (this app)
 │   │                  the planner's dated tasks; everything on a day editable from there
 │   ├── taskEvents/    recurring missions and their runs (hosted by the Calendar)
 │   ├── notes/         Keep-style notes, text or checklist
-│   ├── reminders/     the seed module (functional)
-│   └── vocab/         Lexicon — your daily words, one language a week, plus the Arcade
+│   └── reminders/     the seed module (functional)
 └── App.jsx            navigation + shared ModuleContext (dependency injection)
 
 Design tokens and primitives are documented in `DESIGN.md`; everything visual
@@ -54,15 +52,13 @@ decide what today holds is the planner, and the home screen is the clock above
 the doors.
 
 A *glance* is a small live panel a module may put between the spine and the
-tiles (the contract's optional `Glance` component). Lexicon's is the one there
-is: this week's language, today's words in it, and a dropdown to swap the
-language **for this week only** (see *Language Weeks* below). The dashboard
+tiles (the contract's optional `Glance` component). No module ships one today. The dashboard
 renders whatever glances the registry offers, inside an error boundary — a
 glance that throws disappears instead of taking the home screen with it.
 
 The spine shows appointments: the OS triggers queued for today plus whatever
 modules contribute through `timeline`. A module whose alarms are prompts rather
-than appointments opts out with `offSpine: true` — Lexicon does, because a word
+than appointments opts out with `offSpine: true`, because an alarm
 that arrives whenever is not an answer to "what happens next". It still
 schedules and still fires; it just doesn't claim a slot on the clock.
 
@@ -253,196 +249,6 @@ above it, the colours below.
 `notes.items` syncs per note, last write wins, with tombstones. Folders and tags
 are later work.
 
-### Lexicon (vocab)
-
-Advanced words a day in **one** language, each glossed in the other three. Six
-tabs: **Today** (the day's writing topic and words, the daily notification, the
-rotation and the topics),
-**Week** (whose week it is), **Cards** (flashcards), **Arcade**, **Browse** (the
-whole bank, searchable), and **Progress** (the level distribution, a
-studied-days grid, and a per-language breakdown — pure aggregation in
-`progress.js`).
-
-**Language Weeks** decide *which* language. Every Monday-to-Sunday week belongs
-to one, and the four take turns — **Italiano → Deutsch → English → Français**
-by default, then round again. Nothing about it is stored: the week's language
-is computed from the date (`weeks.js`, pure) — whole weeks since a fixed Monday,
-12 October 2026 (ISO 2026-W42, Italian), modulo the rotation. So there is no
-timer to drift, a month away needs no catching up, and it turns over at your
-local Monday midnight like the words turn over at your local midnight.
-
-- **This week only.** The dashboard's dropdown and the language chips on Today
-  set the same thing: an override `{ weekKey: '2026-W42', lang }` for the
-  current ISO week. It applies to that week and no other, so it lapses by
-  itself at Monday's midnight and the rotation carries on as if nothing had
-  happened — it never touches the order. Picking the rotation's own language
-  clears it.
-- **The order** is set on Today, under *Language weeks*: move a language up or
-  down, or reset to IT → DE → EN → FR. A new order counts at once, this week
-  included; the anchor stays put, so nothing else needs resetting. A reorder
-  that hands this week the very language it was swapped to drops the swap, so
-  no invisible pin is left behind.
-- **The Week tab** only shows: this week's language large in its own colour
-  (with a note when it was swapped), and the next three weeks of the rotation.
-
-**Writing topics** decide *what to write*. Each weekday has one — Monday a
-report, Tuesday a story, Wednesday an argument, Thursday a description, Friday
-an opinion, Saturday a message, Sunday a reflection — fixed to the day, never
-rotating (`topics.js`, pure; the weekday is `weekdayIndex()` in `weeks.js`, the
-same local day and Monday the weeks turn over on). Every default exists in all
-four languages and is shown in the **week's** language, swap included, so the
-week's language, the day's words and the day's topic make the whole
-fifteen-minute brief. The dashboard's glance carries the topic as a small line
-under the words; Today opens with it.
-
-- **Your own.** Under the rotation in the *Language weeks* card, seven fields —
-  Monday to Sunday — show each default in English. Change one and that day is
-  yours: your text, exactly as written, in every week whatever its language
-  (it is never translated). Empty a field, or leave the English as it was, and
-  the day keeps its default. Saved as you type, in `vocab.settings`
-  (`topicOverrides`, `{ 0..6: text }`, Monday 0) — device-local, not synced.
-- `topicFor()` in `vocab/index.jsx` is the one source for the dashboard and
-  Today, as `wordsFor()` is the words'. The topics touch no alarm: the
-  notification still carries the words only.
-
-**How many** is Today's other toggle, 1–4 words. Order, override, count and your
-topics live in `vocab.settings`, device-local like the notification hour — not synced, so
-another device keeps its own order and its own swap (the rotation itself,
-being computed, agrees everywhere with the same order). An older build's fixed
-`lang` is simply no longer read.
-
-They decide it for the **notification** too, not just the screen: `wordsFor()`
-in `vocab/index.jsx` is the one source for the Today tab, the dashboard, the
-planner's row and every queued alarm. Each alarm in the fortnight window carries
-the words of *its* day's week — this week's swap for the days still in it, the
-rotation's choice after — and changing the count, the order or this week's
-language rebuilds the window: an alarm carries its text with it, so leaving it
-alone would deliver last week's answer to this week's question. A swap running
-out on Monday needs no rebuild; the days after it were computed without it.
-
-The window is stamped with what it was built from (`vocab.alarms.basis`:
-order, swap, count, hour). Lexicon's `reconcile` — run at start, on every
-return and on the clock tick — compares the stamp and rebuilds a window built
-from anything else, without Lexicon being opened: in practice once, the first
-time this build meets the fortnight an older one queued in its fixed language.
-It only ever acts with notification permission already granted (a background
-check never prompts), and rebuilds run one at a time, so two of them — a
-dashboard pick and the Screen's top-up, say — can never leave a second,
-untracked set of alarms behind.
-
-The words themselves are chosen exactly as before (`engine.js`, untouched): the
-calendar day picks them, the week only picks the language they come from. So a
-language's words advance with the calendar while the other three have their
-weeks — its next week picks up where the calendar is, not where you left it.
-
-The alarm carries the words *with their meanings*, a line each, under a first
-line that is exactly what it always said:
-
-```
-Today's 4 Deutsch words
-Fernweh · Zeitgeist · verschmitzt · besonnen
-Fernweh — Sehnsucht nach fernen Orten
-…
-```
-
-Words first, because Android ellipsises a body it can't fit — so the change can
-only be richer than before, never poorer. Android paints `body` on one collapsed
-line and expands only a notification given a *style*: `services/scheduler.js`
-forwards `largeBody` + `summaryText` (BigTextStyle, which this payload is written
-for), so pulling the notification open shows every word with its meaning.
-(`inboxList`, a line per word, is not forwarded.)
-
-The selection is pure and additive (`engine.js`, `pickWordsForDay`). The first
-word of a day is exactly the one the bank has always given for that day and
-language, so `count: 1` is the old reading and turning the count up adds words
-rather than replacing the one you had. The extras are spread evenly around the
-same cycle's permutation, so consecutive days never overlap — except across a
-cycle boundary, where the bank reshuffles and knows nothing of the last pass's
-tail. That is the original one-a-day picker's own behaviour; closing it would
-mean giving every existing day a different word.
-
-**Review (spaced repetition).** `srs.js` derives review intervals *from* the
-level (it never moves one): struggling and level-0 words come back daily, +1
-rests two days, +2 four, +3 eight. Due-ness reads each stat record's `last`
-timestamp — which already syncs — so there is deliberately no extra storage
-key, and answering a word anywhere clears it from the queue. The planner's Today
-tab shows a "Review N words due" row through the module's own hooks, and
-Lexicon's own Today tab leads into a session: the Test game dealt the due deck,
-ten at a time, most-overdue first.
-
-**Levels.** Every word carries one number, −3…+3, moved a single step per
-answer: right pushes it up, wrong pulls it down. It's not a spaced-repetition
-schedule and doesn't pretend to be — it's "how am I doing on this word right
-now", and it drives everything: the Arcade's picker (weighted sampling without
-replacement, so a −3 word is eight times likelier to come round early than a
-+3), the Struggling / New / Learning / Known filter, and the coloured number
-beside every word in Browse. The logic is pure and lives in `levels.js`.
-
-Levels are stored *inside* the existing per-word `vocab.stats` record, next to
-`seen/correct/wrong/last`, so they sync with no change to `sync.js`.
-`mergeCounters` takes the max of every numeric field, so two devices that
-disagree keep the higher level — deliberate, and noted in `applyResult()`.
-
-**The Arcade** is one menu with three knobs — game, mode, level filter — and
-eight games. A mode is either a single language (prompt, answer and every wrong
-option in it) or **Joker**, which crosses two languages and re-rolls the pair
-every question: Fernweh → wanderlust → envie d'ailleurs. The rule that makes
-Joker fair is that all the options are in the *answer's* language; mix them and
-you can pick the right one out by its script without knowing the word.
-
-| Game | What it is |
-|---|---|
-| **Learn** | Meet the words — no pressure, no scoring. |
-| **Test** | Ten multiple-choice questions, both directions. The calm one. |
-| **Type** | No options — write the word out. The honest road to +3. |
-| **Cloze** | The word cut out of its own example sentence. |
-| **Seed** | The same gap, but you pick the word's first letters and finish it. |
-| **Speed** | Timed multiple choice; one miss or timeout ends the run. |
-| **Survival** | Three lives, endless, turns from choice to typing after eight. |
-| **Match** | Words ↔ meanings against a clock; cross-lingual in Joker. |
-
-Two games carry a setting of their own, and both sit in the hero beside the
-Play button rather than inside the round — each is built into the game's first
-render, so a knob turned mid-run would either do nothing or restart it:
-
-- **Match** picks its grid: **4, 6 or 8** pairs. The clock scales with it
-  (30s / 45s / 60s), so a pair is worth the same time at every size, and the
-  grid has to be *full* — `playable` refuses a size the words can't fill and
-  says which knob to turn.
-- **Cloze** picks its grade: **Mit Bedeutung** (the meaning shown under the
-  gap) or **Hart** (the gapped sentence and nothing else). Hard is the more
-  memory-bound of the two on purpose — without the meaning, part of what a gap
-  asks is "which word belonged to this sentence", and recall through rote beats
-  not reaching for the word at all.
-
-**Seed** is the newest and sits between Cloze and Type. A gapped sentence, four
-*word-beginnings* under it — one real, three the fronts of other words of the
-same language — and once you pick, that beginning drops into the field for you
-to finish. Wrong beginning ends the round at −1 and shows the word. It asks for
-the headword even in Joker: the whole interaction is "pick the start of a word,
-then finish the word", and every headword in the bank is a single word where
-12% of the glosses are phrases, so a third of one would be a fragment rather
-than a beginning.
-
-**Hints** (Type and Cloze only, and untimed by definition). One button, two
-presses: the first seeds the field with half the word and costs nothing; the
-second writes the whole thing in and caps the round at **−1**, or **−2** if you
-then get it wrong anyway. The arithmetic is `tipDelta()` in `games.js`, kept
-monotone in both directions — being right is never worth less than being wrong,
-and more help is never worth more — so a right answer can't fall below −1 and a
-wrong one can't climb above it. Seed has no hint: the beginning already is one.
-
-`Arcade.jsx` owns the one thing every game shares — `report(entry, correct,
-delta?)`, the only place a level ever moves — so a game added later can't get
-the scoring wrong, and every run ends on the same summary. The optional `delta`
-is how the hint is paid for; `applyResult()` takes a boolean *or* `{ correct,
-delta }`, and keeps the two apart deliberately: the counters record what was
-typed, the level records what it was worth. Games are pure-logic-first:
-everything decidable without React lives in `games.js` and is unit-tested.
-Personal bests (Speed, Survival, Match), the grid size and the Cloze grade sit
-in `vocab.settings`, device-local, alongside which game and mode you last had
-open.
-
 ### How other modules plug into the checklist
 
 Any module can offer a daily check without the planner knowing it exists:
@@ -457,7 +263,7 @@ export default { id: 'mymodule', /* … */, todayChecks };
 ```
 
 It then appears under **Planner → Today → Every day**, and tapping it opens that
-module. Lexicon already does this — and since the home screen stopped showing
+module. Since the home screen stopped showing
 the checklist, the planner is the only place these rows appear.
 
 A module can also implement `timeline(ctx)` to put timed entries on the home
@@ -470,7 +276,7 @@ One more optional hook, and one extension of `alerts`, came with task events:
 - `reconcile(ctx) → Promise<boolean>` — write down what the clock has decided
   while the app was closed (a run that reached its planned end, the next
   announcement), and say whether anything changed — anything a view shows or
-  sync carries; Lexicon rebuilding its own alarm book says no. The skeleton
+  sync carries; a module rebuilding its own alarm book from unchanged data says no. The skeleton
   calls it at start, on every return to the foreground, after every background
   sync (one started by hand in Settings is caught on the next tick), and on its
   clock tick; when it returns `true`, open views reload and a sync is queued.
@@ -480,14 +286,14 @@ One more optional hook, and one extension of `alerts`, came with task events:
   module's own words, which the dashboard shows under the alerts (where the
   planner's carry-over shows its count).
 
-And one component, with Language Weeks:
+And one component:
 
 - `Glance({ ctx, now, refreshKey })` — a small live panel on the home screen,
   between the spine and the tiles, for a module whose "now" is worth reading
   without opening it and that offers at most one quick decision there. It
   loads its own data (again when `ctx` changes identity or `refreshKey` moves),
   derives anything time-bound from `now`, writes only through its own module's
-  code and calls `ctx.refresh()` after it has. Lexicon's is the only one.
+  code and calls `ctx.refresh()` after it has. No module ships one today.
 
 ## Run it in the browser (fast dev loop)
 
@@ -633,8 +439,8 @@ requires an uninstall.
 2. Register it — one line in `src/modules/index.js`:
 
    ```js
-   import journal from './journal/index.jsx';
-   export const MODULES = [planner, calendar, vocab, notes, journal, reminders];
+   import mymodule from './mymodule/index.jsx';
+   export const MODULES = [planner, calendar, notes, reminders, mymodule];
    ```
 
 3. Ship it:
@@ -740,8 +546,8 @@ again — harmless, and over once every device has updated.)
 
 1. ~~**Cross-device sync**~~ — done: encrypted blob sync via `sync.php`, merged
    on-device per collection (see `src/services/sync.js` and Settings → Sync).
-2. ~~Port **Lexicon** into the vocab module~~ — done, and grown a level system,
-   the Arcade, a Progress tab and spaced-repetition review since.
+2. ~~Port **Lexicon** into a vocab module~~ — done, then in 2026-12 split out
+   into its own app, **Ludus** (github.com/paleslui/Ludus), and removed here.
 3. ~~**Habit tracker** module~~ — built, then removed again in 2026-10 (see
    *Habits — removed* above).
 4. ~~**Calendar** as its own module~~ — done: month, week and the day's agenda,

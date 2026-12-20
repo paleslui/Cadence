@@ -98,7 +98,7 @@ async function main() {
     const keys = COLLECTIONS.map(c => c.key);
     ok(keys.includes('calendarEntries.items'), 'calendarEntries.items is a synced collection');
     ok(!keys.includes('calendarEntries.alarms'), 'the reminder book stays on the device');
-    for (const k of ['planner.items', 'notes.items', 'taskEvents.items', 'taskEvents.runs', 'vocab.learned', 'vocab.stats']) {
+    for (const k of ['planner.items', 'notes.items', 'taskEvents.items', 'taskEvents.runs']) {
       ok(keys.includes(k), `${k} is still synced`);
     }
     eq(rule.empty, [], 'it starts empty');

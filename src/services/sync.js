@@ -16,7 +16,7 @@
 import { mergeItems } from '../modules/planner/model.js';
 import { mergeEvents, mergeRuns } from '../modules/taskEvents/model.js';
 import { mergeEntries } from '../modules/calendar/entries.js';
-import { mergeCounters, mergeById, unionMap, purgeTombstones } from './merge.js';
+import { mergeById, purgeTombstones } from './merge.js';
 import { decryptJSON, deriveKey, encryptJSON, newSalt } from './crypto.js';
 import { storage } from './storage.js';
 
@@ -69,18 +69,6 @@ export const COLLECTIONS = [
     // own, kind/all-day/start/end together so no merge ends an event before
     // it starts — and a tombstone is final (calendar/entries.js, mergeEntry).
     merge: (mine, theirs) => purgeTombstones(mergeEntries(mine, theirs))
-  },
-  {
-    key: 'vocab.learned',
-    empty: {},
-    // Days you studied only ever accumulate.
-    merge: unionMap
-  },
-  {
-    key: 'vocab.stats',
-    empty: {},
-    // Counters per word: max wins, so neither device's practice is thrown away.
-    merge: mergeCounters
   }
 ];
 
@@ -182,7 +170,7 @@ export async function syncNow({ maxRetries = 2 } = {}) {
         // so an existing store keeps working rather than being read as empty.
         remoteDoc = doc && doc.v === 2
           ? doc
-          : { data: { 'planner.items': doc?.items || [], 'vocab.learned': doc?.vocab || {} } };
+          : { data: { 'planner.items': doc?.items || [] } };
       } catch (e) {
         if (e.message === 'WRONG_PASSPHRASE') {
           await setState({ lastError: 'passphrase' });
