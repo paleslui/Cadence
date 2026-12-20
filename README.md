@@ -782,12 +782,13 @@ Found a vulnerability? Please report it privately — see
 
 ## License
 
-Dual-licensed, at your option, under either of:
+Copyright © 2026 Luigi Palese.
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
-- MIT license ([LICENSE-MIT](LICENSE-MIT))
+Licensed under the GNU Affero General Public License, version 3 ([LICENSE](LICENSE)).
+You may use, study and change this software. If you distribute it, or run a
+modified version as a network service, you must publish your source under the
+same license.
 
-Unless you state otherwise, any contribution you submit for inclusion shall be
-dual-licensed as above, without additional terms.
+Versions published before 20 December 2026 were dual-licensed MIT or Apache-2.0.
 
-© Luigi Palese
+For other licensing terms, write to info@novus-opus.ch.
