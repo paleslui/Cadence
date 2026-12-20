@@ -1,5 +1,15 @@
 # Cadence
 
+> Offline-first **planner, calendar, notes & alarms** for web and Android — one scheduling core, pluggable modules, and end-to-end-encrypted sync between phone and laptop.
+
+[![Live](https://img.shields.io/badge/live-cadence.novus--opus.ch-E0A458?style=flat-square)](https://cadence.novus-opus.ch) [![Platform](https://img.shields.io/badge/platform-web%20%2B%20Android-6E7681?style=flat-square)](https://cadence.novus-opus.ch) [![License](https://img.shields.io/badge/license-AGPL--3.0-5B84B1?style=flat-square)](LICENSE)
+
+<p align="center"><img src="docs/screenshot-dashboard.png" alt="Cadence — the home dashboard: today’s plan and the module tiles" width="330"></p>
+
+**[Open in your browser](https://cadence.novus-opus.ch)** · **[Download the Android APK](https://github.com/paleslui/Cadence/releases)** · built with React + Capacitor
+
+---
+
 A personal all-in-one: a **scheduling / trigger core** with **pluggable modules**.
 Not built to ship — built for you. The core does one thing well (fire a reliable,
 exact-time native notification), and every feature is a module pointed at that core.
