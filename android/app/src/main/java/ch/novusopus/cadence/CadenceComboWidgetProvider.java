@@ -66,6 +66,26 @@ public class CadenceComboWidgetProvider extends AppWidgetProvider {
         manager.notifyAppWidgetViewDataChanged(ids, R.id.combo_cal);
     }
 
+    /**
+     * Light repaint after a checklist tick: update only the done/total count and
+     * reload the checklist rows — WITHOUT rebuilding the widget. A full
+     * updateAppWidget re-attaches the list adapter at the same moment as the
+     * notify and swallows it, so the count moved but the row's tick didn't flip
+     * until a face toggle forced a clean rebind. This mirrors the snappy
+     * face-flip path, so the tick now lands at once.
+     */
+    static void refreshChecklistLight(Context context) {
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        int[] ids = manager.getAppWidgetIds(new ComponentName(context, CadenceComboWidgetProvider.class));
+        if (ids == null || ids.length == 0) return;
+        for (int id : ids) {
+            RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.cadence_combo_widget);
+            v.setTextViewText(R.id.combo_ctx, ctxLabel(context, id, faceFor(context, id)));
+            manager.partiallyUpdateAppWidget(id, v);
+        }
+        manager.notifyAppWidgetViewDataChanged(ids, R.id.combo_list);
+    }
+
     // The right-hand context label: done/total in Checklist, the period in Calendar.
     private static String countLabel(Context context) {
         String raw = context.getSharedPreferences(WidgetBridgePlugin.PREFS, Context.MODE_PRIVATE)

@@ -52,9 +52,11 @@ public class CadenceWidgetTapReceiver extends BroadcastReceiver {
             if (taskId == null || taskId.isEmpty()) return;
             recordToggle(context, taskId);
             // Header (done count) and the tapped row both changed. Repaint the
-            // standalone checklist widgets and the combined widget's checklist.
+            // standalone checklist widgets, and the combined widget's checklist
+            // via its light path (a full rebuild there re-attaches the list
+            // adapter and swallows the row reload — the tick-lag bug).
             CadenceWidgetProvider.refreshAll(context);
-            CadenceComboWidgetProvider.refreshAll(context);
+            CadenceComboWidgetProvider.refreshChecklistLight(context);
             return;
         }
 
