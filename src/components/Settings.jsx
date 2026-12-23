@@ -225,7 +225,19 @@ function DayReviewSection() {
   }
   function setAt(i, v) { if (!v) return; const next = times.slice(); next[i] = v; commit(next); }
   function removeAt(i) { commit(times.filter((_, idx) => idx !== i)); }
-  function addTime() { commit([...times, '12:00']); }
+  // Add a DISTINCT time — the list drops duplicates, so appending a fixed
+  // default would collapse on the second add. Pick the first free half-hour
+  // slot from noon onward, wrapping, so each tap adds a real new row.
+  function addTime() {
+    const used = new Set(times);
+    let pick = null;
+    for (let k = 0; k < 48; k++) {
+      const m = (720 + k * 30) % 1440;              // from 12:00, every 30 min, wrapping
+      const t = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+      if (!used.has(t)) { pick = t; break; }
+    }
+    if (pick) commit([...times, pick]);
+  }
 
   return (
     <section className="card">
