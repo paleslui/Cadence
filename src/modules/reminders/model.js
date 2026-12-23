@@ -34,6 +34,7 @@ export function newAlarm(partial = {}) {
     date: null,               // 'YYYY-MM-DD' ⇒ one-off (used when days is empty)
     enabled: true,
     image: null,              // a wallpaper filename in the app's data dir (added later)
+    images: [],               // a set of wallpaper filenames; a recurring alarm shows a random one each time
     alarmIds: [],             // the native occurrence alarms currently scheduled
     scheduledThrough: null,   // ISO of the furthest occurrence scheduled
     vibration: null,          // web-vibration pattern [buzz,pause,…]; null = app default
@@ -45,6 +46,13 @@ export function newAlarm(partial = {}) {
 }
 
 export function isRecurring(a) { return !!(a && a.days && a.days.length > 0); }
+
+// The background images for an alarm: its set, or its single legacy image, or none.
+export function imagesOf(a) {
+  if (a && Array.isArray(a.images) && a.images.length) return a.images;
+  if (a && a.image) return [a.image];
+  return [];
+}
 
 // Old notification reminders ({ id, title, at }) migrated to a disabled one-off
 // so nothing is lost and nothing silently turns into a full-screen alarm.

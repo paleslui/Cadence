@@ -35,7 +35,7 @@ function downscale(file, max = 1280, quality = 0.82) {
   });
 }
 
-export function AlarmEditor({ initial, initialImageUrl = null, onSave, onCancel, onDelete }) {
+export function AlarmEditor({ initial, initialImages = [], folders = [], onApplyFolder, onSaveFolder, onDeleteFolder, onSave, onCancel, onDelete }) {
   const base = initial || newAlarm();
   const [label, setLabel] = useState(base.label || '');
   const [time, setTime] = useState(base.time || '09:00');
@@ -43,11 +43,11 @@ export function AlarmEditor({ initial, initialImageUrl = null, onSave, onCancel,
   const [days, setDays] = useState(base.days && base.days.length ? [...base.days] : [1, 2, 3, 4, 5]);
   const [date, setDate] = useState(base.date || dateKey(new Date(Date.now() + 86400000)));
 
-  const [imageUrl, setImageUrl] = useState(initialImageUrl);   // preview (data URL)
-  const [imageData, setImageData] = useState(null);            // a freshly picked one
-  const [imageName, setImageName] = useState(base.image || null); // the existing file
-  const [removed, setRemoved] = useState(false);
+  const [images, setImages] = useState(initialImages || []);   // the whole set, as data URLs
   const [imgBusy, setImgBusy] = useState(false);
+  const [folderName, setFolderName] = useState('');
+  const [saveFolderOpen, setSaveFolderOpen] = useState(false);
+  const [manage, setManage] = useState(false);
   const fileRef = useRef(null);
 
   const [vibName, setVibName] = useState(base.vibrationName || DEFAULT_LABEL);
@@ -68,8 +68,7 @@ export function AlarmEditor({ initial, initialImageUrl = null, onSave, onCancel,
     time,
     days: mode === 'repeat' ? days : [],
     date: mode === 'once' ? date : null,
-    image: removed ? null : (imageName || null),
-    imageData: imageData || null,
+    images,
     vibration: selectedPattern,
     vibrationName: vibName
   };
@@ -81,17 +80,33 @@ export function AlarmEditor({ initial, initialImageUrl = null, onSave, onCancel,
   const allOn = days.length === 7;
 
   async function onFile(e) {
-    const file = e.target.files && e.target.files[0];
+    const files = Array.from(e.target.files || []);
     e.target.value = '';
-    if (!file) return;
+    if (!files.length) return;
     setImgBusy(true);
     try {
-      const url = await downscale(file);
-      setImageData(url);
-      setImageUrl(url);
-      setRemoved(false);
-    } catch { /* ignore an unreadable image */ }
-    setImgBusy(false);
+      for (const file of files) {
+        try {
+          const url = await downscale(file);
+          setImages(prev => (prev.length >= 20 ? prev : [...prev, url]));
+        } catch { /* skip an unreadable image */ }
+      }
+    } finally { setImgBusy(false); }
+  }
+
+  function removeAt(i) { setImages(prev => prev.filter((_, idx) => idx !== i)); }
+
+  async function pickFolder(id) {
+    const urls = await (onApplyFolder ? onApplyFolder(id) : Promise.resolve([]));
+    if (urls && urls.length) setImages(urls);
+  }
+
+  async function doSaveFolder() {
+    const name = folderName.trim();
+    if (!name || !images.length) return;
+    await (onSaveFolder ? onSaveFolder(name, images) : Promise.resolve());
+    setFolderName('');
+    setSaveFolderOpen(false);
   }
 
   function startRecording() { rec.current = { segs: [], downAt: 0, lastUp: 0 }; setRecView([]); setRecording(true); }
@@ -110,13 +125,6 @@ export function AlarmEditor({ initial, initialImageUrl = null, onSave, onCancel,
   function useRecording() {
     if (!recView.length) return;
     setCustomPattern([...recView]); setVibName('Custom'); setRecording(false); previewVibration(recView);
-  }
-
-  function removeImage() {
-    setImageData(null);
-    setImageUrl(null);
-    setImageName(null);
-    setRemoved(true);
   }
 
   return (
@@ -164,17 +172,78 @@ export function AlarmEditor({ initial, initialImageUrl = null, onSave, onCancel,
 
       <h3 className="section-h">Background</h3>
       <div className="card alarm-bg-card">
-        {imageUrl
-          ? <div className="alarm-bg-preview" style={{ backgroundImage: `url(${imageUrl})` }} />
-          : <div className="alarm-bg-preview empty">No image — the alarm uses the dark Cadence look.</div>}
-        <div className="row-btns">
-          <button className="btn ghost" disabled={imgBusy} onClick={() => fileRef.current?.click()}>
-            {imgBusy ? 'Loading…' : (imageUrl ? 'Change image' : 'Choose from gallery')}
-          </button>
-          {imageUrl && <button className="btn ghost danger" onClick={removeImage}>Remove</button>}
+        {images.length > 0 ? (
+          <div className="bg-grid">
+            {images.map((url, i) => (
+              <div key={i} className="bg-thumb" style={{ backgroundImage: `url(${url})` }}>
+                <button type="button" className="bg-thumb-x" onClick={() => removeAt(i)} aria-label="Remove">×</button>
+              </div>
+            ))}
+            {images.length < 20 && (
+              <button type="button" className="bg-thumb add" disabled={imgBusy} onClick={() => fileRef.current?.click()}>
+                {imgBusy ? '…' : '+'}
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="alarm-bg-preview empty">No image — the alarm uses the dark Cadence look.</div>
+        )}
+
+        {images.length === 0 && (
+          <div className="row-btns">
+            <button className="btn ghost" disabled={imgBusy} onClick={() => fileRef.current?.click()}>
+              {imgBusy ? 'Loading…' : 'Choose from gallery'}
+            </button>
+          </div>
+        )}
+
+        <p className="hint">
+          {images.length > 1
+            ? 'A recurring alarm shows a random one of these each time it rings. Stays on this phone.'
+            : 'Shown behind this alarm, frosted like glass. Add more for a random pick each time. Stays on this phone.'}
+        </p>
+
+        <div className="bg-folders">
+          {folders.length > 0 && (
+            <>
+              <div className="bg-folders-head">
+                <span className="mini-label">Folders</span>
+                <button type="button" className="link-btn" onClick={() => setManage(m => !m)}>
+                  {manage ? 'Done' : 'Manage'}
+                </button>
+              </div>
+              <div className="chips">
+                {folders.map(f => (
+                  <span key={f.id} className={'chip folder-chip' + (manage ? ' manage' : '')}>
+                    <button type="button" className="folder-chip-main" onClick={() => !manage && pickFolder(f.id)}>
+                      {f.name} <span className="folder-count">{(f.images || []).length}</span>
+                    </button>
+                    {manage && (
+                      <button type="button" className="folder-chip-x" onClick={() => onDeleteFolder?.(f.id)} aria-label="Delete folder">×</button>
+                    )}
+                  </span>
+                ))}
+              </div>
+            </>
+          )}
+
+          {saveFolderOpen ? (
+            <div className="row-btns folder-save">
+              <input className="text-input" placeholder="Folder name" value={folderName}
+                onChange={e => setFolderName(e.target.value)} maxLength={40} autoFocus />
+              <button className="btn primary" disabled={!folderName.trim() || !images.length} onClick={doSaveFolder}>Save</button>
+              <button className="btn ghost" onClick={() => { setSaveFolderOpen(false); setFolderName(''); }}>Cancel</button>
+            </div>
+          ) : (
+            images.length > 0 && (
+              <button type="button" className="link-btn" onClick={() => setSaveFolderOpen(true)}>
+                Save these as a folder…
+              </button>
+            )
+          )}
         </div>
-        <p className="hint">Shown behind this alarm, frosted like glass. Stays on this phone.</p>
-        <input ref={fileRef} type="file" accept="image/*" onChange={onFile} style={{ display: 'none' }} />
+
+        <input ref={fileRef} type="file" accept="image/*" multiple onChange={onFile} style={{ display: 'none' }} />
       </div>
 
       <h3 className="section-h">Vibration</h3>

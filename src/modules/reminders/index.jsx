@@ -17,9 +17,10 @@ import { fullScreenAlarm } from '../../services/alarmBridge.js';
 import { deleteAlarmImage, readAlarmImage, saveAlarmImage } from '../../services/alarmImages.js';
 import { AlarmEditor } from './AlarmEditor.jsx';
 import {
-  isRecurring, migrate, newAlarm, occurrencesOf, repeatLabel, timeParts
+  imagesOf, isRecurring, migrate, newAlarm, occurrencesOf, repeatLabel, timeParts
 } from './model.js';
 import { toWaveformCsv } from './vibrations.js';
+import { loadFolders, createFolder, getFolder, deleteFolder } from '../../services/alarmFolders.js';
 
 const KEY = 'reminders.items';
 
@@ -44,6 +45,7 @@ async function scheduleAlarm(ctx, a) {
     return { ...a, enabled: isRecurring(a) ? a.enabled : false, alarmIds: [], scheduledThrough: null, updatedAt: stamp };
   }
   const fs = (await ctx.storage.get('fsalarm.settings', {})) || {};
+  const pool = imagesOf(a);   // a recurring alarm shows a random image from the set each firing
   const ids = [];
   for (const at of occ) {
     const id = makeId('reminders');
@@ -51,7 +53,7 @@ async function scheduleAlarm(ctx, a) {
       await fullScreenAlarm.schedule({
         id, at, title: a.label || 'Reminder', body: '',
         sound: fs.sound !== false, vibrate: fs.vibrate !== false,
-        module: 'reminders', routeId: String(a.id), image: a.image || '',
+        module: 'reminders', routeId: String(a.id), image: pool.length ? pool[Math.floor(Math.random() * pool.length)] : '',
         vibration: toWaveformCsv(a.vibration)
       });
       ids.push(id);
@@ -92,7 +94,8 @@ export async function reconcileReminders(ctx) {
 function Screen({ ctx, params, onParamsUsed }) {
   const [items, setItems] = useState([]);
   const [editing, setEditing] = useState(null);   // null | 'new' | alarm
-  const [editingImageUrl, setEditingImageUrl] = useState(null); // data URL of the editing alarm's saved wallpaper
+  const [editingImages, setEditingImages] = useState([]);   // the editing alarm's wallpapers as data URLs
+  const [folders, setFolders] = useState([]);
   const [fsOk, setFsOk] = useState(true);
   const [busy, setBusy] = useState(false);
   const [menuFor, setMenuFor] = useState(null);
@@ -101,11 +104,13 @@ function Screen({ ctx, params, onParamsUsed }) {
   // wallpaper (if any) into a data URL so the editor can preview it.
   const openEditor = useCallback(async (alarmOrNew) => {
     if (alarmOrNew === 'new' || !alarmOrNew) {
-      setEditingImageUrl(null);
+      setEditingImages([]);
       setEditing('new');
       return;
     }
-    setEditingImageUrl(alarmOrNew.image ? await readAlarmImage(alarmOrNew.image) : null);
+    const urls = [];
+    for (const n of imagesOf(alarmOrNew)) { const u = await readAlarmImage(n); if (u) urls.push(u); }
+    setEditingImages(urls);
     setEditing(alarmOrNew);
   }, []);
 
@@ -113,6 +118,7 @@ function Screen({ ctx, params, onParamsUsed }) {
     const list = await load(ctx);
     list.sort((a, b) => (a.time || '').localeCompare(b.time || ''));
     setItems(list);
+    setFolders(await loadFolders(ctx));
     setFsOk(await fullScreenAlarm.canUseFullScreen());
   }, [ctx]);
 
@@ -169,12 +175,12 @@ function Screen({ ctx, params, onParamsUsed }) {
       await ctx.scheduler.requestPermission();
       const all = await load(ctx);
       const copy = newAlarm({ label: a.label, time: a.time, days: [...(a.days || [])], date: a.date, vibration: a.vibration || null, vibrationName: a.vibrationName || null });
-      let image = null;
-      if (a.image) {
-        const dataUrl = await readAlarmImage(a.image);
-        if (dataUrl) image = await saveAlarmImage(copy.id, dataUrl);
+      const images = [];
+      for (const n of imagesOf(a)) {
+        const url = await readAlarmImage(n);
+        if (url) { const nn = await saveAlarmImage(copy.id, url); if (nn) images.push(nn); }
       }
-      const scheduled = await scheduleAlarm(ctx, { ...copy, image, enabled: a.enabled });
+      const scheduled = await scheduleAlarm(ctx, { ...copy, image: null, images, enabled: a.enabled });
       await persist([...all, scheduled]);
     } finally { setBusy(false); }
   }
@@ -186,36 +192,49 @@ function Screen({ ctx, params, onParamsUsed }) {
       const all = await load(ctx);
       const exists = all.some(x => x.id === draft.id);
       const prev = exists ? all.find(x => x.id === draft.id) : null;
-      const { imageData, ...rest } = draft;          // imageData is a transient data URL, never persisted
+      const { images: draftImages, imageData, image: _legacy, ...rest } = draft;
       const base = exists ? rest : newAlarm(rest);
 
-      // Resolve the per-alarm wallpaper file (stored by filename in the app's
-      // data dir; the native alarm screen reads it back by name).
-      let image = base.image || null;
-      if (imageData) {
-        if (prev?.image) await deleteAlarmImage(prev.image);   // replacing an old picture
-        image = await saveAlarmImage(base.id, imageData);
-      } else if (prev?.image && !base.image) {
-        await deleteAlarmImage(prev.image);                    // picture cleared
-        image = null;
-      }
+      // The editor hands back the whole set as data URLs. Rewrite the alarm's
+      // files from scratch: drop the old ones, save the current set fresh.
+      for (const n of (prev ? imagesOf(prev) : [])) await deleteAlarmImage(n);
+      const names = [];
+      for (const url of (draftImages || [])) { const n = await saveAlarmImage(base.id, url); if (n) names.push(n); }
 
-      const updated = await scheduleAlarm(ctx, { ...base, image, enabled: true });
+      const updated = await scheduleAlarm(ctx, { ...base, image: null, images: names, enabled: true });
       const list = exists ? all.map(x => (x.id === updated.id ? updated : x)) : [...all, updated];
       await persist(list);
       setEditing(null);
-      setEditingImageUrl(null);
+      setEditingImages([]);
       setFsOk(await fullScreenAlarm.canUseFullScreen());
     } finally { setBusy(false); }
   }
 
   async function removeAlarm(a) {
     await cancelAlarm(a);
-    if (a.image) await deleteAlarmImage(a.image);
+    for (const n of imagesOf(a)) await deleteAlarmImage(n);
     const all = await load(ctx);
     await persist(all.filter(x => x.id !== a.id));
     setEditing(null);
-    setEditingImageUrl(null);
+    setEditingImages([]);
+  }
+
+  async function applyFolder(id) {
+    const f = await getFolder(ctx, id);
+    if (!f) return [];
+    const urls = [];
+    for (const n of f.images || []) { const u = await readAlarmImage(n); if (u) urls.push(u); }
+    return urls;
+  }
+  async function saveFolderFrom(name, urls) {
+    const names = [];
+    for (const url of urls) { const n = await saveAlarmImage('folder', url); if (n) names.push(n); }
+    await createFolder(ctx, name, names);
+    setFolders(await loadFolders(ctx));
+  }
+  async function removeFolder(id) {
+    await deleteFolder(ctx, id);
+    setFolders(await loadFolders(ctx));
   }
 
   if (editing) {
@@ -223,9 +242,13 @@ function Screen({ ctx, params, onParamsUsed }) {
     return (
       <AlarmEditor
         initial={alarm}
-        initialImageUrl={editingImageUrl}
+        initialImages={editingImages}
+        folders={folders}
+        onApplyFolder={applyFolder}
+        onSaveFolder={saveFolderFrom}
+        onDeleteFolder={removeFolder}
         onSave={saveAlarm}
-        onCancel={() => { setEditing(null); setEditingImageUrl(null); }}
+        onCancel={() => { setEditing(null); setEditingImages([]); }}
         onDelete={alarm ? () => removeAlarm(alarm) : null}
       />
     );

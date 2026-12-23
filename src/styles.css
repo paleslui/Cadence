@@ -1389,6 +1389,28 @@ div.cal-item { cursor: default; }
 .alarm-bg-card .alarm-bg-preview { width: 100%; aspect-ratio: 9 / 16; max-height: 220px; border-radius: 14px; background-size: cover; background-position: center; background-color: #141414; border: 1px solid var(--line); margin-bottom: var(--sp-3); }
 .alarm-bg-card .alarm-bg-preview.empty { display: grid; place-items: center; text-align: center; padding: 0 18px; color: var(--muted); font-size: 13px; aspect-ratio: auto; min-height: 92px; }
 
+/* multi-image set: a grid of wallpaper thumbnails + an add tile */
+.alarm-bg-card .bg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; margin-bottom: var(--sp-3); }
+.bg-thumb { position: relative; aspect-ratio: 9 / 16; border-radius: 11px; background-size: cover; background-position: center; background-color: #141414; border: 1px solid var(--line); }
+.bg-thumb-x { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border-radius: 50%; border: 0; background: rgba(0,0,0,0.62); color: #fff; font-size: 15px; line-height: 1; cursor: pointer; display: grid; place-items: center; backdrop-filter: blur(2px); }
+.bg-thumb.add { display: grid; place-items: center; background: var(--panel-2); color: var(--muted); font-size: 26px; font-weight: 300; cursor: pointer; border-style: dashed; }
+.bg-thumb.add:hover { color: var(--ink); border-color: var(--muted); }
+.bg-thumb.add:disabled { opacity: 0.6; cursor: default; }
+
+/* reusable folders of wallpapers */
+.bg-folders { margin-top: var(--sp-3); display: flex; flex-direction: column; gap: 8px; }
+.bg-folders-head { display: flex; align-items: center; justify-content: space-between; }
+.mini-label { font-family: var(--mono); font-size: var(--fs-label); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.link-btn { background: transparent; border: 0; color: var(--brass); font-size: var(--fs-note); cursor: pointer; padding: 2px 0; align-self: flex-start; }
+.link-btn:hover { text-decoration: underline; }
+.folder-chip { display: inline-flex; align-items: center; gap: 0; padding: 0; overflow: hidden; }
+.folder-chip-main { background: transparent; border: 0; color: inherit; font: inherit; padding: 7px 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.folder-chip.manage .folder-chip-main { cursor: default; }
+.folder-count { font-family: var(--mono); font-size: 10px; color: var(--muted); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 1px 5px; }
+.folder-chip-x { background: transparent; border: 0; border-left: 1px solid var(--line); color: var(--danger); font-size: 15px; line-height: 1; padding: 7px 10px; cursor: pointer; }
+.folder-save { gap: 8px; align-items: center; }
+.folder-save .text-input { flex: 1; background: var(--panel-2); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r-md); padding: 9px 11px; font-family: var(--sans); font-size: 14px; min-width: 0; }
+
 .fab { position: fixed; right: max(var(--gutter), env(safe-area-inset-right)); bottom: calc(env(safe-area-inset-bottom) + 22px); width: 56px; height: 56px; border-radius: 50%; background: var(--brass); color: #1c160c; border: 0; font-size: 30px; font-weight: 300; line-height: 1; box-shadow: var(--elev-2); cursor: pointer; z-index: 30; display: grid; place-items: center; }
 .fab:active { transform: translateY(1px); }
 
