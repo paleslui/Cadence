@@ -401,6 +401,15 @@ public class CadenceAlarmActivity extends Activity implements CadenceAlarmView.L
     }
 
     private void dismissNotification(int id) {
+        // Stop the foreground alarm service, which clears its ongoing
+        // notification (a foreground notification can't be dismissed with
+        // nm.cancel while the service holds it).
+        try {
+            Intent stop = new Intent(this, CadenceAlarmService.class).setAction(CadenceAlarmService.ACTION_STOP);
+            startService(stop);
+        } catch (Throwable ignored) {}
+        // And cancel the plain notification too, for the inline-fallback path
+        // where no service ever ran.
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) { try { nm.cancel(id); } catch (Exception ignored) {} }
     }

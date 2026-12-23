@@ -146,6 +146,23 @@
         <receiver
             android:name=".CadenceAlarmReceiver"
             android:exported="false" />
+
+        <!--
+            The foreground service the alarm receiver hands off to, so the full-
+            screen alarm screen takes over even while the phone is unlocked and in
+            use (where a background activity start from the receiver alone is
+            easily refused — more so under Battery Saver). "specialUse": there is
+            no FGS type for an alarm clock, and this app is sideloaded, so no Play
+            review applies. Not exported — only this app starts it.
+        -->
+        <service
+            android:name=".CadenceAlarmService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="alarm" />
+        </service>
     </application>
 
     <!-- Permissions -->
@@ -181,6 +198,15 @@
     -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!--
+        The alarm receiver hands off to CadenceAlarmService (a foreground service)
+        so the alarm screen reliably takes over even while the phone is in use.
+        FOREGROUND_SERVICE is the base permission; FOREGROUND_SERVICE_SPECIAL_USE
+        is its Android-14 type grant (an alarm clock fits no other FGS type).
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!--
         RECEIVE_BOOT_COMPLETED, WAKE_LOCK and POST_NOTIFICATIONS are contributed by

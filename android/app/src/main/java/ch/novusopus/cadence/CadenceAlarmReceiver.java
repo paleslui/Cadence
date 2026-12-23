@@ -8,25 +8,31 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.PowerManager;
 
 /**
  * Fires when a Cadence full-screen alarm comes due (set via AlarmBridgePlugin,
- * delivered by AlarmManager). It does the one thing a background alarm trigger
- * must: get the full-screen alarm screen (CadenceAlarmActivity) in front of the
- * user — on the lock screen or with the screen off.
+ * delivered by AlarmManager). Its one job: get the full-screen alarm screen
+ * (CadenceAlarmActivity) in front of the user — on the lock screen, with the
+ * screen off, or even while the phone is unlocked and in use.
  *
- * Two routes to the screen, on purpose:
+ * It hands off to CadenceAlarmService (a foreground service) to do that, because
+ * a running foreground service — which an exact alarm is allowed to start from
+ * the background — has a stronger, longer-lived claim to take over the screen
+ * than this receiver's brief window, the difference that matters when the phone
+ * is in use or Battery Saver is on. If the hand-off is refused, it does the same
+ * work inline as a fallback (fireInline), so an alarm is never swallowed.
+ *
+ * Two routes to the screen either way:
  *   - a high-importance notification carrying a FULL-SCREEN INTENT, which the
  *     system launches full-screen when the device is locked/asleep and shows as
  *     a heads-up when it isn't; and
  *   - a direct startActivity, so an unlocked, in-use phone still gets the full
  *     takeover rather than only a heads-up.
- * The activity is singleInstance, so the two routes can't stack.
  *
  * Not exported (see the manifest): only this app's own AlarmManager intents
- * reach it. Display fields and the sound/vibrate choice ride along as extras,
- * so the fired alarm — and any snooze it later sets — carries all it needs.
+ * reach it. Display fields and the sound/vibrate choice ride along as extras.
  */
 public class CadenceAlarmReceiver extends BroadcastReceiver {
 
@@ -50,14 +56,8 @@ public class CadenceAlarmReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         if (intent == null) return;
 
-        int id = intent.getIntExtra(EXTRA_ID, 0);
-        String title = intent.getStringExtra(EXTRA_TITLE);
-        String body = intent.getStringExtra(EXTRA_BODY);
-        if (title == null) title = "Cadence";
-        if (body == null) body = "";
-
-        // Briefly hold a wake lock so posting the notification / starting the
-        // activity isn't cut short while the device is dozing.
+        // Briefly hold a wake lock so the hand-off (or the inline fallback) isn't
+        // cut short while the device is dozing.
         PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
         PowerManager.WakeLock wl = null;
         try {
@@ -69,6 +69,34 @@ public class CadenceAlarmReceiver extends BroadcastReceiver {
 
         ensureChannel(context);
 
+        // Hand off to the foreground service — it has the standing to take over
+        // the screen even while the phone is unlocked and in use. An exact alarm
+        // may start a foreground service from the background; if the system still
+        // refuses, fall back to doing the same work inline here.
+        boolean handed = false;
+        try {
+            Intent svc = new Intent(context, CadenceAlarmService.class).setAction(ACTION_FIRE);
+            copyExtras(intent, svc);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(svc);
+            else context.startService(svc);
+            handed = true;
+        } catch (Throwable t) {
+            handed = false;
+        }
+
+        if (!handed) fireInline(context, intent);
+
+        if (wl != null) { try { wl.release(); } catch (Exception ignored) {} }
+    }
+
+    /** The old path: post the notification and start the activity from here. */
+    static void fireInline(Context context, Intent intent) {
+        int id = intent.getIntExtra(EXTRA_ID, 0);
+        String title = intent.getStringExtra(EXTRA_TITLE);
+        String body = intent.getStringExtra(EXTRA_BODY);
+        if (title == null) title = "Cadence";
+        if (body == null) body = "";
+
         Intent activityIntent = new Intent(context, CadenceAlarmActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                     | Intent.FLAG_ACTIVITY_CLEAR_TASK
@@ -76,24 +104,39 @@ public class CadenceAlarmReceiver extends BroadcastReceiver {
                     | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
         copyExtras(intent, activityIntent);
 
-        // Android 14 (API 34) stopped letting a background full-screen-intent or
-        // activity start take over by default, so an alarm fired while the phone is
-        // in use could stay a mere heads-up until tapped. An alarm app (holding the
-        // exact-alarm appop and firing via setAlarmClock) may opt back in; without
-        // this the takeover-while-in-use is unreliable.
-        android.os.Bundle balOpts = null;
-        if (Build.VERSION.SDK_INT >= 34) {
-            android.app.ActivityOptions ao = android.app.ActivityOptions.makeBasic();
-            try {
-                ao.setPendingIntentBackgroundActivityStartMode(
-                    android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
-            } catch (Throwable ignored) {}
-            balOpts = ao.toBundle();
-        }
+        Bundle balOpts = balOptions();
         PendingIntent fsPi = (balOpts != null)
             ? PendingIntent.getActivity(context, id, activityIntent, piFlags(), balOpts)
             : PendingIntent.getActivity(context, id, activityIntent, piFlags());
 
+        Notification notif = buildAlarmNotification(context, title, body, fsPi);
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) { try { nm.notify(id, notif); } catch (Exception ignored) {} }
+
+        try {
+            if (balOpts != null) context.startActivity(activityIntent, balOpts);
+            else context.startActivity(activityIntent);
+        } catch (Exception ignored) {}
+    }
+
+    /**
+     * The Android-14 background-activity-start opt-in. Before API 34 there was no
+     * such gate, so null (nothing to opt into). An alarm app — holding the exact-
+     * alarm appop and firing via setAlarmClock — is allowed this, so a takeover
+     * while the phone is in use works rather than staying a mere heads-up.
+     */
+    static Bundle balOptions() {
+        if (Build.VERSION.SDK_INT < 34) return null;
+        android.app.ActivityOptions ao = android.app.ActivityOptions.makeBasic();
+        try {
+            ao.setPendingIntentBackgroundActivityStartMode(
+                android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+        } catch (Throwable ignored) {}
+        return ao.toBundle();
+    }
+
+    /** The alarm's full-screen notification — the fallback/heads-up route. */
+    static Notification buildAlarmNotification(Context context, String title, String body, PendingIntent fsPi) {
         Notification.Builder b;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             b = new Notification.Builder(context, CHANNEL_ID);
@@ -109,23 +152,7 @@ public class CadenceAlarmReceiver extends BroadcastReceiver {
          .setAutoCancel(false)
          .setContentIntent(fsPi)
          .setFullScreenIntent(fsPi, true);
-
-        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm != null) {
-            try { nm.notify(id, b.build()); } catch (Exception ignored) {}
-        }
-
-        // Also bring the activity up directly — covers the unlocked, in-use case
-        // where a full-screen intent would otherwise be only a heads-up. Alarm
-        // apps (holding the exact-alarm appop, using setAlarmClock) are allowed
-        // this background activity start; if it's blocked, the notification above
-        // is the fallback, so a failure here is not fatal.
-        try {
-            if (balOpts != null) context.startActivity(activityIntent, balOpts);
-            else context.startActivity(activityIntent);
-        } catch (Exception ignored) {}
-
-        if (wl != null) { try { wl.release(); } catch (Exception ignored) {} }
+        return b.build();
     }
 
     static void ensureChannel(Context context) {
