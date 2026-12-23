@@ -83,6 +83,14 @@ public class CadenceAlarmActivity extends Activity implements CadenceAlarmView.L
         String image = it.getStringExtra(CadenceAlarmReceiver.EXTRA_IMAGE);
         if (image != null && !image.isEmpty()) loadWallpaper(image);
 
+        // The screen was taken over, so stand the foreground service's safety-net
+        // ring down before it starts — this activity owns the sound and the UI
+        // from here. (In use, where this activity can't show, the service rings
+        // instead.) Harmless no-op if no service is running.
+        try {
+            startService(new Intent(this, CadenceAlarmService.class).setAction(CadenceAlarmService.ACTION_STOP));
+        } catch (Throwable ignored) {}
+
         startAlarmFeedback();
     }
 
