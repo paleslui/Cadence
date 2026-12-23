@@ -358,6 +358,10 @@ body {
 
 /* settings + backup */
 .settings-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: 6px 0; font-size: 14.5px; }
+.review-times { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.review-time-row { display: flex; align-items: center; gap: 8px; }
+.review-time-row input[type=time] { flex: 1; background: var(--panel-2); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; font-family: var(--mono); font-size: 15px; }
+.review-time-row .iconbtn { flex: none; color: var(--danger); font-size: 16px; line-height: 1; }
 .confirm { margin-top: 14px; padding: 14px; border: 1px solid var(--danger-line); border-radius: var(--r-md); background: color-mix(in srgb, var(--danger) 8%, transparent); }
 .confirm p { margin: 0 0 8px; font-size: 14px; line-height: 1.45; }
 .status { font-family: var(--mono); font-size: 12px; }

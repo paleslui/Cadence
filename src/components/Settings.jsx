@@ -7,6 +7,7 @@ import {
 } from '../services/backup.js';
 import { storage } from '../services/storage.js';
 import { fullScreenAlarm } from '../services/alarmBridge.js';
+import { reviewTimes } from '../services/dayReview.js';
 import { describeStatus, getConfig, getState, isConfigured, setConfig, syncNow } from '../services/sync.js';
 
 function SyncSection({ onSynced }) {
@@ -201,14 +202,12 @@ function FullScreenAlarmSection() {
 // hours before the day's rollover it fires. Device-local, in planner.settings.
 function DayReviewSection() {
   const [on, setOn] = useState(false);
-  const [hours, setHours] = useState(1);
-  const [start, setStart] = useState('');
+  const [times, setTimes] = useState([]);
 
   useEffect(() => {
     storage.get('planner.settings', {}).then(s => {
       setOn(!!(s && s.dayReview));
-      setHours(s && s.dayReviewHours != null ? Number(s.dayReviewHours) : 1);
-      setStart((s && s.dayStart) || '');
+      setTimes(reviewTimes(s || {}));
     }).catch(() => {});
   }, []);
 
@@ -217,22 +216,24 @@ function DayReviewSection() {
     await storage.set('planner.settings', { ...s, ...p });
   }
   async function toggle() { const v = !on; setOn(v); await patch({ dayReview: v }); }
-  async function setH(v) {
-    const n = Math.min(23, Math.max(0, Math.round(Number(v) || 0)));
-    setHours(n); await patch({ dayReviewHours: n });
-  }
 
-  const toMin = s => { const m = /^(\d{1,2}):(\d{2})$/.exec(s || ''); return m ? (+m[1] * 60 + +m[2]) : 0; };
-  const fireMin = ((toMin(start) - hours * 60) % 1440 + 1440) % 1440;
-  const fireLabel = `${String(Math.floor(fireMin / 60)).padStart(2, '0')}:${String(fireMin % 60).padStart(2, '0')}`;
+  // Persist the list and keep the rows in step; sorted so they read in order.
+  async function commit(list) {
+    const clean = Array.from(new Set(list.filter(Boolean))).sort();
+    setTimes(clean);
+    await patch({ dayReviewTimes: clean });
+  }
+  function setAt(i, v) { if (!v) return; const next = times.slice(); next[i] = v; commit(next); }
+  function removeAt(i) { commit(times.filter((_, idx) => idx !== i)); }
+  function addTime() { commit([...times, '12:00']); }
 
   return (
     <section className="card">
       <h3 className="card-h">Day review alarm</h3>
       <p className="hint">
-        A full-screen alarm a set number of hours before your day ends, showing the
-        day’s whole checklist — a nudge for what’s still open, or a cheer when it’s
-        all done. Swipe to clear or snooze, like any alarm. On this phone only.
+        A full-screen alarm that shows the day’s whole checklist × a nudge for what’s
+        still open, or a cheer when it’s all done. Swipe to clear or snooze, like any alarm.
+        Add a time for each moment you want the nudge. On this phone only.
       </p>
       <div className="settings-row" style={{ marginTop: 12 }}>
         <span>Day review</span>
@@ -240,14 +241,21 @@ function DayReviewSection() {
       </div>
       {on && (
         <>
-          <div className="settings-row">
-            <span>Hours before day’s end</span>
-            <input type="number" min="0" max="23" step="1" value={hours}
-              onChange={e => setH(e.target.value)} style={{ width: 64 }}
-              aria-label="Hours before the day ends" />
+          <div className="review-times">
+            {times.map((t, i) => (
+              <div key={i} className="review-time-row">
+                <input type="time" value={t} onChange={e => setAt(i, e.target.value)} aria-label="Review time" />
+                {times.length > 1 && (
+                  <button className="iconbtn" onClick={() => removeAt(i)} aria-label="Remove this time">×</button>
+                )}
+              </div>
+            ))}
           </div>
+          <button className="btn ghost wide" style={{ marginTop: 10 }} onClick={addTime}>+ Add a time</button>
           <p className="hint" style={{ marginTop: 8 }}>
-            Your day rolls over at {start && start !== '00:00' ? start : 'midnight'}, so it fires around {fireLabel}.
+            {times.length > 1
+              ? `Fires at ${times.join(', ')} each day.`
+              : 'Fires once a day at this time.'}
           </p>
         </>
       )}

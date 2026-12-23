@@ -32,6 +32,37 @@ export function reviewHours(settings) {
   return Math.min(23, Math.max(0, n));
 }
 
+const HHMM = /^(\d{1,2}):(\d{2})$/;
+function hhmm(min) {
+  const m = ((min % 1440) + 1440) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+
+// The review's clock times for the day. An explicit list (dayReviewTimes) wins;
+// otherwise the legacy single time derived from dayReviewHours before the
+// day-start boundary, so a review set up before this keeps firing where it did.
+export function reviewTimes(settings) {
+  const list = settings && settings.dayReviewTimes;
+  if (Array.isArray(list)) {
+    const clean = list.filter(t => HHMM.test(t));
+    if (clean.length) return clean;
+    if (list.length) return [];          // explicitly emptied -> no review
+  }
+  const startMin = dayStartMinutes(settings);
+  return [hhmm(startMin - reviewHours(settings) * 60)];
+}
+
+// The next time the clock reads `timeStr` strictly after `now`, and the logical
+// day that moment belongs to. { at (ms), key } or null for a bad time.
+export function nextClockFire(timeStr, settings, now = new Date()) {
+  const m = HHMM.exec(timeStr || '');
+  if (!m) return null;
+  const d = new Date(now);
+  d.setHours(Math.min(23, +m[1]), Math.min(59, +m[2]), 0, 0);
+  if (d.getTime() <= now.getTime()) d.setDate(d.getDate() + 1);
+  return { at: d.getTime(), key: todayKey(settings, d) };
+}
+
 // The day's whole checklist, in the app's own order: fixed dailies first, then
 // the day's picks (sortPlan), each as { t: title, d: done }. The same rows the
 // widget and DayPlan show — one flat list.
@@ -73,57 +104,71 @@ export function reviewFireAt(settings, hours, now = new Date()) {
 export async function reconcileDayReview(ctx, now = new Date()) {
   const settings = (await ctx.storage.get(SETTINGS, {})) || {};
   const book = (await ctx.storage.get(BOOK, {})) || {};
+  const prevByTime = (book && book.byTime) || {};
 
-  const clear = async () => {
-    if (book && book.id != null) {
-      try { await fullScreenAlarm.cancel(book.id); } catch { /* already gone */ }
-      await ctx.storage.set(BOOK, {});
+  // Cancel everything this book has on the schedule -- the current per-time map
+  // and any single-alarm book from before multiple times existed.
+  const cancelAll = async () => {
+    if (book && book.id != null) { try { await fullScreenAlarm.cancel(book.id); } catch { /* gone */ } }
+    for (const b of Object.values(prevByTime)) {
+      if (b && b.id != null) { try { await fullScreenAlarm.cancel(b.id); } catch { /* gone */ } }
     }
   };
 
-  if (!settings.dayReview) { await clear(); return false; }
+  if (!settings.dayReview) { await cancelAll(); await ctx.storage.set(BOOK, {}); return false; }
 
-  const f = reviewFireAt(settings, reviewHours(settings), now);
-  if (!f) { await clear(); return false; }
+  const times = reviewTimes(settings);
+  if (!times.length) { await cancelAll(); await ctx.storage.set(BOOK, {}); return false; }
 
-  const items = liveItems((await ctx.storage.get('planner.items', [])) || []);
-  const checklist = reviewChecklist(items, settings, f.key);
-  const total = checklist.length;
-  // Nothing on the day at all — no dailies, no picks: there is nothing to
-  // review, so don't take over the screen to say so.
-  if (!total) { await clear(); return false; }
-
-  const done = checklist.filter(c => c.d).length;
-  const allDone = done === total;
-  const title = allDone ? 'Congratulations! 🎉' : 'Not done yet today';
-  const body = allDone
-    ? 'Everything on today’s checklist is done.'
-    : `${total - done} still open · ${done}/${total} done`;
-  const payload = JSON.stringify(checklist);
-  const sig = [f.at, allDone, body, payload].join('\u0001');
-
-  // Already scheduled for the same moment with the same content: leave it.
-  if (book && book.id != null && book.at === f.at && book.sig === sig) return false;
-
+  // A legacy single-alarm book: drop it; the per-time map replaces it.
   if (book && book.id != null) { try { await fullScreenAlarm.cancel(book.id); } catch { /* gone */ } }
 
+  const items = liveItems((await ctx.storage.get('planner.items', [])) || []);
   const fs = (await ctx.storage.get('fsalarm.settings', {})) || {};
-  const id = makeId('dayReview');
-  try {
-    await fullScreenAlarm.schedule({
-      id,
-      at: f.at,
-      title,
-      body,
-      sound: fs.sound !== false,
-      vibrate: fs.vibrate !== false,
-      module: 'planner',
-      mode: 'review',
-      checklist: payload
-    });
-    await ctx.storage.set(BOOK, { id, at: f.at, sig });
-  } catch (e) {
-    console.error('Cadence: could not schedule the day review', e);
+  const nextByTime = {};
+
+  for (const t of times) {
+    const f = nextClockFire(t, settings, now);
+    if (!f) continue;
+    const checklist = reviewChecklist(items, settings, f.key);
+    const total = checklist.length;
+    // Nothing on that day: don't take over the screen to say so.
+    if (!total) continue;
+
+    const done = checklist.filter(c => c.d).length;
+    const allDone = done === total;
+    const title = allDone ? 'Congratulations! 🎉' : 'Not done yet today';
+    const body = allDone
+      ? 'Everything on today’s checklist is done.'
+      : `${total - done} still open · ${done}/${total} done`;
+    const payload = JSON.stringify(checklist);
+    const sig = [f.at, allDone, body, payload].join('\u0001');
+
+    const prev = prevByTime[t];
+    if (prev && prev.id != null && prev.at === f.at && prev.sig === sig) {
+      nextByTime[t] = prev;                 // unchanged -- leave it scheduled
+      continue;
+    }
+    if (prev && prev.id != null) { try { await fullScreenAlarm.cancel(prev.id); } catch { /* gone */ } }
+
+    const id = makeId('dayReview');
+    try {
+      await fullScreenAlarm.schedule({
+        id, at: f.at, title, body,
+        sound: fs.sound !== false, vibrate: fs.vibrate !== false,
+        module: 'planner', mode: 'review', checklist: payload
+      });
+      nextByTime[t] = { id, at: f.at, sig };
+    } catch (e) {
+      console.error('Cadence: could not schedule the day review', e);
+    }
   }
+
+  // Cancel booked times no longer configured or that went empty.
+  for (const [t, b] of Object.entries(prevByTime)) {
+    if (!nextByTime[t] && b && b.id != null) { try { await fullScreenAlarm.cancel(b.id); } catch { /* gone */ } }
+  }
+
+  await ctx.storage.set(BOOK, { byTime: nextByTime });
   return false;
 }
