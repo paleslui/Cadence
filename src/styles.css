@@ -1367,6 +1367,14 @@ div.cal-item { cursor: default; }
 .switch.on { background: color-mix(in srgb, var(--brass) 32%, transparent); border-color: var(--brass); }
 .switch.on .switch-knob { transform: translateX(18px); background: var(--brass); }
 
+/* row ⋮ menu — duplicate an alarm */
+.alarm-menu-wrap { position: relative; flex: none; }
+.alarm-menu-btn { flex: none; width: 34px; height: 34px; border-radius: 8px; border: 0; background: transparent; color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer; display: grid; place-items: center; }
+.alarm-menu-btn:hover { color: var(--ink); background: var(--panel-2); }
+.alarm-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 40; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--elev-2); padding: 4px; min-width: 150px; }
+.alarm-menu button { display: block; width: 100%; text-align: left; background: transparent; border: 0; color: var(--ink); font-size: 14px; padding: 9px 12px; border-radius: 7px; cursor: pointer; }
+.alarm-menu button:hover { background: var(--panel); }
+
 .seg-row { display: flex; gap: 6px; margin-bottom: var(--gutter); }
 .day-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--sp-4); }
 .day-chips .chip { min-width: 46px; text-align: center; }

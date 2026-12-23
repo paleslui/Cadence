@@ -93,6 +93,7 @@ function Screen({ ctx, params, onParamsUsed }) {
   const [editingImageUrl, setEditingImageUrl] = useState(null); // data URL of the editing alarm's saved wallpaper
   const [fsOk, setFsOk] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [menuFor, setMenuFor] = useState(null);
 
   // Open the editor for a new alarm or an existing one, loading its saved
   // wallpaper (if any) into a data URL so the editor can preview it.
@@ -114,6 +115,14 @@ function Screen({ ctx, params, onParamsUsed }) {
   }, [ctx]);
 
   useEffect(() => { refresh(); }, [refresh]);
+
+  // Close the row menu on any outside click.
+  useEffect(() => {
+    if (menuFor == null) return;
+    const close = () => setMenuFor(null);
+    document.addEventListener('click', close);
+    return () => document.removeEventListener('click', close);
+  }, [menuFor]);
 
   // Opened from elsewhere: to add one, or to edit a specific alarm (tapped in
   // the calendar).
@@ -145,6 +154,26 @@ function Screen({ ctx, params, onParamsUsed }) {
       const updated = await scheduleAlarm(ctx, { ...a, enabled: !a.enabled });
       const all = await load(ctx);
       await persist(all.map(x => (x.id === a.id ? updated : x)));
+    } finally { setBusy(false); }
+  }
+
+  // Duplicate an alarm: a fresh record carrying the same name, time, repeat,
+  // date and wallpaper (the picture is copied to its own file), then scheduled.
+  async function copyAlarm(a) {
+    if (busy) return;
+    setMenuFor(null);
+    setBusy(true);
+    try {
+      await ctx.scheduler.requestPermission();
+      const all = await load(ctx);
+      const copy = newAlarm({ label: a.label, time: a.time, days: [...(a.days || [])], date: a.date });
+      let image = null;
+      if (a.image) {
+        const dataUrl = await readAlarmImage(a.image);
+        if (dataUrl) image = await saveAlarmImage(copy.id, dataUrl);
+      }
+      const scheduled = await scheduleAlarm(ctx, { ...copy, image, enabled: a.enabled });
+      await persist([...all, scheduled]);
     } finally { setBusy(false); }
   }
 
@@ -233,6 +262,18 @@ function Screen({ ctx, params, onParamsUsed }) {
                   <span className="alarm-repeat">{repeatLabel(a)}</span>
                 </span>
               </button>
+              <div className="alarm-menu-wrap">
+                <button
+                  className="alarm-menu-btn" aria-label="More options"
+                  aria-haspopup="true" aria-expanded={menuFor === a.id}
+                  onClick={(e) => { e.stopPropagation(); setMenuFor(menuFor === a.id ? null : a.id); }}
+                >⋮</button>
+                {menuFor === a.id && (
+                  <div className="alarm-menu" role="menu" onClick={(e) => e.stopPropagation()}>
+                    <button role="menuitem" onClick={() => copyAlarm(a)}>Duplicate</button>
+                  </div>
+                )}
+              </div>
               <button
                 className={'switch' + (a.enabled ? ' on' : '')}
                 role="switch" aria-checked={a.enabled} disabled={busy}
