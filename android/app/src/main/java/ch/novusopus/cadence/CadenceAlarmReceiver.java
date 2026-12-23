@@ -76,7 +76,23 @@ public class CadenceAlarmReceiver extends BroadcastReceiver {
                     | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
         copyExtras(intent, activityIntent);
 
-        PendingIntent fsPi = PendingIntent.getActivity(context, id, activityIntent, piFlags());
+        // Android 14 (API 34) stopped letting a background full-screen-intent or
+        // activity start take over by default, so an alarm fired while the phone is
+        // in use could stay a mere heads-up until tapped. An alarm app (holding the
+        // exact-alarm appop and firing via setAlarmClock) may opt back in; without
+        // this the takeover-while-in-use is unreliable.
+        android.os.Bundle balOpts = null;
+        if (Build.VERSION.SDK_INT >= 34) {
+            android.app.ActivityOptions ao = android.app.ActivityOptions.makeBasic();
+            try {
+                ao.setPendingIntentBackgroundActivityStartMode(
+                    android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+            } catch (Throwable ignored) {}
+            balOpts = ao.toBundle();
+        }
+        PendingIntent fsPi = (balOpts != null)
+            ? PendingIntent.getActivity(context, id, activityIntent, piFlags(), balOpts)
+            : PendingIntent.getActivity(context, id, activityIntent, piFlags());
 
         Notification.Builder b;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -105,7 +121,8 @@ public class CadenceAlarmReceiver extends BroadcastReceiver {
         // this background activity start; if it's blocked, the notification above
         // is the fallback, so a failure here is not fatal.
         try {
-            context.startActivity(activityIntent);
+            if (balOpts != null) context.startActivity(activityIntent, balOpts);
+            else context.startActivity(activityIntent);
         } catch (Exception ignored) {}
 
         if (wl != null) { try { wl.release(); } catch (Exception ignored) {} }
