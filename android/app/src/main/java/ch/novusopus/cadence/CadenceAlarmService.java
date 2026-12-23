@@ -112,11 +112,10 @@ public class CadenceAlarmService extends Service {
             } catch (Throwable ignored) {}
         }
 
-        // Try the takeover (works when locked / screen-off).
-        try {
-            if (balOpts != null) startActivity(activityIntent, balOpts);
-            else startActivity(activityIntent);
-        } catch (Throwable ignored) {}
+        // The takeover is launched by CadenceAlarmReceiver, in the exact alarm's
+        // background-activity-start window (reliable when the screen is off); the
+        // notification's full-screen intent (fsPi) is the system's own route to
+        // the same screen. The service's job is the ring and the notification.
 
         // Arm the ring. If the activity takes over, it sends ACTION_STOP and this
         // never fires; if it can't (in use), the alarm still rings loudly here.

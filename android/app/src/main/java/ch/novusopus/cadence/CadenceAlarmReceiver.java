@@ -69,10 +69,21 @@ public class CadenceAlarmReceiver extends BroadcastReceiver {
 
         ensureChannel(context);
 
-        // Hand off to the foreground service — it has the standing to take over
-        // the screen even while the phone is unlocked and in use. An exact alarm
-        // may start a foreground service from the background; if the system still
-        // refuses, fall back to doing the same work inline here.
+        // The screen-off / locked takeover, done HERE in the brief window the
+        // exact alarm grants us. Launching the activity from the receiver works
+        // when the screen is off, where launching it later from the service does
+        // not — the background-activity-start grant is tied to THIS delivery and
+        // is gone by the time the service runs. So a screen-off alarm goes
+        // straight to full screen instead of waiting as a notification to be
+        // tapped (which would mean unlocking first). When the phone is in use
+        // this is refused, and the ring + notification below carry the alarm.
+        launchActivity(context, intent);
+
+        // Hand off to the foreground service for the ring and the notification
+        // (and the in-use case, where the launch above is refused but the alarm
+        // must still ring loudly and be answerable from the shade). An exact
+        // alarm may start a foreground service from the background; if the system
+        // still refuses, fall back to doing the same work inline here.
         boolean handed = false;
         try {
             Intent svc = new Intent(context, CadenceAlarmService.class).setAction(ACTION_FIRE);
@@ -89,7 +100,26 @@ public class CadenceAlarmReceiver extends BroadcastReceiver {
         if (wl != null) { try { wl.release(); } catch (Exception ignored) {} }
     }
 
-    /** The old path: post the notification and start the activity from here. */
+    /**
+     * Launch the alarm activity now, in the exact alarm's background-activity-
+     * start window — the reliable screen-off / locked takeover. Refused while the
+     * phone is in use (the service's ring + notification handle that).
+     */
+    static void launchActivity(Context context, Intent intent) {
+        Intent activityIntent = new Intent(context, CadenceAlarmActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_CLEAR_TASK
+                    | Intent.FLAG_ACTIVITY_NO_USER_ACTION
+                    | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
+        copyExtras(intent, activityIntent);
+        Bundle balOpts = balOptions();
+        try {
+            if (balOpts != null) context.startActivity(activityIntent, balOpts);
+            else context.startActivity(activityIntent);
+        } catch (Throwable ignored) {}
+    }
+
+    /** The fallback path: post the notification and start the activity from here. */
     static void fireInline(Context context, Intent intent) {
         int id = intent.getIntExtra(EXTRA_ID, 0);
         String title = intent.getStringExtra(EXTRA_TITLE);
