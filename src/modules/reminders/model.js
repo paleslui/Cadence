@@ -36,6 +36,8 @@ export function newAlarm(partial = {}) {
     image: null,              // a wallpaper filename in the app's data dir (added later)
     alarmIds: [],             // the native occurrence alarms currently scheduled
     scheduledThrough: null,   // ISO of the furthest occurrence scheduled
+    vibration: null,          // web-vibration pattern [buzz,pause,…]; null = app default
+    vibrationName: null,      // its display label
     createdAt: now,
     updatedAt: now,
     ...partial

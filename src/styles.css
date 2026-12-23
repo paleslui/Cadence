@@ -1375,6 +1375,12 @@ div.cal-item { cursor: default; }
 .alarm-menu button { display: block; width: 100%; text-align: left; background: transparent; border: 0; color: var(--ink); font-size: 14px; padding: 9px 12px; border-radius: 7px; cursor: pointer; }
 .alarm-menu button:hover { background: var(--panel); }
 
+/* per-alarm vibration picker */
+.vib-chips { margin-bottom: var(--sp-3); }
+.vib-rec { margin-top: var(--sp-3); }
+.vib-pad { width: 100%; padding: 26px 0; border-radius: 14px; border: 1px dashed var(--line); background: var(--panel-2); color: var(--muted); font-family: var(--mono); font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; user-select: none; touch-action: none; }
+.vib-pad:active { background: color-mix(in srgb, var(--brass) 24%, var(--panel-2)); color: var(--ink); border-color: var(--brass); }
+
 .seg-row { display: flex; gap: 6px; margin-bottom: var(--gutter); }
 .day-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--sp-4); }
 .day-chips .chip { min-width: 46px; text-align: center; }

@@ -7,6 +7,7 @@
 // downscaled here before it's handed up to be saved to the phone's files.
 import { useRef, useState } from 'react';
 import { DOW, WEEK_ORDER, alarmProblem, dateKey, newAlarm } from './model.js';
+import { PATTERNS, DEFAULT_LABEL, previewVibration } from './vibrations.js';
 
 const PROBLEMS = {
   time: 'Pick a time.',
@@ -49,6 +50,18 @@ export function AlarmEditor({ initial, initialImageUrl = null, onSave, onCancel,
   const [imgBusy, setImgBusy] = useState(false);
   const fileRef = useRef(null);
 
+  const [vibName, setVibName] = useState(base.vibrationName || DEFAULT_LABEL);
+  const [customPattern, setCustomPattern] = useState(
+    base.vibrationName === 'Custom' && Array.isArray(base.vibration) ? base.vibration : null
+  );
+  const [recording, setRecording] = useState(false);
+  const [recView, setRecView] = useState([]);
+  const rec = useRef({ segs: [], downAt: 0, lastUp: 0 });
+  const selectedPattern = vibName === 'Custom'
+    ? (customPattern || [700, 700])
+    : (PATTERNS.find(x => x.label === vibName)?.pattern || PATTERNS[0].pattern);
+
+
   const draft = {
     ...base,
     label: label.trim() || 'Reminder',
@@ -56,7 +69,9 @@ export function AlarmEditor({ initial, initialImageUrl = null, onSave, onCancel,
     days: mode === 'repeat' ? days : [],
     date: mode === 'once' ? date : null,
     image: removed ? null : (imageName || null),
-    imageData: imageData || null
+    imageData: imageData || null,
+    vibration: selectedPattern,
+    vibrationName: vibName
   };
   const problem = alarmProblem(draft);
 
@@ -77,6 +92,24 @@ export function AlarmEditor({ initial, initialImageUrl = null, onSave, onCancel,
       setRemoved(false);
     } catch { /* ignore an unreadable image */ }
     setImgBusy(false);
+  }
+
+  function startRecording() { rec.current = { segs: [], downAt: 0, lastUp: 0 }; setRecView([]); setRecording(true); }
+  function resetRecording() { rec.current = { segs: [], downAt: 0, lastUp: 0 }; setRecView([]); }
+  function padDown() {
+    const t = performance.now(); const r = rec.current;
+    if (r.segs.length && r.lastUp) r.segs.push(Math.min(3000, Math.max(20, Math.round(t - r.lastUp))));
+    r.downAt = t;
+  }
+  function padUp() {
+    const r = rec.current; if (!r.downAt) return;
+    const dur = Math.min(2000, Math.max(20, Math.round(performance.now() - r.downAt)));
+    r.segs.push(dur); r.lastUp = performance.now(); r.downAt = 0;
+    setRecView([...r.segs]); previewVibration([dur]);
+  }
+  function useRecording() {
+    if (!recView.length) return;
+    setCustomPattern([...recView]); setVibName('Custom'); setRecording(false); previewVibration(recView);
   }
 
   function removeImage() {
@@ -142,6 +175,43 @@ export function AlarmEditor({ initial, initialImageUrl = null, onSave, onCancel,
         </div>
         <p className="hint">Shown behind this alarm, frosted like glass. Stays on this phone.</p>
         <input ref={fileRef} type="file" accept="image/*" onChange={onFile} style={{ display: 'none' }} />
+      </div>
+
+      <h3 className="section-h">Vibration</h3>
+      <div className="card">
+        <div className="chips vib-chips">
+          {PATTERNS.map(pat => (
+            <button key={pat.id}
+              className={'chip' + (vibName === pat.label && !recording ? ' on' : '')}
+              onClick={() => { setRecording(false); setVibName(pat.label); previewVibration(pat.pattern); }}>
+              {pat.label}
+            </button>
+          ))}
+          {customPattern && (
+            <button
+              className={'chip' + (vibName === 'Custom' && !recording ? ' on' : '')}
+              onClick={() => { setRecording(false); setVibName('Custom'); previewVibration(customPattern); }}>
+              Custom
+            </button>
+          )}
+        </div>
+        <p className="hint">Tap a pattern to feel it. It plays when the alarm fires, looping until you answer.</p>
+        {!recording ? (
+          <button className="btn ghost wide" onClick={startRecording}>Record your own</button>
+        ) : (
+          <div className="vib-rec">
+            <button className="vib-pad" type="button"
+              onPointerDown={padDown} onPointerUp={padUp} onPointerLeave={padUp} onPointerCancel={padUp}>
+              Hold to buzz
+            </button>
+            <p className="hint">Tap and hold in a rhythm — each hold is a buzz, the gaps are pauses.</p>
+            <div className="row-btns">
+              <button className="btn ghost" disabled={!recView.length} onClick={() => previewVibration(recView)}>Preview</button>
+              <button className="btn ghost" onClick={resetRecording}>Clear</button>
+              <button className="btn primary" disabled={!recView.length} onClick={useRecording}>Use this</button>
+            </div>
+          </div>
+        )}
       </div>
 
       {problem && <p className="hint warn">{PROBLEMS[problem] || 'That doesn’t work.'}</p>}

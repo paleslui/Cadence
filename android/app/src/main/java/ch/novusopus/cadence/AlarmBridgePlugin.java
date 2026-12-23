@@ -54,6 +54,7 @@ public class AlarmBridgePlugin extends Plugin {
         fire.putExtra(CadenceAlarmReceiver.EXTRA_IMAGE, call.getString("image", ""));
         fire.putExtra(CadenceAlarmReceiver.EXTRA_MODE, call.getString("mode", ""));
         fire.putExtra(CadenceAlarmReceiver.EXTRA_CHECKLIST, call.getString("checklist", ""));
+        fire.putExtra(CadenceAlarmReceiver.EXTRA_VIBRATION, call.getString("vibration", ""));
 
         PendingIntent pi = PendingIntent.getBroadcast(
             getContext(), id.intValue(), fire, CadenceAlarmReceiver.piFlags());

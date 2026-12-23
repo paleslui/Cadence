@@ -19,6 +19,7 @@ import { AlarmEditor } from './AlarmEditor.jsx';
 import {
   isRecurring, migrate, newAlarm, occurrencesOf, repeatLabel, timeParts
 } from './model.js';
+import { toWaveformCsv } from './vibrations.js';
 
 const KEY = 'reminders.items';
 
@@ -50,7 +51,8 @@ async function scheduleAlarm(ctx, a) {
       await fullScreenAlarm.schedule({
         id, at, title: a.label || 'Reminder', body: '',
         sound: fs.sound !== false, vibrate: fs.vibrate !== false,
-        module: 'reminders', routeId: String(a.id), image: a.image || ''
+        module: 'reminders', routeId: String(a.id), image: a.image || '',
+        vibration: toWaveformCsv(a.vibration)
       });
       ids.push(id);
     } catch { /* one failed slot must not lose the rest */ }
@@ -166,7 +168,7 @@ function Screen({ ctx, params, onParamsUsed }) {
     try {
       await ctx.scheduler.requestPermission();
       const all = await load(ctx);
-      const copy = newAlarm({ label: a.label, time: a.time, days: [...(a.days || [])], date: a.date });
+      const copy = newAlarm({ label: a.label, time: a.time, days: [...(a.days || [])], date: a.date, vibration: a.vibration || null, vibrationName: a.vibrationName || null });
       let image = null;
       if (a.image) {
         const dataUrl = await readAlarmImage(a.image);

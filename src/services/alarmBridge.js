@@ -37,7 +37,8 @@ export const fullScreenAlarm = {
       routeId: trigger.routeId || '',
       image: trigger.image || '',
       mode: trigger.mode || '',
-      checklist: trigger.checklist || ''
+      checklist: trigger.checklist || '',
+      vibration: trigger.vibration || ''
     });
   },
 

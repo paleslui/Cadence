@@ -50,6 +50,7 @@ public class CadenceAlarmActivity extends Activity implements CadenceAlarmView.L
     private Vibrator vibrator;
     private CadenceAlarmView view;
     private boolean soundOn = true, vibrateOn = true;
+    private long[] vibPattern = null;   // per-alarm vibration waveform (null = default)
     private boolean reviewAllDone = false;   // day review, everything ticked → celebrate
     private View overlay;
     private int snoozeH = 0, snoozeM = 10;
@@ -64,6 +65,7 @@ public class CadenceAlarmActivity extends Activity implements CadenceAlarmView.L
         String body = orDefault(it.getStringExtra(CadenceAlarmReceiver.EXTRA_BODY), "");
         soundOn = it.getBooleanExtra(CadenceAlarmReceiver.EXTRA_SOUND, true);
         vibrateOn = it.getBooleanExtra(CadenceAlarmReceiver.EXTRA_VIBRATE, true);
+        vibPattern = parsePattern(it.getStringExtra(CadenceAlarmReceiver.EXTRA_VIBRATION));
 
         boolean review = "review".equals(it.getStringExtra(CadenceAlarmReceiver.EXTRA_MODE));
         if (review) {
@@ -361,10 +363,24 @@ public class CadenceAlarmActivity extends Activity implements CadenceAlarmView.L
         }
     }
 
+    // A comma-separated waveform (ms, off-first) from the alarm → a long[].
+    private long[] parsePattern(String csv) {
+        if (csv == null || csv.isEmpty()) return null;
+        try {
+            String[] parts = csv.split(",");
+            long[] out = new long[parts.length];
+            for (int i = 0; i < parts.length; i++) {
+                long v = Long.parseLong(parts[i].trim());
+                out[i] = Math.max(0, Math.min(v, 5000));
+            }
+            return out.length >= 2 ? out : null;
+        } catch (Exception e) { return null; }
+    }
+
     private void startVibration() {
         vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
         if (vibrator == null || !vibrator.hasVibrator()) return;
-        long[] pattern = { 0, 700, 700 };
+        long[] pattern = (vibPattern != null && vibPattern.length >= 2) ? vibPattern : new long[]{ 0, 700, 700 };
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0));

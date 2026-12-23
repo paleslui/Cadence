@@ -44,6 +44,7 @@ public class CadenceAlarmReceiver extends BroadcastReceiver {
     static final String EXTRA_IMAGE = "cadence.alarm.image";   // a wallpaper filename in the app's data dir
     static final String EXTRA_MODE = "cadence.alarm.mode";     // "" ordinary alarm · "review" the day's checklist
     static final String EXTRA_CHECKLIST = "cadence.alarm.checklist"; // review mode: JSON [{t,d}]
+    static final String EXTRA_VIBRATION = "cadence.alarm.vibration"; // Android waveform CSV, looped
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -140,6 +141,7 @@ public class CadenceAlarmReceiver extends BroadcastReceiver {
         to.putExtra(EXTRA_IMAGE, from.getStringExtra(EXTRA_IMAGE));
         to.putExtra(EXTRA_MODE, from.getStringExtra(EXTRA_MODE));
         to.putExtra(EXTRA_CHECKLIST, from.getStringExtra(EXTRA_CHECKLIST));
+        to.putExtra(EXTRA_VIBRATION, from.getStringExtra(EXTRA_VIBRATION));
     }
 
     static int piFlags() {
