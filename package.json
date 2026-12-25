@@ -18,7 +18,7 @@
     "phone": "bash scripts/install-phone.sh"
   },
   "dependencies": {
-    "@capacitor/core": "^6.0.0",
+    "@capacitor/core": "^9.2.0",
     "@capacitor/filesystem": "^6.0.4",
     "@capacitor/local-notifications": "^6.0.0",
     "@capacitor/preferences": "^6.0.0",
