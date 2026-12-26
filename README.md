@@ -2,7 +2,7 @@
 
 > Offline-first **planner, calendar, notes & alarms** for web and Android — one scheduling core, pluggable modules, and end-to-end-encrypted sync between phone and laptop.
 
-[![Live](https://img.shields.io/badge/live-cadence.novus--opus.ch-E0A458?style=flat-square)](https://cadence.novus-opus.ch) [![Platform](https://img.shields.io/badge/platform-web%20%2B%20Android-6E7681?style=flat-square)](https://cadence.novus-opus.ch) [![License](https://img.shields.io/badge/license-AGPL--3.0-5B84B1?style=flat-square)](LICENSE)
+[![Live](https://img.shields.io/badge/live-cadence.novus--opus.ch-E0A458?style=flat-square)](https://cadence.novus-opus.ch) [![Platform](https://img.shields.io/badge/platform-web%20%2B%20Android-6E7681?style=flat-square)](https://cadence.novus-opus.ch) [![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial-555?style=flat-square)](LICENSE)
 
 <p align="center"><img src="docs/screenshot-dashboard.png" alt="Cadence — the home dashboard: today’s plan and the module tiles" width="330"></p>
 
@@ -600,11 +600,9 @@ Found a vulnerability? Please report it privately — see
 
 Copyright © 2026 Luigi Palese.
 
-Licensed under the GNU Affero General Public License, version 3 ([LICENSE](LICENSE)).
-You may use, study and change this software. If you distribute it, or run a
-modified version as a network service, you must publish your source under the
-same license.
+Source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE).
+You may read, use, change and share this software for any noncommercial
+purpose. Commercial use needs permission: info@novus-opus.ch.
 
-Versions published before 20 December 2026 were dual-licensed MIT or Apache-2.0.
-
-For other licensing terms, write to info@novus-opus.ch.
+Versions published before 27 December 2026 were released under AGPL-3.0, and
+versions before 20 December 2026 under MIT or Apache-2.0.
