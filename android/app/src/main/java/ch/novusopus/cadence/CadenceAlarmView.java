@@ -44,6 +44,7 @@ public class CadenceAlarmView extends FrameLayout {
     public interface Listener {
         void onCommitRight(float cx, float cy); // "I'm on it" — cx,cy = reveal centre
         void onCommitLeft(float cx, float cy);  // snooze requested
+        void onOpenApp();                        // day review: jump straight into the app
     }
 
     private static final int GOLD = 0xE0A458;
@@ -218,6 +219,25 @@ public class CadenceAlarmView extends FrameLayout {
 
         scroll.addView(panel);
         root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // A way straight into the app from the day's checklist — tap to open
+        // Cadence and work the list, instead of only swiping the alarm away.
+        TextView openBtn = new TextView(getContext());
+        openBtn.setText("In der App öffnen");
+        openBtn.setTextColor(GOLD_FULL);
+        openBtn.setTextSize(15);
+        openBtn.setGravity(Gravity.CENTER);
+        openBtn.setPadding(dp(16), dp(13), dp(16), dp(13));
+        GradientDrawable openBg = new GradientDrawable();
+        openBg.setColor(0x14E0A458);
+        openBg.setStroke(dp(1), 0x59E0A458);
+        openBg.setCornerRadius(dp(12));
+        openBtn.setBackground(openBg);
+        openBtn.setOnClickListener(v -> { if (listener != null) listener.onOpenApp(); });
+        LinearLayout.LayoutParams openLp =
+            new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        openLp.topMargin = dp(14);
+        root.addView(openBtn, openLp);
 
         LinearLayout bottom = buildBottom();
         LinearLayout.LayoutParams bottomLp =

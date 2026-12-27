@@ -157,6 +157,23 @@ public class CadenceAlarmActivity extends Activity implements CadenceAlarmView.L
         showSnoozeOverlay();
     }
 
+    @Override
+    public void onOpenApp() {
+        // Day review: clear the alarm and open Cadence so the user can work the
+        // checklist. Behind the keyguard it waits until they unlock, as expected.
+        stopAlarmFeedback();
+        int id = getIntent().getIntExtra(CadenceAlarmReceiver.EXTRA_ID, 0);
+        dismissNotification(id);
+        try {
+            Intent i = new Intent(this, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(i);
+        } catch (Throwable ignored) {}
+        finishAndRemoveTask();
+    }
+
     // --- the snooze timer, shown in place before the reveal ---
 
     private void showSnoozeOverlay() {
