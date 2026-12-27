@@ -118,7 +118,21 @@ Exactly two shadows, used sparingly:
   the dark gradient. Dark theme separates with `--line` borders, not shadows.
 - `--elev-2` — overlay depth; currently only the bottom sheet.
 
-Do not add a third. No glows.
+Do not add a third shadow for rank. Depth is still `--line` borders in the dark
+and `--elev-1` on paper.
+
+One intentional **lustre** layer sits on top of that, kept subtle:
+
+- A fixed ambient brass glow behind everything — `body::before`, a viewport-fixed
+  radial from the top-right, echoing the glow on novus-opus.ch. It shows only in
+  the margins and between surfaces: a quiet light, never a wash. A toned-down
+  restatement covers the light theme.
+- Surfaces may carry a hairline lit top-edge (`box-shadow: inset 0 1px 0
+  rgba(255,255,255,~.05)`) so they catch that light. This is edge-light, not
+  elevation — keep it at or below ~6% so it reads as sheen, not a border, and (per
+  the light-theme traps above) let the paper-lift group restate `.card` on paper.
+
+No *coloured* glows on individual components; the lustre is brass and ambient only.
 
 ## Motion
 

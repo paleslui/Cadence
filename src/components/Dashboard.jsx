@@ -145,7 +145,7 @@ export function Dashboard({ ctx, now, upcoming, refreshKey, theme, onToggleTheme
       <p className="statusline dash-flash" role="status">{flash}</p>
 
       {syncOff && onOpenSettings && (
-        <div className="alert-strip">
+        <div className="alert-strip quiet">
           <span>This device isn’t syncing — changes here stay here.</span>
           <button className="btn tiny" onClick={onOpenSettings}>Set up</button>
         </div>
