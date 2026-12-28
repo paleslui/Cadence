@@ -217,26 +217,33 @@ function DayReviewSection() {
   }
   async function toggle() { const v = !on; setOn(v); await patch({ dayReview: v }); }
 
-  // Persist the list and keep the rows in step; sorted so they read in order.
-  async function commit(list) {
-    const clean = Array.from(new Set(list.filter(Boolean))).sort();
-    setTimes(clean);
-    await patch({ dayReviewTimes: clean });
+  // Every change goes through the functional updater, so it always sees the
+  // latest list even on rapid taps — otherwise fast "+ Add" clicks read a stale
+  // list, pick the same slot, and collapse on the de-dupe (what looked like a cap
+  // at a few times). The list is de-duped and sorted, then persisted. There is no
+  // limit on how many times you can add.
+  function mutate(fn) {
+    setTimes(prev => {
+      const next = Array.from(new Set(fn(prev).filter(Boolean))).sort();
+      patch({ dayReviewTimes: next });
+      return next;
+    });
   }
-  function setAt(i, v) { if (!v) return; const next = times.slice(); next[i] = v; commit(next); }
-  function removeAt(i) { commit(times.filter((_, idx) => idx !== i)); }
-  // Add a DISTINCT time — the list drops duplicates, so appending a fixed
-  // default would collapse on the second add. Pick the first free half-hour
-  // slot from noon onward, wrapping, so each tap adds a real new row.
+  function setAt(i, v) { if (!v) return; mutate(prev => { const n = prev.slice(); n[i] = v; return n; }); }
+  function removeAt(i) { mutate(prev => prev.filter((_, idx) => idx !== i)); }
+  // Add a DISTINCT time: pick the first free half-hour slot from noon onward,
+  // wrapping, so each tap adds a real new row the user can then set.
   function addTime() {
-    const used = new Set(times);
-    let pick = null;
-    for (let k = 0; k < 48; k++) {
-      const m = (720 + k * 30) % 1440;              // from 12:00, every 30 min, wrapping
-      const t = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-      if (!used.has(t)) { pick = t; break; }
-    }
-    if (pick) commit([...times, pick]);
+    mutate(prev => {
+      const used = new Set(prev);
+      let pick = null;
+      for (let k = 0; k < 48; k++) {
+        const m = (720 + k * 30) % 1440;
+        const t = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+        if (!used.has(t)) { pick = t; break; }
+      }
+      return pick ? [...prev, pick] : prev;
+    });
   }
 
   return (

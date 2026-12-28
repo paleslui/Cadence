@@ -45,6 +45,7 @@ public class CadenceAlarmService extends Service {
 
     static final String ACTION_STOP = "ch.novusopus.cadence.alarm.STOP";
     static final String ACTION_SNOOZE = "ch.novusopus.cadence.alarm.SNOOZE";
+    static final String ACTION_OPEN = "ch.novusopus.cadence.alarm.OPEN";
     static final String EXTRA_SNOOZE_MIN = "cadence.alarm.snoozeMin";
 
     // Give the activity a moment to take over (locked case) before the service
@@ -65,6 +66,19 @@ public class CadenceAlarmService extends Service {
         if (ACTION_SNOOZE.equals(action)) {
             int minutes = intent.getIntExtra(EXTRA_SNOOZE_MIN, 10);
             reschedule(intent, minutes <= 0 ? 10 : minutes);
+            stopEverything();
+            return START_NOT_STICKY;
+        }
+        if (ACTION_OPEN.equals(action)) {
+            // From the notification's "open" action (the tap grants the launch):
+            // clear the alarm and open Cadence so the checklist can be worked.
+            stopFeedback();
+            try {
+                startActivity(new Intent(this, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                            | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                            | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+            } catch (Throwable ignored) {}
             stopEverything();
             return START_NOT_STICKY;
         }
@@ -156,6 +170,14 @@ public class CadenceAlarmService extends Service {
             CadenceAlarmReceiver.piFlags());
 
         b.addAction(0, "Dismiss", dismissPi);
+        // The day review (checklist) also offers a jump into the app, between
+        // Dismiss and Snooze — the same action the full-screen screen carries.
+        if ("review".equals(src.getStringExtra(CadenceAlarmReceiver.EXTRA_MODE))) {
+            PendingIntent openPi = PendingIntent.getService(this, id * 4 + 3,
+                new Intent(this, CadenceAlarmService.class).setAction(ACTION_OPEN),
+                CadenceAlarmReceiver.piFlags());
+            b.addAction(0, "Öffnen", openPi);
+        }
         b.addAction(0, "Snooze 10 min", snoozePi);
         return b.build();
     }
