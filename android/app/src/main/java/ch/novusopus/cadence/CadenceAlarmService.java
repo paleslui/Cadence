@@ -45,7 +45,6 @@ public class CadenceAlarmService extends Service {
 
     static final String ACTION_STOP = "ch.novusopus.cadence.alarm.STOP";
     static final String ACTION_SNOOZE = "ch.novusopus.cadence.alarm.SNOOZE";
-    static final String ACTION_OPEN = "ch.novusopus.cadence.alarm.OPEN";
     static final String EXTRA_SNOOZE_MIN = "cadence.alarm.snoozeMin";
 
     // Give the activity a moment to take over (locked case) before the service
@@ -69,19 +68,10 @@ public class CadenceAlarmService extends Service {
             stopEverything();
             return START_NOT_STICKY;
         }
-        if (ACTION_OPEN.equals(action)) {
-            // From the notification's "open" action (the tap grants the launch):
-            // clear the alarm and open Cadence so the checklist can be worked.
-            stopFeedback();
-            try {
-                startActivity(new Intent(this, MainActivity.class)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                            | Intent.FLAG_ACTIVITY_CLEAR_TOP
-                            | Intent.FLAG_ACTIVITY_SINGLE_TOP));
-            } catch (Throwable ignored) {}
-            stopEverything();
-            return START_NOT_STICKY;
-        }
+        // The day-review notification's "Öffnen" action no longer routes through
+        // the service: it launches MainActivity directly (see buildNotification),
+        // because a service-started activity triggered by a notification tap is
+        // blocked on Android 12+. MainActivity then sends ACTION_STOP here.
         if (intent == null) { stopEverything(); return START_NOT_STICKY; }
 
         // FIRE.
@@ -172,9 +162,21 @@ public class CadenceAlarmService extends Service {
         b.addAction(0, "Dismiss", dismissPi);
         // The day review (checklist) also offers a jump into the app, between
         // Dismiss and Snooze — the same action the full-screen screen carries.
+        //
+        // This launches MainActivity DIRECTLY (getActivity), not via the service:
+        // on Android 12+ an activity started from a service/receiver that a
+        // notification tap triggered is blocked (the notification-trampoline
+        // restriction), which is exactly why routing "Öffnen" through the
+        // service's ACTION_OPEN opened nothing. A notification action that
+        // targets an activity is the sanctioned path and runs it reliably.
+        // MainActivity reads EXTRA_STOP_ALARM_ID and stands the alarm down.
         if ("review".equals(src.getStringExtra(CadenceAlarmReceiver.EXTRA_MODE))) {
-            PendingIntent openPi = PendingIntent.getService(this, id * 4 + 3,
-                new Intent(this, CadenceAlarmService.class).setAction(ACTION_OPEN),
+            Intent openIntent = new Intent(this, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        | Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(MainActivity.EXTRA_STOP_ALARM_ID, id);
+            PendingIntent openPi = PendingIntent.getActivity(this, id * 4 + 3, openIntent,
                 CadenceAlarmReceiver.piFlags());
             b.addAction(0, "Öffnen", openPi);
         }
