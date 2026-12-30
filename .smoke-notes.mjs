@@ -43,14 +43,12 @@ async function main() {
   {
     const empty = render(h(NoteBoard, { live: [], notes: [], query: '', onQuery: noop, onOpen: noop, onCreate: noop, now }));
     has(empty, 'class="empty-state"', 'board: empty → the considered nothing');
-    has(empty, '<span>Note</span>', 'board: empty → start a note');
-    has(empty, '<span>Checklist</span>', 'board: empty → or a checklist');
+    has(empty, '<span>New</span>', 'board: empty → start something (the + opens the choice)');
     hasNot(empty, 'Search notes', 'board: empty → no search over nothing');
 
     const board = render(h(NoteBoard, { live: notes, notes: sortNotes(notes), query: '', onQuery: noop, onOpen: noop, onCreate: noop, now }));
     has(board, 'aria-label="Search notes"', 'board: search');
-    ok(board.indexOf('aria-label="New note"') < board.indexOf('class="note-section"'), 'board: the ways to start are above the cards');
-    has(board, 'aria-label="New checklist"', 'board: …note and checklist both');
+    ok(board.indexOf('aria-label="New"') < board.indexOf('class="note-section"'), 'board: the + to start is above the cards');
     eq(count(board, /class="note-card[ "]/g), 6, 'board: a card per note');
     has(board, '<div class="eyebrow">Pinned<span class="eyebrow-count">2</span></div>', 'board: pinned band');
     has(board, '<div class="eyebrow">Everything else<span class="eyebrow-count">4</span></div>', 'board: …and the rest');

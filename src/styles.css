@@ -1716,3 +1716,131 @@ button.cal-run:active { transform: translateY(1px); }
 .plan-bmark { position: absolute; top: 5px; right: 6px; width: 6px; height: 6px; border-radius: 50%; color: var(--ink); }
 .plan-now { position: absolute; left: 0; right: 0; height: 2px; background: var(--brass); z-index: 15; pointer-events: none; }
 .plan-now::before { content: ""; position: absolute; left: -3px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--brass); }
+
+/* ==========================================================================
+   NOTES — Document (the rich note): a small word processor.
+   A sideways-scrolling toolbar, one contenteditable surface styled like a page,
+   image figures that float or sit full-width, a crop modal, and the board card
+   that previews a document with its first image and a text snippet.
+   ========================================================================== */
+
+/* board: a document card leads with its image, then a few lines of text */
+.note-card-thumb { width: 100%; border-radius: var(--r-sm); border: 1px solid var(--line); display: block; max-height: 180px; object-fit: cover; }
+.note-card.is-doc .note-card-body { -webkit-line-clamp: 5; }
+.note-card-empty { font-style: italic; opacity: .7; }
+
+/* the toolbar: a scrolling rail of tools, with popovers hung beneath it */
+.doc-toolwrap { position: relative; }
+.doc-tools {
+  display: flex; align-items: center; gap: 3px; overflow-x: auto; overflow-y: hidden;
+  padding: 4px 2px; margin: 0 -2px; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.doc-tools::-webkit-scrollbar { display: none; }
+.doc-tool {
+  flex: none; min-width: 34px; height: 34px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+  background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r-sm);
+  font-family: var(--sans); font-size: 15px; line-height: 1; cursor: pointer; white-space: nowrap;
+}
+.doc-tool.wide { font-family: var(--mono); font-size: 12px; letter-spacing: 0.02em; color: var(--muted); }
+.doc-tool.wide svg { opacity: .7; }
+.doc-tool:active { transform: translateY(1px); }
+.doc-tool.on { background: color-mix(in srgb, var(--accent, var(--brass)) 22%, var(--panel)); border-color: color-mix(in srgb, var(--accent, var(--brass)) 55%, var(--line)); color: var(--ink); }
+.doc-tool.b { font-weight: 800; } .doc-tool.i { font-style: italic; font-family: Georgia, serif; } .doc-tool.u { text-decoration: underline; } .doc-tool.s { text-decoration: line-through; }
+.doc-a { position: relative; font-weight: 700; }
+.doc-a::after { content: ""; position: absolute; left: 0; right: 0; bottom: -4px; height: 3px; border-radius: 2px; background: var(--accent, var(--brass)); }
+.doc-a.hi { background: color-mix(in srgb, var(--accent, var(--brass)) 55%, transparent); padding: 0 3px; border-radius: 3px; }
+.doc-a.hi::after { display: none; }
+.doc-clear { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.doc-div { flex: none; width: 1px; height: 20px; background: var(--line); margin: 0 3px; }
+
+/* a popover of choices under the toolbar */
+.doc-pop {
+  position: absolute; z-index: 30; top: calc(100% + 2px); left: 2px; max-width: calc(100% - 4px);
+  display: flex; flex-wrap: wrap; gap: 4px; padding: 8px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--elev-2);
+}
+.pop-item {
+  flex: 1 1 auto; min-width: 84px; text-align: left; padding: 9px 11px; cursor: pointer;
+  background: var(--panel-2); color: var(--ink); border: 1px solid transparent; border-radius: var(--r-sm);
+  font-family: var(--sans); font-size: 14px;
+}
+.pop-item:active { transform: translateY(1px); }
+.pop-item.blk-h1 { font-size: 20px; font-weight: 700; }
+.pop-item.blk-h2 { font-size: 17px; font-weight: 700; }
+.pop-item.blk-h3 { font-size: 15px; font-weight: 600; }
+.pop-item.blk-blockquote { font-style: italic; color: var(--muted); border-left: 3px solid var(--accent, var(--brass)); }
+.pop-colours { display: flex; flex-wrap: wrap; gap: 8px; max-width: 220px; }
+.pop-swatch { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); cursor: pointer; display: grid; place-items: center; color: var(--ink); }
+.pop-swatch:active { transform: translateY(1px); }
+.pop-swatch.none { background: var(--panel-2); color: var(--muted); }
+
+/* the writing surface — a page */
+.doc-sheet { gap: var(--sp-3); }
+.doc-surface {
+  min-height: 46vh; padding: 6px 2px 10px; outline: none; color: var(--ink);
+  font-family: var(--sans); font-size: 16px; line-height: 1.6; overflow-wrap: anywhere;
+}
+.doc-surface:empty::before { content: attr(data-ph); color: var(--muted); opacity: .7; }
+.doc-surface:focus { outline: none; }
+.doc-surface h1 { font-size: 1.8em; font-weight: 700; line-height: 1.2; margin: 0.4em 0 0.3em; }
+.doc-surface h2 { font-size: 1.45em; font-weight: 700; line-height: 1.22; margin: 0.4em 0 0.25em; }
+.doc-surface h3 { font-size: 1.2em; font-weight: 600; line-height: 1.25; margin: 0.35em 0 0.2em; }
+.doc-surface p { margin: 0 0 0.6em; }
+.doc-surface ul, .doc-surface ol { margin: 0 0 0.6em; padding-left: 1.5em; }
+.doc-surface li { margin: 0.15em 0; }
+.doc-surface blockquote {
+  margin: 0.5em 0; padding: 2px 0 2px 14px; border-left: 3px solid var(--accent, var(--brass));
+  color: var(--muted); font-style: italic;
+}
+.doc-surface a { color: var(--accent, var(--brass)); }
+
+/* an image figure in the flow */
+.doc-fig {
+  margin: 10px 0; max-width: 100%; position: relative; border-radius: var(--r-sm); overflow: hidden;
+  outline: 2px solid transparent; outline-offset: 2px; transition: outline-color var(--t-fast) var(--ease-out);
+}
+.doc-fig img { display: block; width: 100%; height: auto; }
+.doc-fig figcaption {
+  font-family: var(--sans); font-size: 12.5px; color: var(--muted); text-align: center;
+  padding: 5px 6px 2px; outline: none; min-height: 1.1em;
+}
+.doc-fig figcaption:empty::before { content: "Caption…"; color: var(--muted); opacity: .55; }
+.doc-fig.is-sel { outline-color: var(--accent, var(--brass)); }
+.doc-fig.align-center { margin-left: auto; margin-right: auto; width: 100%; }
+.doc-fig.align-full { width: 100%; }
+.doc-fig.align-left { float: left; width: 50%; margin: 6px 14px 8px 0; clear: left; }
+.doc-fig.align-right { float: right; width: 50%; margin: 6px 0 8px 14px; clear: right; }
+.doc-surface::after { content: ""; display: block; clear: both; }
+
+/* the image toolbar, docked to the bottom while an image is selected */
+.doc-imgbar {
+  position: sticky; bottom: 0; z-index: 25; margin: var(--sp-3) 0 0;
+  display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--elev-2);
+}
+.doc-imgbar-row { display: flex; align-items: center; gap: 6px; }
+.doc-imgbar-row .spacer { flex: 1; }
+.imgbtn {
+  flex: none; width: 38px; height: 38px; display: grid; place-items: center; cursor: pointer;
+  background: var(--panel-2); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r-sm);
+}
+.imgbtn:active { transform: translateY(1px); }
+.imgbtn.danger { color: var(--lv-bad, #c0453f); }
+.imgbar-label { font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.imgbar-range { flex: 1; accent-color: var(--accent, var(--brass)); }
+.imgbar-pct { font-family: var(--mono); font-size: var(--fs-micro); color: var(--ink); min-width: 38px; text-align: right; }
+.btn.tiny { padding: 6px 12px; font-size: 13px; min-height: 0; }
+
+/* the crop modal */
+.crop-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(8,8,10,.72); display: grid; place-items: center; padding: 16px; }
+.crop-modal { display: flex; flex-direction: column; gap: 14px; max-width: 94vw; }
+.crop-stage { position: relative; display: inline-block; line-height: 0; margin: 0 auto; }
+.crop-img { display: block; max-width: 86vw; max-height: 62vh; user-select: none; -webkit-user-drag: none; }
+.crop-rect { position: absolute; box-shadow: 0 0 0 9999px rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.9); cursor: move; touch-action: none; }
+.crop-handle { position: absolute; width: 18px; height: 18px; background: #fff; border: 1px solid rgba(0,0,0,.4); border-radius: 50%; touch-action: none; }
+.crop-handle.nw { left: -9px; top: -9px; cursor: nwse-resize; }
+.crop-handle.ne { right: -9px; top: -9px; cursor: nesw-resize; }
+.crop-handle.sw { left: -9px; bottom: -9px; cursor: nesw-resize; }
+.crop-handle.se { right: -9px; bottom: -9px; cursor: nwse-resize; }
+.crop-actions { display: flex; gap: 10px; justify-content: center; }
+.crop-actions .btn { flex: 1; max-width: 160px; }

@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { deviceIdSync, warmDeviceId } from '../../services/device.js';
 import { NoteBoard } from './NoteBoard.jsx';
 import { NoteEditor } from './NoteEditor.jsx';
+import { DocEditor } from './DocEditor.jsx';
 import {
   isEmpty, liveNotes, newListItem, newNote, searchNotes, sortNotes, tombstone, touch
 } from './model.js';
@@ -42,7 +43,10 @@ function Screen({ ctx }) {
   const editing = raw.find(n => n.id === editingId) || null;
 
   async function create(kind) {
-    const note = newNote(kind === 'list' ? { kind: 'list', items: [newListItem('')] } : {});
+    const partial = kind === 'list' ? { kind: 'list', items: [newListItem('')] }
+      : kind === 'doc' ? { kind: 'doc', html: '' }
+      : {};
+    const note = newNote(partial);
     await persist([...raw, note]);
     setEditingId(note.id);
   }
@@ -69,12 +73,21 @@ function Screen({ ctx }) {
   return (
     <div className="module notes">
       {editing ? (
-        <NoteEditor
-          note={editing}
-          onChange={update}
-          onClose={close}
-          onDelete={() => remove(editing.id)}
-        />
+        editing.kind === 'doc' ? (
+          <DocEditor
+            note={editing}
+            onChange={update}
+            onClose={close}
+            onDelete={() => remove(editing.id)}
+          />
+        ) : (
+          <NoteEditor
+            note={editing}
+            onChange={update}
+            onClose={close}
+            onDelete={() => remove(editing.id)}
+          />
+        )
       ) : (
         <NoteBoard
           live={live}

@@ -16,9 +16,11 @@
 // a preview clamped to a few lines so one long note can't push the rest off
 // the screen, a checklist drawn with the app's own tick boxes and a meter, and
 // at its foot when it was last touched — the board's sort order, made legible.
+import { useState } from 'react';
+import { ActionSheet } from '../../components/ActionSheet.jsx';
 import { Icon } from '../../components/Icons.jsx';
 import { dateKey, dayLabel } from '../planner/model.js';
-import { colorHex, listProgress, preview } from './model.js';
+import { colorHex, docFirstImage, docText, listProgress, preview } from './model.js';
 
 const pad = n => String(n).padStart(2, '0');
 
@@ -37,6 +39,7 @@ function edited(at, now) {
 function Card({ note, now, onOpen }) {
   const tint = colorHex(note.color);
   const list = note.kind === 'list';
+  const doc = note.kind === 'doc';
   const lines = preview(note, list ? 6 : 10);
   const { done, total } = listProgress(note);
   // what "+n more" counts is what the preview held back: open lines while any
@@ -44,16 +47,25 @@ function Card({ note, now, onOpen }) {
   const open = (note.items || []).filter(i => !i.done).length;
   const hidden = (open ? open : total) - lines.length;
   const body = list ? null : lines.join('\n');
+  // A document card shows its first image as a thumbnail and a text snippet.
+  const thumb = doc ? docFirstImage(note.html) : null;
+  const snippet = doc ? docText(note.html).slice(0, 500) : '';
   return (
     <button
-      className={'note-card' + (tint ? ' tinted' : '') + (note.pinned ? ' is-pinned' : '') + (note.title ? '' : ' no-title')}
+      className={'note-card' + (tint ? ' tinted' : '') + (note.pinned ? ' is-pinned' : '') + (doc ? ' is-doc' : '') + (note.title ? '' : ' no-title')}
       style={tint ? { '--accent': tint } : undefined}
       onClick={onOpen}
     >
       {note.pinned && <span className="note-pin" role="img" aria-label="Pinned"><Icon name="pin-filled" size={15} /></span>}
       {note.title && <span className="note-card-title">{note.title}</span>}
 
-      {list ? (
+      {doc ? (
+        <>
+          {thumb && <img className="note-card-thumb" src={thumb} alt="" loading="lazy" />}
+          {snippet && <span className="note-card-body">{snippet}</span>}
+          {!thumb && !snippet && <span className="note-card-body note-card-empty">Empty document</span>}
+        </>
+      ) : list ? (
         <>
           <span className="note-card-list">
             {lines.map(i => (
@@ -98,26 +110,41 @@ function Band({ label, count, notes, now, onOpen }) {
   );
 }
 
+// The three things a note can be, offered from the one "+". A document is the
+// rich one — formatting and images, a small Word; the other two stay plain.
+function CreateSheet({ onCreate, onClose }) {
+  return (
+    <ActionSheet
+      title="New"
+      onClose={onClose}
+      actions={[
+        { id: 'text', label: 'Note', hint: 'A plain written note', run: async () => onCreate('text') },
+        { id: 'list', label: 'Checklist', hint: 'A list you tick off', run: async () => onCreate('list') },
+        { id: 'doc', label: 'Document', hint: 'Rich text, images and formatting', run: async () => onCreate('doc') }
+      ]}
+    />
+  );
+}
+
 export function NoteBoard({ live, notes, query, onQuery, onOpen, onCreate, now = new Date() }) {
   const searching = query.trim().length > 0;
   const pinned = notes.filter(n => n.pinned);
   const rest = notes.filter(n => !n.pinned);
+  const [menu, setMenu] = useState(false);
 
   if (live.length === 0) {
     return (
       <div className="note-empty">
         <div className="empty-state">
           Nothing written down yet.<br />
-          <span className="hint">A note keeps a thought; a checklist keeps a job.</span>
+          <span className="hint">A note keeps a thought, a checklist keeps a job, a document keeps everything.</span>
         </div>
         <div className="row-btns note-add">
-          <button className="btn primary wide note-new" onClick={() => onCreate('text')}>
-            <Icon name="plus" size={14} /><span>Note</span>
-          </button>
-          <button className="btn ghost wide note-new" onClick={() => onCreate('list')}>
-            <Icon name="list" size={14} /><span>Checklist</span>
+          <button className="btn primary wide note-new" onClick={() => setMenu(true)}>
+            <Icon name="plus" size={14} /><span>New</span>
           </button>
         </div>
+        {menu && <CreateSheet onCreate={onCreate} onClose={() => setMenu(false)} />}
       </div>
     );
   }
@@ -141,13 +168,10 @@ export function NoteBoard({ live, notes, query, onQuery, onOpen, onCreate, now =
             </button>
           )}
         </div>
-        <button className="btn primary note-new" onClick={() => onCreate('text')} aria-label="New note">
-          <Icon name="plus" size={14} /><span>Note</span>
-        </button>
-        {/* its own glyph: on a narrow phone the words go and the two
-            buttons are their icons alone */}
-        <button className="btn ghost note-new" onClick={() => onCreate('list')} aria-label="New checklist">
-          <Icon name="list" size={14} /><span>Checklist</span>
+        {/* one "+" opens the choice: note, checklist or document. On a narrow
+            phone the word goes and it is the glyph alone. */}
+        <button className="btn primary note-new" onClick={() => setMenu(true)} aria-label="New">
+          <Icon name="plus" size={14} /><span>New</span>
         </button>
       </div>
       {/* what a search found, said aloud as it changes */}
@@ -174,6 +198,7 @@ export function NoteBoard({ live, notes, query, onQuery, onOpen, onCreate, now =
           )}
         </>
       )}
+      {menu && <CreateSheet onCreate={onCreate} onClose={() => setMenu(false)} />}
     </>
   );
 }

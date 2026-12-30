@@ -46,6 +46,22 @@ export function Icon({ name, size = 22 }) {
       return <svg {...common}><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg>;
     case 'check-mark':
       return <svg {...common}><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>;
+    case 'image':
+      return <svg {...common}><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="8.5" cy="9.5" r="1.7" /><path d="M4 17l5-5 4 4 2.5-2.5L20 17" /></svg>;
+    case 'crop':
+      return <svg {...common}><path d="M6 2v14a2 2 0 0 0 2 2h14" /><path d="M2 6h14a2 2 0 0 1 2 2v14" /></svg>;
+    case 'rotate':
+      return <svg {...common}><path d="M20.5 12a8.5 8.5 0 1 1-2.4-5.9" /><path d="M20.5 3v4.5H16" /></svg>;
+    case 'align-left':
+      return <svg {...common}><path d="M4 6h16M4 10h10M4 14h16M4 18h10" /></svg>;
+    case 'align-center':
+      return <svg {...common}><path d="M4 6h16M7 10h10M4 14h16M7 18h10" /></svg>;
+    case 'align-right':
+      return <svg {...common}><path d="M4 6h16M10 10h10M4 14h16M10 18h10" /></svg>;
+    case 'align-justify':
+      return <svg {...common}><path d="M4 6h16M4 10h16M4 14h16M4 18h16" /></svg>;
+    case 'list-ol':
+      return <svg {...common}><path d="M10 6.5h10M10 12h10M10 17.5h10" /><path d="M4 5h1.3v3.2M3.8 8.4h1.9" /><path d="M3.8 12.1c0-.6.5-1 1.1-1 .6 0 1.05.4 1.05.95 0 .9-2.1 1.4-2.1 2.45h2.1" /></svg>;
     default:
       return <svg {...common}><circle cx="12" cy="12" r="9" /></svg>;
   }

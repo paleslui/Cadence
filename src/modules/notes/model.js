@@ -21,8 +21,9 @@ export function newNote(partial = {}) {
     id: 'note_' + Math.random().toString(36).slice(2, 10),
     title: '',
     body: '',
-    kind: 'text',          // 'text' | 'list'
+    kind: 'text',          // 'text' | 'list' | 'doc'
     items: [],             // [{ id, text, done }] when kind === 'list'
+    html: '',              // rich HTML when kind === 'doc' (images inline as data URLs)
     color: 'plain',
     pinned: false,
     createdAt: now,
@@ -36,6 +37,33 @@ export function newNote(partial = {}) {
 
 export function newListItem(text = '') {
   return { id: 'li_' + Math.random().toString(36).slice(2, 8), text, done: false };
+}
+
+// --- document (rich) notes -------------------------------------------------
+// A doc note keeps its content as an HTML string in `html`, images inline as
+// data URLs. These helpers read it without a DOM (regex only), so the model
+// stays pure and the smoke tests run in node: the board's preview and search
+// both lean on them.
+
+// Plain text of a doc, block tags turned into line breaks — for the card
+// preview and for search. Base64 image data lives inside <img …> tags, which
+// are stripped whole, so it never reaches the text.
+export function docText(html) {
+  return String(html || '')
+    .replace(/<\s*br\s*\/?\s*>/gi, '\n')
+    .replace(/<\/(p|div|h[1-6]|li|blockquote|figcaption|tr)\s*>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&#39;|&apos;/gi, "'").replace(/&quot;/gi, '"')
+    .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+export function docHasImage(html) { return /<img\b/i.test(String(html || '')); }
+
+// The first image's src, for a card thumbnail. Handles single or double quotes.
+export function docFirstImage(html) {
+  const m = String(html || '').match(/<img\b[^>]*?\bsrc\s*=\s*(["'])(.*?)\1/i);
+  return m ? m[2] : null;
 }
 
 export function isLive(n) { return !!n && !n.deleted; }
@@ -56,6 +84,7 @@ export function isEmpty(note) {
   if (!note) return true;
   if ((note.title || '').trim()) return false;
   if (note.kind === 'list') return !(note.items || []).some(i => (i.text || '').trim());
+  if (note.kind === 'doc') return !docText(note.html) && !docHasImage(note.html);
   return !(note.body || '').trim();
 }
 
@@ -74,6 +103,7 @@ export function searchNotes(list, query) {
   return (list || []).filter(n =>
     (n.title || '').toLowerCase().includes(q) ||
     (n.body || '').toLowerCase().includes(q) ||
+    (n.kind === 'doc' && docText(n.html).toLowerCase().includes(q)) ||
     (n.items || []).some(i => (i.text || '').toLowerCase().includes(q))
   );
 }
