@@ -17,6 +17,7 @@
 // (a Date, an epoch number or an ISO string), so all of it can be tested
 // without a device or a fake timer.
 import { lwwRecord, mergeById } from '../../services/merge.js';
+import { alarmClass } from '../../services/alarmClass.js';
 
 // --- time ------------------------------------------------------------------
 //
@@ -437,7 +438,7 @@ function mergeLoose(mine, theirs, settled) {
 // (`fieldAt`), and a merge settles them one by one: renaming on the phone while
 // moving the schedule on the laptop keeps both, rather than one device's edit
 // silently erasing the other's — the planner's completions pattern, per field.
-export const EVENT_FIELDS = ['title', 'schedule', 'defaultDuration', 'fullscreen', 'image'];
+export const EVENT_FIELDS = ['title', 'schedule', 'defaultDuration', 'fullscreen', 'image', 'cls'];
 
 // The parts of a definition a merge settles by rule; every other field — the
 // edited ones and anything a later version adds — is settled per field.
@@ -456,6 +457,7 @@ export function newEvent(partial = {}, now = new Date()) {
     // the name syncs.
     fullscreen: false,
     image: null,
+    cls: '1',
     createdAt: at,
     updatedAt: at,
     updatedBy: null,
@@ -1270,7 +1272,8 @@ export function draftOf(event, now = new Date()) {
     value: String(d.value),
     unit: d.unit,
     fullscreen: !!(event && event.fullscreen),
-    image: (event && event.image) || null
+    image: (event && event.image) || null,
+    cls: alarmClass(event && event.cls)
   };
 }
 
@@ -1329,7 +1332,8 @@ export function eventPatchOf(draft) {
     schedule: scheduleOfDraft(draft),
     defaultDuration: normalizeDuration(durationOfDraft(draft)),
     fullscreen: !!draft.fullscreen,
-    image: draft.image || null
+    image: draft.image || null,
+    cls: alarmClass(draft.cls)
   };
 }
 

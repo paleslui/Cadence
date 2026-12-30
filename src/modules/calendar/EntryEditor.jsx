@@ -15,6 +15,7 @@
 // planner's own form — PlannerItemEdit).
 import { useEffect, useRef, useState } from 'react';
 import { ActionSheet } from '../../components/ActionSheet.jsx';
+import { AlarmClassPicker } from '../../components/AlarmClassPicker.jsx';
 import { readAlarmImage } from '../../services/alarmImages.js';
 import { AREAS, dayLabel, subsOf } from '../planner/model.js';
 import {
@@ -281,6 +282,7 @@ export function EntryEditor({
                   <p className="hint">A background for this alarm, frosted like glass. Stays on this phone.</p>
                   <input ref={fileRef} type="file" accept="image/*" onChange={onFile} style={{ display: 'none' }} />
                 </div>
+                <AlarmClassPicker value={d.cls} onChange={c => set({ cls: c })} heading={false} />
               </>
             )}
             {d.endTime && (

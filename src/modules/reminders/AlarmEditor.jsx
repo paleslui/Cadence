@@ -8,6 +8,8 @@
 import { useRef, useState } from 'react';
 import { DOW, WEEK_ORDER, alarmProblem, dateKey, newAlarm } from './model.js';
 import { PATTERNS, DEFAULT_LABEL, previewVibration } from './vibrations.js';
+import { AlarmClassPicker } from '../../components/AlarmClassPicker.jsx';
+import { alarmClass } from '../../services/alarmClass.js';
 
 const PROBLEMS = {
   time: 'Pick a time.',
@@ -56,6 +58,7 @@ export function AlarmEditor({ initial, initialImages = [], folders = [], onApply
   );
   const [recording, setRecording] = useState(false);
   const [recView, setRecView] = useState([]);
+  const [cls, setCls] = useState(alarmClass(base.cls));
   const rec = useRef({ segs: [], downAt: 0, lastUp: 0 });
   const selectedPattern = vibName === 'Custom'
     ? (customPattern || [700, 700])
@@ -70,7 +73,8 @@ export function AlarmEditor({ initial, initialImages = [], folders = [], onApply
     date: mode === 'once' ? date : null,
     images,
     vibration: selectedPattern,
-    vibrationName: vibName
+    vibrationName: vibName,
+    cls
   };
   const problem = alarmProblem(draft);
 
@@ -282,6 +286,8 @@ export function AlarmEditor({ initial, initialImages = [], folders = [], onApply
           </div>
         )}
       </div>
+
+      <AlarmClassPicker value={cls} onChange={setCls} />
 
       {problem && <p className="hint warn">{PROBLEMS[problem] || 'That doesn’t work.'}</p>}
 

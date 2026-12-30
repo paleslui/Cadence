@@ -9,6 +9,7 @@
 // snooze (set natively from the alarm screen) carries the same title, body and
 // sound/vibrate choice. On the web build every method is a no-op.
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { alarmClass } from './alarmClass.js';
 
 const AlarmBridge = registerPlugin('AlarmBridge');
 
@@ -18,9 +19,12 @@ export const fullScreenAlarm = {
   isNative: isAndroid,
 
   // trigger: { id:number, at:Date|number|string, title, body, sound?, vibrate?,
-  //            module?, routeId?, image?, mode?, checklist? }
+  //            module?, routeId?, image?, mode?, checklist?, cls? }
   // mode 'review' turns the screen into the day's checklist (checklist is a JSON
   // string [{t,d}] of title+done); the default mode is the ordinary alarm.
+  // cls ('1'|'2'|'3') is the alarm's class — the Android channel it rings on, so
+  // the user can give each class its own sound. Review mode ignores it (it has
+  // its own channel).
   async schedule(trigger) {
     if (!isAndroid()) return;
     const at = trigger.at instanceof Date ? trigger.at.getTime()
@@ -38,7 +42,8 @@ export const fullScreenAlarm = {
       image: trigger.image || '',
       mode: trigger.mode || '',
       checklist: trigger.checklist || '',
-      vibration: trigger.vibration || ''
+      vibration: trigger.vibration || '',
+      cls: alarmClass(trigger.cls)
     });
   },
 

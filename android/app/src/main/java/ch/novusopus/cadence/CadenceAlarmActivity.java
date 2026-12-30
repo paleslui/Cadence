@@ -51,6 +51,7 @@ public class CadenceAlarmActivity extends Activity implements CadenceAlarmView.L
     private CadenceAlarmView view;
     private boolean soundOn = true, vibrateOn = true;
     private long[] vibPattern = null;   // per-alarm vibration waveform (null = default)
+    private android.net.Uri soundUri;   // this alarm's class-channel sound (null = silenced)
     private boolean reviewAllDone = false;   // day review, everything ticked → celebrate
     private View overlay;
     private int snoozeH = 0, snoozeM = 10;
@@ -66,6 +67,7 @@ public class CadenceAlarmActivity extends Activity implements CadenceAlarmView.L
         soundOn = it.getBooleanExtra(CadenceAlarmReceiver.EXTRA_SOUND, true);
         vibrateOn = it.getBooleanExtra(CadenceAlarmReceiver.EXTRA_VIBRATE, true);
         vibPattern = parsePattern(it.getStringExtra(CadenceAlarmReceiver.EXTRA_VIBRATION));
+        soundUri = CadenceAlarmReceiver.soundUriFor(this, it);   // this class's chosen sound
 
         boolean review = "review".equals(it.getStringExtra(CadenceAlarmReceiver.EXTRA_MODE));
         if (review) {
@@ -367,8 +369,9 @@ public class CadenceAlarmActivity extends Activity implements CadenceAlarmView.L
 
     private void startSound() {
         try {
-            Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-            if (uri == null) uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+            // The class channel's sound (soundUri). Null means this class is set
+            // to silent in Android settings — then no ring.
+            Uri uri = soundUri;
             if (uri == null) return;
             player = new MediaPlayer();
             player.setDataSource(this, uri);

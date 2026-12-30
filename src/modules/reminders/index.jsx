@@ -54,7 +54,7 @@ async function scheduleAlarm(ctx, a) {
         id, at, title: a.label || 'Reminder', body: '',
         sound: fs.sound !== false, vibrate: fs.vibrate !== false,
         module: 'reminders', routeId: String(a.id), image: pool.length ? pool[Math.floor(Math.random() * pool.length)] : '',
-        vibration: toWaveformCsv(a.vibration)
+        vibration: toWaveformCsv(a.vibration), cls: a.cls
       });
       ids.push(id);
     } catch { /* one failed slot must not lose the rest */ }
@@ -174,7 +174,7 @@ function Screen({ ctx, params, onParamsUsed }) {
     try {
       await ctx.scheduler.requestPermission();
       const all = await load(ctx);
-      const copy = newAlarm({ label: a.label, time: a.time, days: [...(a.days || [])], date: a.date, vibration: a.vibration || null, vibrationName: a.vibrationName || null });
+      const copy = newAlarm({ label: a.label, time: a.time, days: [...(a.days || [])], date: a.date, vibration: a.vibration || null, vibrationName: a.vibrationName || null, cls: a.cls });
       const images = [];
       for (const n of imagesOf(a)) {
         const url = await readAlarmImage(n);

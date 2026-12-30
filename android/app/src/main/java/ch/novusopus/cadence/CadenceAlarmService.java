@@ -56,6 +56,10 @@ public class CadenceAlarmService extends Service {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Runnable ringRunnable;
     private int currentId = 0;
+    // The sound to loop, read from this alarm's class channel (so the user's
+    // per-class choice in Android settings wins). Null means they set the class
+    // to silent — the ring respects that.
+    private Uri soundUri;
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -77,6 +81,7 @@ public class CadenceAlarmService extends Service {
         // FIRE.
         final int id = intent.getIntExtra(CadenceAlarmReceiver.EXTRA_ID, 0);
         currentId = id;
+        soundUri = CadenceAlarmReceiver.soundUriFor(this, intent);   // this class's chosen sound
         String title = intent.getStringExtra(CadenceAlarmReceiver.EXTRA_TITLE);
         String body = intent.getStringExtra(CadenceAlarmReceiver.EXTRA_BODY);
         if (title == null) title = "Cadence";
@@ -87,7 +92,7 @@ public class CadenceAlarmService extends Service {
         final long[] vibPattern = parsePattern(intent.getStringExtra(CadenceAlarmReceiver.EXTRA_VIBRATION));
         final boolean reviewAllDone = isReviewAllDone(intent);
 
-        CadenceAlarmReceiver.ensureChannel(this);
+        CadenceAlarmReceiver.ensureChannels(this);
 
         Intent activityIntent = new Intent(this, CadenceAlarmActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
@@ -135,7 +140,11 @@ public class CadenceAlarmService extends Service {
     private Notification buildNotification(Intent src, int id, String title, String body, PendingIntent fsPi) {
         Notification.Builder b;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            b = new Notification.Builder(this, CadenceAlarmReceiver.CHANNEL_ID);
+            b = new Notification.Builder(this, CadenceAlarmReceiver.channelFor(src));
+            // Silence the channel's own one-shot on post (we loop its sound
+            // ourselves) — the group with GROUP_ALERT_SUMMARY and no summary.
+            b.setGroup(CadenceAlarmReceiver.ALARM_GROUP);
+            b.setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY);
         } else {
             b = new Notification.Builder(this);
             b.setPriority(Notification.PRIORITY_MAX);
@@ -199,8 +208,9 @@ public class CadenceAlarmService extends Service {
 
     private void startSound() {
         try {
-            Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-            if (uri == null) uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+            // The class channel's sound (soundUri) wins. Null means the user set
+            // this class to silent in Android settings — then don't ring.
+            Uri uri = soundUri;
             if (uri == null) return;
             player = new MediaPlayer();
             player.setDataSource(this, uri);

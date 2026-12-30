@@ -204,7 +204,8 @@ async function syncFullscreen(ctx, desired, real) {
           vibrate: fs.vibrate !== false,
           image: a.image || '',
           module: HOST,
-          routeId: a.runId
+          routeId: a.runId,
+          cls: a.cls
         });
         book[a.key] = { id, kind: a.kind, at: a.at, sig: signature(a) };
       } catch (e) {

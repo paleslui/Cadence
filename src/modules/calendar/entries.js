@@ -36,6 +36,7 @@
 // (a Date, an epoch number or an ISO string), so all of it can be tested
 // without a device or a fake timer.
 import { lwwRecord, mergeById } from '../../services/merge.js';
+import { alarmClass } from '../../services/alarmClass.js';
 
 // --- time ---------------------------------------------------------------------
 
@@ -131,7 +132,7 @@ export const UNITS = Object.freeze({
   // `fullscreen` travels with the reminder: whether to be reminded, and how.
   // When on, the start reminder is a full-screen alarm (the native engine)
   // rather than a quiet notification.
-  reminder: ['reminderMinutes', 'fullscreen'],
+  reminder: ['reminderMinutes', 'fullscreen', 'cls'],
   // A second, optional nudge at the end time — always a plain notification,
   // never full-screen. Its own unit so moving the event and turning the end
   // nudge on from two devices both survive.
@@ -202,6 +203,7 @@ function cleanValue(field, v) {
       return typeof v === 'string' && /^\s*\d+\s*$/.test(v) ? Number(v) : v;
     case 'fullscreen':
     case 'endRemind': return !!v;
+    case 'cls': return alarmClass(v);
     case 'image': return v == null || v === '' ? null : String(v);
     case 'area':
     case 'sub': return v == null || v === '' ? null : String(v);
@@ -301,6 +303,7 @@ export function newEntry(partial = {}, now = new Date(), by = null) {
     note: '',
     reminderMinutes: null,
     fullscreen: false,
+    cls: '1',
     endRemind: false,
     image: null,
     area: null,
@@ -590,6 +593,7 @@ export function draftOfEntry(entry, { date = null, kind = 'event', now = new Dat
       note: entry.note || '',
       reminder: timed && Number.isInteger(entry.reminderMinutes) ? String(entry.reminderMinutes) : '',
       fullscreen: timed && !!entry.fullscreen,
+      cls: alarmClass(entry.cls),
       endRemind: timed && isTime(entry.endTime) && !!entry.endRemind,
       image: (timed && entry.image) || null,
       area: entry.area || null,
@@ -611,6 +615,7 @@ export function draftOfEntry(entry, { date = null, kind = 'event', now = new Dat
     note: '',
     reminder: '',
     fullscreen: false,
+    cls: '1',
     endRemind: false,
     image: null,
     area: null,
@@ -638,6 +643,7 @@ export function entryPatchOf(draft) {
       ? Number(draft.reminder)
       : null,
     fullscreen: timed && time != null ? !!draft.fullscreen : false,
+    cls: alarmClass(draft.cls),
     endRemind: timed && time != null && normTime(draft.endTime) != null ? !!draft.endRemind : false,
     image: timed && time != null ? (draft.image || null) : null,
     area: draft.area || null,

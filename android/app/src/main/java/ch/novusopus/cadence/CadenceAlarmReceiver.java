@@ -7,6 +7,9 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.media.AudioAttributes;
+import android.media.RingtoneManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
@@ -36,7 +39,22 @@ import android.os.PowerManager;
  */
 public class CadenceAlarmReceiver extends BroadcastReceiver {
 
+    // The legacy single channel, deleted on upgrade in favour of the classes below.
     static final String CHANNEL_ID = "cadence_fullscreen_alarm";
+
+    // One Android notification channel per alarm CLASS, so each can carry its own
+    // sound (set by the user in Android settings). "Checklist reminder" is fixed
+    // to the day review; the other three are generic classes the user assigns
+    // per alarm. All four ring full-screen; only the sound differs.
+    static final String CH_CHECKLIST = "cadence_alarm_checklist";
+    static final String CH_C1 = "cadence_alarm_c1";
+    static final String CH_C2 = "cadence_alarm_c2";
+    static final String CH_C3 = "cadence_alarm_c3";
+    // One group with GROUP_ALERT_SUMMARY and no summary: it silences the channel's
+    // own one-shot on post, so the looping sound we play ourselves (read from the
+    // chosen channel) is the only sound — no double.
+    static final String ALARM_GROUP = "cadence_alarm_group";
+
     static final String ACTION_FIRE = "ch.novusopus.cadence.alarm.FIRE";
 
     static final String EXTRA_ID = "cadence.alarm.id";
@@ -51,6 +69,7 @@ public class CadenceAlarmReceiver extends BroadcastReceiver {
     static final String EXTRA_MODE = "cadence.alarm.mode";     // "" ordinary alarm · "review" the day's checklist
     static final String EXTRA_CHECKLIST = "cadence.alarm.checklist"; // review mode: JSON [{t,d}]
     static final String EXTRA_VIBRATION = "cadence.alarm.vibration"; // Android waveform CSV, looped
+    static final String EXTRA_CLASS = "cadence.alarm.class";   // "1" | "2" | "3" — the alarm's class (channel)
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -67,7 +86,7 @@ public class CadenceAlarmReceiver extends BroadcastReceiver {
             }
         } catch (Exception ignored) {}
 
-        ensureChannel(context);
+        ensureChannels(context);
 
         // The screen-off / locked takeover, done HERE in the brief window the
         // exact alarm grants us. Launching the activity from the receiver works
@@ -139,7 +158,7 @@ public class CadenceAlarmReceiver extends BroadcastReceiver {
             ? PendingIntent.getActivity(context, id, activityIntent, piFlags(), balOpts)
             : PendingIntent.getActivity(context, id, activityIntent, piFlags());
 
-        Notification notif = buildAlarmNotification(context, title, body, fsPi);
+        Notification notif = buildAlarmNotification(context, channelFor(intent), title, body, fsPi);
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) { try { nm.notify(id, notif); } catch (Exception ignored) {} }
 
@@ -166,10 +185,16 @@ public class CadenceAlarmReceiver extends BroadcastReceiver {
     }
 
     /** The alarm's full-screen notification — the fallback/heads-up route. */
-    static Notification buildAlarmNotification(Context context, String title, String body, PendingIntent fsPi) {
+    static Notification buildAlarmNotification(Context context, String channelId, String title, String body, PendingIntent fsPi) {
         Notification.Builder b;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            b = new Notification.Builder(context, CHANNEL_ID);
+            b = new Notification.Builder(context, channelId);
+            // The group with GROUP_ALERT_SUMMARY (and no summary) silences the
+            // channel's own one-shot on post; we loop the channel's sound
+            // ourselves (CadenceAlarmService / CadenceAlarmActivity), so this
+            // prevents a double sound while keeping the channel configurable.
+            b.setGroup(ALARM_GROUP);
+            b.setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY);
         } else {
             b = new Notification.Builder(context);
             b.setPriority(Notification.PRIORITY_MAX);
@@ -185,20 +210,62 @@ public class CadenceAlarmReceiver extends BroadcastReceiver {
         return b.build();
     }
 
-    static void ensureChannel(Context context) {
+    /** Which channel (class) an alarm belongs to — the day review is fixed to
+     *  the checklist channel; everything else goes by its class (1/2/3). */
+    static String channelFor(Intent intent) {
+        if (intent != null && "review".equals(intent.getStringExtra(EXTRA_MODE))) return CH_CHECKLIST;
+        String c = intent != null ? intent.getStringExtra(EXTRA_CLASS) : null;
+        if ("2".equals(c)) return CH_C2;
+        if ("3".equals(c)) return CH_C3;
+        return CH_C1;   // "1", empty, or anything unknown
+    }
+
+    /** The sound this alarm should ring, read from its class channel so the
+     *  user's choice in Android settings is honoured. Null means the user set
+     *  the channel to silent — the ring respects that. */
+    static Uri soundUriFor(Context context, Intent intent) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+        }
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+        NotificationChannel ch = nm.getNotificationChannel(channelFor(intent));
+        return ch != null ? ch.getSound() : RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+    }
+
+    static void ensureChannels(Context context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm == null || nm.getNotificationChannel(CHANNEL_ID) != null) return;
-        NotificationChannel ch = new NotificationChannel(
-            CHANNEL_ID, "Full-screen alarms", NotificationManager.IMPORTANCE_HIGH);
-        ch.setDescription("Alarms that take over the screen when a task is due.");
+        if (nm == null) return;
+        // Retire the old single channel in favour of the per-class ones.
+        try { nm.deleteNotificationChannel(CHANNEL_ID); } catch (Exception ignored) {}
+        createAlarmChannel(nm, CH_CHECKLIST, "Checklist reminder", "The day-review checklist alarm.");
+        createAlarmChannel(nm, CH_C1, "Alarm · Class 1", "One of three alarm classes you assign per alarm.");
+        createAlarmChannel(nm, CH_C2, "Alarm · Class 2", "One of three alarm classes you assign per alarm.");
+        createAlarmChannel(nm, CH_C3, "Alarm · Class 3", "One of three alarm classes you assign per alarm.");
+    }
+
+    // One alarm class channel. Created WITH a real alarm sound so the user can
+    // change it per class in Android settings; we read that sound back at fire
+    // time (soundUriFor) and loop it ourselves. The channel's own one-shot is
+    // suppressed on post via the notification group, so nothing doubles. Left
+    // untouched if it already exists, so the user's chosen sound survives.
+    private static void createAlarmChannel(NotificationManager nm, String id, String name, String desc) {
+        if (nm.getNotificationChannel(id) != null) return;
+        NotificationChannel ch = new NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH);
+        ch.setDescription(desc);
         try { ch.setBypassDnd(true); } catch (Exception ignored) {}
         ch.enableLights(true);
-        // The alarm ACTIVITY owns the sound and vibration (it loops them until
-        // you answer), so the channel itself stays silent — no double sound.
-        ch.setSound(null, null);
-        ch.enableVibration(false);
         ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        Uri def = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+        if (def == null) def = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+        AudioAttributes aa = new AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build();
+        ch.setSound(def, aa);
+        ch.enableVibration(true);
+        ch.setVibrationPattern(new long[]{ 0, 700, 700 });
         nm.createNotificationChannel(ch);
     }
 
@@ -216,6 +283,7 @@ public class CadenceAlarmReceiver extends BroadcastReceiver {
         to.putExtra(EXTRA_MODE, from.getStringExtra(EXTRA_MODE));
         to.putExtra(EXTRA_CHECKLIST, from.getStringExtra(EXTRA_CHECKLIST));
         to.putExtra(EXTRA_VIBRATION, from.getStringExtra(EXTRA_VIBRATION));
+        to.putExtra(EXTRA_CLASS, from.getStringExtra(EXTRA_CLASS));
     }
 
     static int piFlags() {

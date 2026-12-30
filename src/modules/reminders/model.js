@@ -39,6 +39,7 @@ export function newAlarm(partial = {}) {
     scheduledThrough: null,   // ISO of the furthest occurrence scheduled
     vibration: null,          // web-vibration pattern [buzz,pause,…]; null = app default
     vibrationName: null,      // its display label
+    cls: '1',                 // alarm class '1'|'2'|'3' — which Android channel/sound it rings on
     createdAt: now,
     updatedAt: now,
     ...partial

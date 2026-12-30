@@ -13,6 +13,7 @@
 // (upcomingOf), so the two can never disagree.
 import { useEffect, useRef, useState } from 'react';
 import { ActionSheet } from '../../components/ActionSheet.jsx';
+import { AlarmClassPicker } from '../../components/AlarmClassPicker.jsx';
 import { readAlarmImage } from '../../services/alarmImages.js';
 import {
   deviceZone, draftChanges, draftOf, draftProblem, reconcile, scheduleOfDraft, startsOnOf, upcomingOf
@@ -282,6 +283,7 @@ export function EventEditor({
             <input ref={fileRef} type="file" accept="image/*" onChange={onFile} style={{ display: 'none' }} />
           </div>
         )}
+        {d.fullscreen && <AlarmClassPicker value={d.cls} onChange={c => set({ cls: c })} heading={false} />}
 
         <p id="tev-answer" className={'tev-next' + (problem && tried ? ' warn' : '')} aria-live="polite">
           {problem && tried ? PROBLEMS[problem] : answer || PROBLEMS[problem] || 'Fill it in to see when it comes round.'}

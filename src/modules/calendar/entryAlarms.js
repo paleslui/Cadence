@@ -115,7 +115,8 @@ export function fullscreenEntryAlarm(entry, at = fullscreenAt(entry)) {
     at: iso(at),
     title,
     body: lead ? `${title} ${fromThen(entry, at)}` : `${title} · starts now`,
-    image: entry.image || null
+    image: entry.image || null,
+    cls: entry.cls || '1'
   };
 }
 
@@ -164,7 +165,7 @@ export const desiredEntryAlarms = desiredEntryNotifications;
 
 /** Everything that, if it changed, means the queued alarm is stale. */
 export function signature(a) {
-  return [a.at, a.title, a.body, a.largeBody, a.summaryText, a.image].join('\u0001');
+  return [a.at, a.title, a.body, a.largeBody, a.summaryText, a.image, a.cls].join('\u0001');
 }
 
 /**
