@@ -239,28 +239,51 @@ public class CadenceAlarmReceiver extends BroadcastReceiver {
         if (nm == null) return;
         // Retire the old single channel in favour of the per-class ones.
         try { nm.deleteNotificationChannel(CHANNEL_ID); } catch (Exception ignored) {}
-        createAlarmChannel(nm, CH_CHECKLIST, "Checklist reminder", "The day-review checklist alarm.");
-        createAlarmChannel(nm, CH_C1, "Alarm · Class 1", "One of three alarm classes you assign per alarm.");
-        createAlarmChannel(nm, CH_C2, "Alarm · Class 2", "One of three alarm classes you assign per alarm.");
-        createAlarmChannel(nm, CH_C3, "Alarm · Class 3", "One of three alarm classes you assign per alarm.");
+        // Checklist and Class 3 carry NOTIFICATION-type sounds (the gentler
+        // notification tone list in Android settings — the same list as the
+        // "Ending soon" nudge); Class 1 and 2 stay true alarms (the alarm tone
+        // list, for wake-up-style ringing). All four still ring full-screen and
+        // loop until answered; only the SOUND LIST the user can pick from differs.
+        ensureChannelKind(nm, CH_CHECKLIST, "Checklist reminder", "The day-review checklist — notification tones.", true);
+        ensureChannelKind(nm, CH_C1, "Alarm · Class 1", "A real-alarm class (alarm tones) you assign per alarm.", false);
+        ensureChannelKind(nm, CH_C2, "Alarm · Class 2", "A real-alarm class (alarm tones) you assign per alarm.", false);
+        ensureChannelKind(nm, CH_C3, "Alarm · Class 3", "A notification-tone class you assign per alarm.", true);
     }
 
-    // One alarm class channel. Created WITH a real alarm sound so the user can
-    // change it per class in Android settings; we read that sound back at fire
-    // time (soundUriFor) and loop it ourselves. The channel's own one-shot is
-    // suppressed on post via the notification group, so nothing doubles. Left
-    // untouched if it already exists, so the user's chosen sound survives.
-    private static void createAlarmChannel(NotificationManager nm, String id, String name, String desc) {
-        if (nm.getNotificationChannel(id) != null) return;
+    // Ensure a class channel exists AND carries the requested sound kind. Android
+    // fixes a channel's audio-usage (and so which sound list its picker shows) at
+    // creation and won't let the app change it afterwards — so if a channel from
+    // an earlier build has the wrong kind, delete and recreate it once. When it
+    // already matches, it's left untouched, so the user's chosen sound survives.
+    private static void ensureChannelKind(NotificationManager nm, String id, String name, String desc, boolean notification) {
+        int want = notification ? AudioAttributes.USAGE_NOTIFICATION : AudioAttributes.USAGE_ALARM;
+        NotificationChannel existing = nm.getNotificationChannel(id);
+        if (existing != null) {
+            AudioAttributes aa = existing.getAudioAttributes();
+            int have = (aa != null) ? aa.getUsage() : AudioAttributes.USAGE_ALARM;
+            if (have == want) return;                       // right kind already — keep the user's sound
+            try { nm.deleteNotificationChannel(id); } catch (Exception ignored) {}
+        }
+        createClassChannel(nm, id, name, desc, notification);
+    }
+
+    // One alarm class channel. Created WITH a default sound of the requested kind
+    // (alarm or notification) so the user can change it per class in Android
+    // settings; we read that sound back at fire time (soundUriFor) and loop it
+    // ourselves. The channel's own one-shot is suppressed on post via the
+    // notification group, so nothing doubles.
+    private static void createClassChannel(NotificationManager nm, String id, String name, String desc, boolean notification) {
         NotificationChannel ch = new NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH);
         ch.setDescription(desc);
         try { ch.setBypassDnd(true); } catch (Exception ignored) {}
         ch.enableLights(true);
         ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
-        Uri def = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+        int usage = notification ? AudioAttributes.USAGE_NOTIFICATION : AudioAttributes.USAGE_ALARM;
+        int defType = notification ? RingtoneManager.TYPE_NOTIFICATION : RingtoneManager.TYPE_ALARM;
+        Uri def = RingtoneManager.getDefaultUri(defType);
         if (def == null) def = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
         AudioAttributes aa = new AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setUsage(usage)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build();
         ch.setSound(def, aa);
