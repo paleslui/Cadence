@@ -46,9 +46,14 @@ public class CadenceAlarmActivity extends Activity implements CadenceAlarmView.L
     private static final int INK = 0xFFF4F1EA;
     private static final int MUTED = 0xFF8A8694;
 
+    private static final long GAP_MS = 1000L;   // silent gap between repeats for gentle classes
+
     private MediaPlayer player;
     private Vibrator vibrator;
     private CadenceAlarmView view;
+    private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable gapRunnable;       // pending "play again after the gap" for gentle classes
+    private boolean gapLoop;            // this alarm rings with a gap between repeats, not a seamless loop
     private boolean soundOn = true, vibrateOn = true;
     private long[] vibPattern = null;   // per-alarm vibration waveform (null = default)
     private android.net.Uri soundUri;   // this alarm's class-channel sound (null = silenced)
@@ -68,6 +73,7 @@ public class CadenceAlarmActivity extends Activity implements CadenceAlarmView.L
         vibrateOn = it.getBooleanExtra(CadenceAlarmReceiver.EXTRA_VIBRATE, true);
         vibPattern = parsePattern(it.getStringExtra(CadenceAlarmReceiver.EXTRA_VIBRATION));
         soundUri = CadenceAlarmReceiver.soundUriFor(this, it);   // this class's chosen sound
+        gapLoop = CadenceAlarmReceiver.gapRing(it);              // gentle classes pause between repeats
 
         boolean review = "review".equals(it.getStringExtra(CadenceAlarmReceiver.EXTRA_MODE));
         if (review) {
@@ -383,12 +389,33 @@ public class CadenceAlarmActivity extends Activity implements CadenceAlarmView.L
             } else {
                 player.setAudioStreamType(AudioManager.STREAM_ALARM);
             }
-            player.setLooping(true);
+            if (gapLoop) {
+                // Gentle classes: play once, then (on completion) wait GAP_MS of
+                // silence and play again — a softer cadence than a seamless loop.
+                player.setLooping(false);
+                player.setOnCompletionListener(mp -> scheduleGapReplay());
+            } else {
+                player.setLooping(true);
+            }
             player.prepare();
             player.start();
         } catch (Exception ignored) {
             player = null;
         }
+    }
+
+    private void scheduleGapReplay() {
+        cancelGap();
+        gapRunnable = () -> {
+            try {
+                if (player != null) { player.seekTo(0); player.start(); }
+            } catch (Exception ignored) {}
+        };
+        handler.postDelayed(gapRunnable, GAP_MS);
+    }
+
+    private void cancelGap() {
+        if (gapRunnable != null) { handler.removeCallbacks(gapRunnable); gapRunnable = null; }
     }
 
     // A comma-separated waveform (ms, off-first) from the alarm → a long[].
@@ -419,6 +446,7 @@ public class CadenceAlarmActivity extends Activity implements CadenceAlarmView.L
     }
 
     private void stopAlarmFeedback() {
+        cancelGap();
         if (player != null) {
             try { player.stop(); player.release(); } catch (Exception ignored) {}
             player = null;

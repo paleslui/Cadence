@@ -227,6 +227,15 @@ public class CadenceAlarmReceiver extends BroadcastReceiver {
         return CH_C1;   // "1", empty, or anything unknown
     }
 
+    /** Gentle (notification-tone) classes — the checklist and class 3 — ring
+     *  with a short silent gap between repeats instead of a seamless loop, since
+     *  a notification tone looped nonstop is harsh. The real-alarm classes (1 and
+     *  2) loop seamlessly. */
+    static boolean gapRing(Intent intent) {
+        String ch = channelFor(intent);
+        return CH_CHECKLIST.equals(ch) || CH_C3.equals(ch);
+    }
+
     /** The sound this alarm should ring, read from its class channel so the
      *  user's choice in Android settings is honoured. Null means the user set
      *  the channel to silent — the ring respects that. */

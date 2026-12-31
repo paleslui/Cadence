@@ -51,10 +51,15 @@ public class CadenceAlarmService extends Service {
     // starts ringing itself, so the two never overlap.
     private static final long RING_DELAY_MS = 900L;
 
+    // The silent gap between repeats for gentle (notification-tone) classes.
+    private static final long GAP_MS = 1000L;
+
     private MediaPlayer player;
     private Vibrator vibrator;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Runnable ringRunnable;
+    private Runnable gapRunnable;      // pending "play again after the gap" for gentle classes
+    private boolean gapLoop;           // this alarm rings with a gap between repeats, not a seamless loop
     private int currentId = 0;
     // The sound to loop, read from this alarm's class channel (so the user's
     // per-class choice in Android settings wins). Null means they set the class
@@ -82,6 +87,7 @@ public class CadenceAlarmService extends Service {
         final int id = intent.getIntExtra(CadenceAlarmReceiver.EXTRA_ID, 0);
         currentId = id;
         soundUri = CadenceAlarmReceiver.soundUriFor(this, intent);   // this class's chosen sound
+        gapLoop = CadenceAlarmReceiver.gapRing(intent);              // gentle classes pause between repeats
         String title = intent.getStringExtra(CadenceAlarmReceiver.EXTRA_TITLE);
         String body = intent.getStringExtra(CadenceAlarmReceiver.EXTRA_BODY);
         if (title == null) title = "Cadence";
@@ -222,10 +228,33 @@ public class CadenceAlarmService extends Service {
             } else {
                 player.setAudioStreamType(AudioManager.STREAM_ALARM);
             }
-            player.setLooping(true);
+            if (gapLoop) {
+                // Gentle classes: play once, then (on completion) wait GAP_MS of
+                // silence and play again — a softer cadence than a seamless loop.
+                player.setLooping(false);
+                player.setOnCompletionListener(mp -> scheduleGapReplay());
+            } else {
+                player.setLooping(true);
+            }
             player.prepare();
             player.start();
         } catch (Exception ignored) { player = null; }
+    }
+
+    // After a gentle class's sound finishes, wait the silent gap, then replay it
+    // from the start. Cancelled by cancelGap() when the alarm is answered.
+    private void scheduleGapReplay() {
+        cancelGap();
+        gapRunnable = () -> {
+            try {
+                if (player != null) { player.seekTo(0); player.start(); }
+            } catch (Exception ignored) {}
+        };
+        handler.postDelayed(gapRunnable, GAP_MS);
+    }
+
+    private void cancelGap() {
+        if (gapRunnable != null) { handler.removeCallbacks(gapRunnable); gapRunnable = null; }
     }
 
     private void playVictory() {
@@ -320,6 +349,7 @@ public class CadenceAlarmService extends Service {
 
     private void stopFeedback() {
         cancelRing();
+        cancelGap();
         if (player != null) { try { player.stop(); player.release(); } catch (Exception ignored) {} player = null; }
         if (vibrator != null) { try { vibrator.cancel(); } catch (Exception ignored) {} }
     }
