@@ -27,6 +27,10 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AlarmBridgePlugin.class);
         super.onCreate(savedInstanceState);
         ensureEndingChannel();
+        // Create / migrate the per-class alarm channels on launch too, not only
+        // when an alarm fires — so a fresh build's channel changes (e.g. a class
+        // switching to notification tones) take effect as soon as the app opens.
+        CadenceAlarmReceiver.ensureChannels(this);
         handleAlarmOpen(getIntent());
     }
 
